@@ -406,7 +406,7 @@ test("arrow keys move between the tabs", async () => {
 test("a read-only skill says why in words", async () => {
   show({ skills: [skill("pdf", { source: "plugin", plugin: "tools", readOnly: "plugin" })] });
   await select("pdf");
-  expect(page().getByText(/\/plugin을 열고 tools 플러그인을/)).toBeVisible();
+  expect(page().getByText(/목록에서 tools 플러그인을 통째로/)).toBeVisible();
   expect(page().getByText("플러그인 · tools")).toBeVisible();
 });
 
@@ -579,6 +579,8 @@ test("arrow keys go through the list, and Tab goes from a line to its switches",
   await userEvent.tab();
   // The heading of the next category, and then the page.
   expect(screen.getByRole("button", { name: /claude.ai 계정 스킬/ })).toHaveFocus();
+  await userEvent.tab();
+  expect(page().getByRole("button", { name: "고정" })).toHaveFocus();
   await userEvent.tab();
   expect(page().getByRole("switch", { name: "b Claude Code" })).toHaveFocus();
 

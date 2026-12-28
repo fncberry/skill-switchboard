@@ -35,13 +35,18 @@ function skill(folder, description, name = folder.split("/").at(-1)) {
   write(`${folder}/SKILL.md`, `---\nname: ${name}\ndescription: ${description}\n---\nDemo\n`);
 }
 
+function plugin(name, manifest) {
+  write(`plugins/${name}/.claude-plugin/plugin.json`, JSON.stringify({ name, ...manifest }));
+}
+
 function link(from, folder) {
   mkdirSync(dirname(at(from)), { recursive: true });
   symlinkSync(folder, at(from), "junction");
 }
 
 /** A second made-up folder, for links that lead out of the home folder. */
-const elsewhere = scene === "links" ? mkdtempSync(join(tmpdir(), "skill-switchboard-other-")) : null;
+const elsewhere =
+  scene === "links" ? mkdtempSync(join(tmpdir(), "skill-switchboard-other-")) : null;
 if (elsewhere) {
   mkdirSync(at("dotfiles/claude"), { recursive: true });
   link(".claude", at("dotfiles/claude"));
@@ -72,14 +77,37 @@ if (scene !== "empty") {
     }),
   );
   write(".claude/skills/no-details/SKILL.md", "This file has no details at the top.\n");
+  plugin("demo-tools", { description: "Reviews and checks changes." });
   skill("plugins/demo-tools/skills/review", "Reads a change and lists what could break.");
+  skill("plugins/demo-tools/skills/plan", "Splits a task into small steps.");
+  write("plugins/demo-tools/commands/ship.md", "Demo\n");
+  write("plugins/demo-tools/agents/checker.md", "Demo\n");
+  write(
+    "plugins/demo-tools/hooks/hooks.json",
+    JSON.stringify({ hooks: { PostToolUse: [], Stop: [] } }),
+  );
+  write("plugins/demo-tools/.mcp.json", JSON.stringify({ mcpServers: { "demo-files": {} } }));
+  // Needs the one above, so that one stays on as long as this one is.
+  plugin("demo-extras", { description: "More for demo-tools.", dependencies: ["demo-tools"] });
+  skill("plugins/demo-extras/skills/changelog", "Turns reviews into a list of changes.");
+  // Without skills, and off.
+  plugin("demo-hooks", { description: "Only hooks.", hooks: { SessionStart: [] } });
+  // On, but it needs a plugin that is off.
+  plugin("demo-stuck", { description: "Needs demo-hooks.", dependencies: ["demo-hooks"] });
+  skill("plugins/demo-stuck/skills/waiting", "Not loaded until demo-hooks is on.");
   write(
     ".claude/plugins/installed_plugins.json",
     JSON.stringify({
       version: 2,
-      plugins: { "demo-tools@demo": [{ scope: "user", installPath: at("plugins/demo-tools") }] },
+      plugins: Object.fromEntries(
+        ["demo-tools", "demo-extras", "demo-hooks", "demo-stuck"].map((name) => [
+          `${name}@demo`,
+          [{ scope: "user", installPath: at(`plugins/${name}`) }],
+        ]),
+      ),
     }),
   );
+  skill(".claude/plugins/synced/demo-account/demo-synced/skills/minutes", "Writes up a meeting.");
 
   skill(
     ".agents/skills/plain-words",
@@ -108,7 +136,10 @@ if (scene !== "empty" && scene !== "broken") {
     ".claude/settings.json",
     `{
   "enabledPlugins": {
-    "demo-tools@demo": true
+    "demo-tools@demo": true,
+    "demo-extras@demo": true,
+    "demo-hooks@demo": false,
+    "demo-stuck@demo": true
   },
   "skillOverrides": {
     "release-draft": "off",

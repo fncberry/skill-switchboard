@@ -17,22 +17,29 @@ export const ko = {
   realMode: "실제 설정",
   realHome: "스위치를 누르면 실제 설정 파일이 바로 바뀌어요. 바꾸기 전 파일은 이 PC에 백업해요.",
   restartCodex: "Codex를 재시작해야 적용돼요.",
+  reloadPlugins:
+    "이미 열린 Claude Code 세션에는 /reload-plugins를 입력하거나 세션을 새로 시작해야 적용돼요. 다시 불러오지 못한다고 나오면 /reload-plugins --force를 입력하세요.",
   close: "닫기",
 
   switchFailed: (skill: string) => `${skill} 스킬을 바꾸지 못해서 원래대로 되돌렸어요.`,
+  pluginSwitchFailed: (plugin: string) => `${plugin} 플러그인을 바꾸지 못해서 원래대로 되돌렸어요.`,
   restoreFailed: "설정 파일을 되돌리지 못했어요. 지금 파일은 그대로예요.",
   changeError: {
     "not-allowed": () => "앱이 바꿀 수 있는 설정 파일이 아니라서 쓰지 않았어요.",
     "leads-outside": (file: string) =>
       `설정 파일(${file})이 홈 폴더 밖으로 연결되어 있어서 쓰지 않았어요. 연결된 곳:`,
-    "not-found": () => "이 스킬을 더 이상 찾을 수 없어요.",
-    "read-only": () => "읽기 전용 스킬이에요.",
+    "not-found": () => "더 이상 찾을 수 없어요. 그사이에 지워졌을 수 있어요.",
+    "read-only": () => "읽기 전용이에요.",
     "broken-settings": (file: string) =>
       `설정 파일(${file})을 읽을 수 없어서 쓰지 않았어요. 파일을 고친 뒤 새로고침하세요.`,
     "unexpected-shape": (file: string) =>
       `설정 파일(${file})의 형식이 예상과 달라서 쓰지 않았어요.`,
     "other-rule": (file: string) =>
       `직접 적은 다른 규칙이 이 스킬을 끄고 있어요. 설정 파일(${file})에서 그 규칙을 고치세요.`,
+    "needs-plugins": (plugins: string) =>
+      `필요한 플러그인(${plugins})이 꺼져 있거나 없어요. 그 플러그인을 먼저 켜세요.`,
+    "needed-by-plugins": (plugins: string) =>
+      `켜져 있는 다른 플러그인(${plugins})이 이 플러그인을 쓰고 있어요. 그 플러그인을 먼저 끄세요.`,
     "changed-meanwhile": (file: string) =>
       `다른 프로그램이 설정 파일(${file})을 계속 바꾸고 있어서 쓰지 않았어요. 잠시 뒤 다시 해보세요.`,
     "no-backup": () => "되돌릴 백업이 없어요.",
@@ -90,6 +97,7 @@ export const ko = {
     system: "시스템",
   },
   category: {
+    pinned: "고정",
     own: "직접 추가한 스킬",
     anthropic: "Anthropic 제공 스킬",
     account: "claude.ai 계정 스킬",
@@ -107,7 +115,7 @@ export const ko = {
   readOnly: "읽기 전용",
   readOnlyReason: {
     plugin: (plugin: string) =>
-      `플러그인 스킬은 하나씩 끌 수 없어요. Claude Code에서 /plugin을 열고 ${plugin} 플러그인을 통째로 켜거나 끄세요.`,
+      `플러그인 스킬은 하나씩 끌 수 없어요. 목록에서 ${plugin} 플러그인을 통째로 켜거나 끄세요.`,
     account: () =>
       "claude.ai 계정에서 동기화된 스킬이에요. claude.ai의 스킬 설정에서 켜거나 끄세요. Anthropic 기본 스킬 일부는 항상 동기화돼요.",
     system: () =>
@@ -125,6 +133,34 @@ export const ko = {
     "invalid-frontmatter": "SKILL.md 맨 위의 정보 형식이 잘못됐어요.",
     "missing-description": "SKILL.md에 설명이 없어요.",
   },
+
+  pin: "고정",
+  pinned: "고정했어요. 목록 맨 위에 있어요.",
+  unpinned: "고정을 풀었어요.",
+  pinFailed: "고정을 저장하지 못했어요.",
+
+  /** For a heading of the list. */
+  partCount: {
+    skills: (count: number) => `스킬 ${count}`,
+    commands: (count: number) => `명령 ${count}`,
+    agents: (count: number) => `에이전트 ${count}`,
+    hooks: (count: number) => `훅 ${count}`,
+    mcpServers: (count: number) => `MCP 서버 ${count}`,
+    lspServers: (count: number) => `LSP 서버 ${count}`,
+  },
+  parts: "함께 켜지고 꺼지는 것",
+  noParts: "스킬, 에이전트, 훅, MCP 서버가 없어요.",
+  otherParts: "출력 스타일이나 테마처럼 여기에 세지 않은 것도 함께 켜지고 꺼져요.",
+  showParts: "스킬 펼치기",
+  notLoaded: "필요한 플러그인이 꺼짐",
+  missing: (plugins: string) =>
+    `필요한 플러그인(${plugins})이 꺼져 있거나 없어요. 그 플러그인이 켜져 있어야 이 플러그인을 불러와요.`,
+  neededBy: (plugins: string) =>
+    `켜져 있는 다른 플러그인(${plugins})이 이 플러그인을 쓰고 있어요. 이 플러그인을 끄려면 그쪽을 먼저 끄세요.`,
+  syncedPlugin:
+    "claude.ai 계정에서 동기화된 플러그인이에요. 앱에서 끄면 정말 꺼지는지 확인하지 못해서 읽기 전용으로 뒀어요. Claude Code의 /plugin에서 켜거나 끄세요.",
+  pluginNote:
+    "프로젝트 설정이나 조직이 관리하는 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
 
   sameName: (places: number) => `같은 이름이 ${places}곳에 있어요. 함께 켜지고 꺼져요.`,
   noDescription: "설명이 없어요.",

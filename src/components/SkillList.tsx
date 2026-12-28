@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from "react";
-import type { Skill, ToolReport } from "../api";
+import type { ToolReport } from "../api";
 import { type Messages, sourceLabel, useMessages } from "../i18n";
 import {
   canChange,
@@ -8,11 +8,15 @@ import {
   type Entry,
   type Filter,
   isOn,
+  isPinned,
+  type Line,
   type Pending,
   shownState,
+  type Switchable,
   TOOL_NAMES,
 } from "../tools";
 import { Icon } from "./Icon";
+import { PluginHeading } from "./PluginHeading";
 import { Row, Rows } from "./Rows";
 import { Lock, StateWord } from "./StateWord";
 import { Switch } from "./Switch";
@@ -27,9 +31,9 @@ interface Props {
   categories: Category[];
   /** Said when there is nothing to list. */
   empty: string;
-  selected: Entry | undefined;
-  onSelect: (entry: Entry) => void;
-  /** Keys of the categories that are folded. */
+  selected: Line | undefined;
+  onSelect: (line: Line) => void;
+  /** Keys of the categories that are not as they were at the start. */
   folded: ReadonlySet<string>;
   onFold: (key: string) => void;
   filter: Filter;
@@ -37,7 +41,7 @@ interface Props {
   loading: boolean;
   onRefresh: () => void;
   pending: Pending;
-  onChange: (report: ToolReport, skill: Skill, on: boolean) => void;
+  onChange: (report: ToolReport, item: Switchable, on: boolean) => void;
 }
 
 /** The column in the middle: search, counts, and the skills sorted by where they come from. */
@@ -45,13 +49,14 @@ export function SkillList(props: Props) {
   const { title, report, count, categories, empty, selected, filter, onFilter } = props;
   const text = useMessages();
   const searching = filter.search.trim() !== "";
-  const found = categories.reduce((sum, { entries }) => sum + entries.length, 0);
+  // A plugin can be found without any of its skills.
+  const found = categories.reduce((sum, { entries }) => sum + (entries.length || 1), 0);
 
   // The selected skill stays selected in another tab and after a search, so bring
   // it into view there.
   const rows = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const line = rows.current?.querySelector("[aria-current]")?.closest("li");
+    const line = rows.current?.querySelector("[aria-current]")?.closest<HTMLElement>("li, section");
     if (line) rows.current!.scrollTop = line.offsetTop - rows.current!.clientHeight / 3;
   }, [searching]);
 
@@ -113,33 +118,51 @@ export function SkillList(props: Props) {
       {categories.length === 0 ? (
         <p className="p-5 text-soft">{empty}</p>
       ) : (
-        <Rows ref={rows} className="scroll-pt-10 px-1.5 pb-3">
+        <Rows ref={rows} className="scroll-pt-16 px-1.5 pb-3">
           {categories.map((category) => {
-            // What a search found has to be visible.
-            const open = searching || !props.folded.has(category.key);
+            const { line } = category;
+            // A pinned plugin starts folded. It is there for its switch, and would push
+            // down the rest. What a search found has to be visible.
+            const starts = !line?.plugin.pinned;
+            const open = searching || props.folded.has(category.key) !== starts;
             return (
               <section key={category.key} className="not-first:mt-1.5">
-                <h2 className="sticky top-0 z-1 bg-list pt-1.5 pb-0.5">
-                  <button
-                    type="button"
-                    data-step
-                    aria-expanded={open}
-                    aria-disabled={searching}
-                    onClick={() => !searching && props.onFold(category.key)}
-                    className="flex w-full items-center gap-1.5 rounded-control py-1.5 pr-2 pl-1 text-left text-small font-semibold text-on hover:bg-hover"
-                  >
-                    <Icon name="chevron" className={`size-4 ${open ? "" : "-rotate-90"}`} />
-                    <span className="flex-1">
-                      {category.kind === "plugin"
-                        ? text.category.plugin(category.plugin)
-                        : text.category[category.kind]}
-                    </span>
-                    <span className="text-note font-normal text-soft">
-                      {text.countOf(category.entries.length)}
-                    </span>
-                  </button>
-                </h2>
-                {open && (
+                {line ? (
+                  <div className="sticky top-0 z-2 bg-list pt-1.5 pb-0.5">
+                    <PluginHeading
+                      line={line}
+                      current={line.key === selected?.key}
+                      onSelect={() => props.onSelect(line)}
+                      open={category.entries.length > 0 ? open : undefined}
+                      locked={searching}
+                      onFold={() => props.onFold(category.key)}
+                      pending={props.pending}
+                      onChange={(on) => props.onChange(line.report, line.plugin, on)}
+                    />
+                  </div>
+                ) : (
+                  <h2 className="sticky top-0 z-2 bg-list pt-1.5 pb-0.5">
+                    <button
+                      type="button"
+                      data-step
+                      aria-expanded={open}
+                      aria-disabled={searching}
+                      onClick={() => !searching && props.onFold(category.key)}
+                      className="flex w-full items-center gap-1.5 rounded-control py-1.5 pr-2 pl-1 text-left text-small font-semibold text-on hover:bg-hover"
+                    >
+                      <Icon name="chevron" className={`size-4 ${open ? "" : "-rotate-90"}`} />
+                      <span className="flex-1">
+                        {category.kind === "plugin"
+                          ? text.category.plugin(category.plugin)
+                          : text.category[category.kind]}
+                      </span>
+                      <span className="text-note font-normal text-soft">
+                        {text.countOf(category.entries.length)}
+                      </span>
+                    </button>
+                  </h2>
+                )}
+                {open && category.entries.length > 0 && (
                   <ul>
                     {category.entries.map((entry) => (
                       <SkillRow
@@ -186,17 +209,38 @@ function SkillRow({
   const states = entry.skills.map((skill) => shownState(skill, pending));
   const [skill] = entry.skills;
 
-  const onIn = tools
-    .filter(({ tool }) =>
-      entry.byTool[tool]?.some((skill) => isOn({ state: shownState(skill, pending) })),
-    )
-    .map(({ tool }) => TOOL_NAMES[tool]);
+  const places = tools.flatMap(
+    (report) => entry.byTool[report.tool]?.map((skill) => ({ report, skill })) ?? [],
+  );
+  const onIn = places
+    .filter(({ skill }) => isOn({ state: shownState(skill, pending) }))
+    .map(({ report }) => TOOL_NAMES[report.tool]);
   const summary =
     onIn.length > 0
-      ? text.onIn(onIn)
+      ? text.onIn([...new Set(onIn)])
       : states.every((state) => state === "off")
         ? text.offEverywhere
         : text.state[states.find((state) => state !== "off")!];
+
+  // Pinned skills can be switched right here in the tab for all tools, too.
+  const switchable = report || isPinned(entry) ? places : [];
+  const isSplit = switchable.length > 1;
+  const control = ({ report, skill }: (typeof places)[number], labelledBy: string) =>
+    canChange(skill) ? (
+      <Switch
+        state={shownState(skill, pending)}
+        labelledBy={labelledBy}
+        // Reached from its line, so that the page is not 70 stops away.
+        tabIndex={current ? 0 : -1}
+        // A second click has to wait until the first one is saved.
+        onChange={(on) => pending[skill.id] === undefined && onChange(report, skill, on)}
+      />
+    ) : (
+      <span className="flex h-8 shrink-0 items-center gap-1.5 text-note text-soft">
+        <StateWord state={shownState(skill, pending)} />
+        <Lock />
+      </span>
+    );
 
   return (
     <Row
@@ -218,23 +262,27 @@ function SkillRow({
           {!report && entry.differs && <span className="shrink-0 text-on">{text.differs}</span>}
         </span>
       }
+      below={
+        isSplit && (
+          <ul className="pb-1 pl-3.5 text-note text-soft">
+            {switchable.map((place, index) => {
+              const { report, skill } = place;
+              const isTwice = entry.byTool[report.tool]!.length > 1;
+              return (
+                <li key={skill.id} className="flex items-center justify-between gap-2">
+                  <span id={`${nameId}-${index}`} className="min-w-0 truncate">
+                    {TOOL_NAMES[report.tool]}
+                    {isTwice && ` · ${sourceLabel(text, skill)}`}
+                  </span>
+                  {control(place, `${nameId} ${nameId}-${index}`)}
+                </li>
+              );
+            })}
+          </ul>
+        )
+      }
     >
-      {report &&
-        (canChange(skill) ? (
-          <Switch
-            state={states[0]}
-            labelledBy={mark ? `${nameId} ${markId}` : nameId}
-            // Reached from its line, so that the page is not 70 stops away.
-            tabIndex={current ? 0 : -1}
-            // A second click has to wait until the first one is saved.
-            onChange={(on) => pending[skill.id] === undefined && onChange(report, skill, on)}
-          />
-        ) : (
-          <span className="flex shrink-0 items-center gap-1.5 text-note text-soft">
-            <StateWord state={skill.state} />
-            <Lock />
-          </span>
-        ))}
+      {switchable.length === 1 && control(switchable[0], mark ? `${nameId} ${markId}` : nameId)}
     </Row>
   );
 }

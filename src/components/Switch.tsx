@@ -7,6 +7,8 @@ interface Props {
   state: SkillState;
   /** IDs of the elements that name the switch. */
   labelledBy: string;
+  /** IDs of what else to know before using it. */
+  describedBy?: string;
   tabIndex?: number;
   onChange: (on: boolean) => void;
 }
@@ -76,6 +78,7 @@ export function WordSwitch(props: Props) {
 function Base({
   state,
   labelledBy,
+  describedBy,
   tabIndex,
   onChange,
   className,
@@ -90,7 +93,7 @@ function Base({
       aria-checked={on}
       aria-labelledby={labelledBy}
       // "On" would not be the whole truth.
-      aria-describedby={state === "partial" ? wordId : undefined}
+      aria-describedby={state === "partial" ? wordId : describedBy}
       tabIndex={tabIndex}
       onClick={() => onChange(!on)}
       className={className}

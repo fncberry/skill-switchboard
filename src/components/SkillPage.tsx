@@ -1,9 +1,9 @@
 import { useId } from "react";
 import type { Skill, ToolReport } from "../api";
 import { sourceLabel, useMessages } from "../i18n";
-import { canChange, type Entry, type Pending, shownState, TOOL_NAMES } from "../tools";
-import { Icon } from "./Icon";
-import { StateWord } from "./StateWord";
+import { canChange, type Entry, isPinned, type Pending, shownState, TOOL_NAMES } from "../tools";
+import { PinButton } from "./PinButton";
+import { ReadOnlyState } from "./StateWord";
 import { WordSwitch } from "./Switch";
 
 interface Props {
@@ -13,10 +13,11 @@ interface Props {
   report: ToolReport | undefined;
   pending: Pending;
   onChange: (report: ToolReport, skill: Skill, on: boolean) => void;
+  onPin: (on: boolean) => void;
 }
 
 /** Everything about one skill, with a part for each tool that has it. */
-export function SkillPage({ entry, tools, report, pending, onChange }: Props) {
+export function SkillPage({ entry, tools, report, pending, onChange, onPin }: Props) {
   const text = useMessages();
   const titleId = useId();
   const { title, skills, byTool, differs } = entry;
@@ -26,9 +27,12 @@ export function SkillPage({ entry, tools, report, pending, onChange }: Props) {
 
   return (
     <article className="max-w-text">
-      <h2 id={titleId} className="text-title font-semibold select-text">
-        {title}
-      </h2>
+      <div className="flex items-start justify-between gap-4">
+        <h2 id={titleId} className="text-title font-semibold select-text">
+          {title}
+        </h2>
+        <PinButton pinned={isPinned(entry)} onPin={onPin} />
+      </div>
       {differs ? (
         <p className="mt-2 text-lead text-soft">
           <strong className="font-semibold text-ink">{text.differs}.</strong> {text.differsHelp}
@@ -107,13 +111,8 @@ function ToolPart(props: PartProps) {
             onChange={(on) => pending[skill.id] === undefined && onChange(on)}
           />
         ) : (
-          <div className="flex flex-wrap justify-end gap-x-3 text-soft">
-            <StateWord state={skill.state} />
-            <span className="flex items-center gap-1 text-small whitespace-nowrap">
-              <Icon name="lock" className="size-3" />
-              {text.readOnly}
-            </span>
-          </div>
+          // A plugin takes its skills along.
+          <ReadOnlyState state={shownState(skill, pending)} />
         )}
       </div>
       {ownDescription && (

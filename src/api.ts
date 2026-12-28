@@ -36,12 +36,42 @@ export interface Skill {
   description: string | null;
   source: Source;
   plugin: string | null;
+  /** The user keeps it at the top of the lists. */
+  pinned: boolean;
   state: SkillState;
   readOnly: ReadOnly | null;
   problem: Problem | null;
   locations: string[];
   /** One mark for each different SKILL.md in `locations`. */
   versions: string[];
+}
+
+/** What a plugin brings besides skills, by name. */
+export interface PluginParts {
+  commands: string[];
+  agents: string[];
+  hooks: string[];
+  mcpServers: string[];
+  lspServers: string[];
+}
+
+/** A bundle of skills and other things that is switched as a whole. */
+export interface Plugin {
+  /** Never the same as the ID of a skill. */
+  id: string;
+  /** Also the `plugin` of its skills. */
+  name: string;
+  description: string | null;
+  /** On or off in the settings. See `missing`. */
+  state: SkillState;
+  readOnly: ReadOnly | null;
+  pinned: boolean;
+  parts: PluginParts;
+  /** Plugins it needs that are not on. The tool does not load it without them. */
+  missing: string[];
+  /** Plugins that are on and need this one. */
+  neededBy: string[];
+  location: string;
 }
 
 export interface ConfigError {
@@ -58,6 +88,7 @@ export interface ToolReport {
   folder: string;
   folderSource: FolderSource;
   skills: Skill[];
+  plugins: Plugin[];
   settingsFile: string;
   configError: ConfigError | null;
   /** When the version was saved that `restoreSettings` would bring back. */
@@ -85,6 +116,7 @@ export type ChangeError =
         | "changed-meanwhile"
         | "no-backup";
     }
+  | { kind: "needs-plugins" | "needed-by-plugins"; plugins: string[] }
   | { kind: "leads-outside"; target: string }
   | ({ kind: "broken-settings" } & ConfigError)
   | { kind: "failed"; file: string; message: string };
@@ -95,8 +127,14 @@ export type FolderError =
   | { kind: "failed"; message: string };
 
 export const listTools = () => invoke<Overview>("list_tools");
-/** Rejects with a ChangeError. The settings file is unchanged in that case. */
+/**
+ * Takes the ID of a skill or a plugin. Rejects with a ChangeError. The settings file is
+ * unchanged in that case.
+ */
 export const setEnabled = (id: string, on: boolean) => invoke<Overview>("set_enabled", { id, on });
+/** Takes the same IDs. Changes no settings of a tool. Rejects with a ChangeError. */
+export const setPinned = (ids: string[], on: boolean) =>
+  invoke<Overview>("set_pinned", { ids, on });
 /** Rejects with a ChangeError, like `setEnabled`. */
 export const restoreSettings = (tool: ToolId) => invoke<Overview>("restore_settings", { tool });
 export const revealSettings = (tool: ToolId) => invoke<void>("reveal_settings", { tool });

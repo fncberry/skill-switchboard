@@ -1,6 +1,6 @@
 import { detailOf, type ToolId } from "../api";
 import { useMessages } from "../i18n";
-import { TOOL_NAMES } from "../tools";
+import { isPlugin, TOOL_NAMES } from "../tools";
 import type { Failure } from "../useSkills";
 import { Notice } from "./Notice";
 
@@ -14,15 +14,18 @@ interface Props {
 /** Says that a settings file was not changed, and why. */
 export function FailureNotice({ tool, failure, onClose }: Props) {
   const text = useMessages();
-  const { skill, settingsFile, error } = failure;
+  const { item, settingsFile, error } = failure;
   const detail = detailOf(error);
+  const about = "plugins" in error ? error.plugins.join(", ") : settingsFile;
   return (
     <Notice kind="problem" onClose={onClose}>
       <p className="font-semibold">
         {tool && `${TOOL_NAMES[tool]}: `}
-        {skill === null ? text.restoreFailed : text.switchFailed(skill)}
+        {item === null
+          ? text.restoreFailed
+          : (isPlugin(item) ? text.pluginSwitchFailed : text.switchFailed)(item.name)}
       </p>
-      <p>{text.changeError[error.kind](settingsFile)}</p>
+      <p>{text.changeError[error.kind](about)}</p>
       {detail && <p className="mt-1 select-text">{detail}</p>}
     </Notice>
   );

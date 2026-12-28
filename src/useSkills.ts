@@ -6,16 +6,17 @@ import {
   type Overview,
   restoreSettings,
   setEnabled,
+  setPinned,
   setTheme,
-  type Skill,
   type Theme,
   type ToolId,
   type ToolReport,
 } from "./api";
+import { isPlugin, type Pending, type Switchable } from "./tools";
 
 export interface Failure {
   /** Null when restoring a backup failed. */
-  skill: string | null;
+  item: Switchable | null;
   settingsFile: string;
   error: ChangeError;
 }
@@ -25,8 +26,8 @@ export function useSkills() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /** What the user asked for, by skill ID, until Rust has answered. */
-  const [pending, setPending] = useState<Record<string, boolean>>({});
+  /** What the user asked for until Rust has answered. */
+  const [pending, setPending] = useState<Pending>({});
   /** The theme the user picked, until Rust has saved it. */
   const [picked, setPicked] = useState<{ theme: Theme } | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -61,7 +62,7 @@ export function useSkills() {
   const closeFailure = (tool: ToolId) => setFailures(({ [tool]: _, ...others }) => others);
 
   /** Runs one change in Rust and shows the result. Resolves to false when it failed. */
-  const apply = (report: ToolReport, skill: string | null, run: () => Promise<Overview>) => {
+  const apply = (report: ToolReport, item: Switchable | null, run: () => Promise<Overview>) => {
     closeFailure(report.tool);
     return inOrder(async () => {
       try {
@@ -69,7 +70,7 @@ export function useSkills() {
         return true;
       } catch (error) {
         const { settingsFile } = report;
-        const failure = { skill, settingsFile, error: asChangeError(error) };
+        const failure = { item, settingsFile, error: asChangeError(error) };
         setFailures((now) => ({ ...now, [report.tool]: failure }));
         // The files may differ from what we showed, so read them again.
         await listTools().then(setOverview, () => {});
@@ -79,12 +80,24 @@ export function useSkills() {
   };
 
   /** Shows the new state at once, and the real one when Rust has answered. */
-  const change = async (report: ToolReport, skill: Skill, on: boolean) => {
-    setPending((now) => ({ ...now, [skill.id]: on }));
-    const done = await apply(report, skill.name, () => setEnabled(skill.id, on));
-    setPending(({ [skill.id]: _, ...others }) => others);
+  const change = async (report: ToolReport, item: Switchable, on: boolean) => {
+    const ids = [item.id];
+    // The skills of a plugin go with it.
+    if (isPlugin(item)) {
+      ids.push(...report.skills.filter(({ plugin }) => plugin === item.name).map(({ id }) => id));
+    }
+    const wishes = Object.fromEntries(ids.map((id) => [id, on]));
+    setPending((now) => ({ ...now, ...wishes }));
+    const done = await apply(report, item, () => setEnabled(item.id, on));
+    setPending((now) =>
+      Object.fromEntries(Object.entries(now).filter(([id]) => !ids.includes(id))),
+    );
     return done;
   };
+
+  /** Rejects when it could not be saved. */
+  const pin = (ids: string[], on: boolean) =>
+    inOrder(async () => setOverview(await setPinned(ids, on)));
 
   const restore = async (report: ToolReport) => {
     setRestoring(true);
@@ -115,6 +128,7 @@ export function useSkills() {
     failures,
     load,
     change,
+    pin,
     restore,
     changeTheme,
     closeFailure,
