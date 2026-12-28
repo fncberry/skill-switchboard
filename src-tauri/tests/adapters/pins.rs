@@ -1,4 +1,4 @@
-use skill_switchboard_lib::model::{ChangeError, Theme, ToolId};
+use skill_switchboard_lib::model::{ChangeError, Language, Theme, ToolId};
 use skill_switchboard_lib::{adapters, memory};
 
 use crate::home::FakeHome;
@@ -98,7 +98,7 @@ fn pins_and_other_choices_do_not_forget_each_other() {
     memory::change(&home.places, |memory| memory.theme = Theme::Nord).unwrap();
     let id = home.find(ToolId::ClaudeCode, "tidy").id;
     pin(&home, &id, true).unwrap();
-    memory::change(&home.places, |memory| memory.language = None).unwrap();
+    memory::change(&home.places, |memory| memory.language = Some(Language::En)).unwrap();
     assert!(memory::load(&home.places).theme == Theme::Nord);
     assert!(home.find(ToolId::ClaudeCode, "tidy").pinned);
 

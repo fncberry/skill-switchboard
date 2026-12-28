@@ -11,11 +11,8 @@ use super::{SYNCED, folders, read_json};
 use crate::adapters::read_skill;
 use crate::config_file::{STRICT, editable_json, parse_json, without_bom};
 use crate::model::{ChangeError, Plugin, PluginParts, ReadOnly, Skill, SkillState, Source};
-use crate::paths::Places;
+use crate::paths::{Places, below};
 use crate::skill_file;
-
-/// How deep to look for commands and agents. A link can lead back to its own folder.
-const DEEPEST: usize = 5;
 
 /// The plugins of the user, and the skills in them.
 pub fn list(places: &Places, settings: Option<&Value>) -> (Vec<Plugin>, Vec<Skill>) {
@@ -124,6 +121,8 @@ struct Installed {
     /// The key in `enabledPlugins`, such as `tools@my-market`.
     key: String,
     root: PathBuf,
+    /// Links in the plugin may lead to anything in this folder.
+    limit: PathBuf,
     /// Downloaded from the user's claude.ai account.
     synced: bool,
     /// What the plugin says about itself: plugin.json, or else its marketplace entry.
@@ -154,24 +153,29 @@ fn marketplace_plugins(places: &Places) -> Vec<Installed> {
                 .find(|install| install["scope"] == "user")?;
             let copy = PathBuf::from(install["installPath"].as_str()?);
             let entry = install["entryDeclarations"].clone();
-            let root = folder_in_market(&markets, key, &entry).unwrap_or(copy);
-            Some(Installed::new(key.clone(), root, entry))
+            let in_market = folder_in_market(&markets, key, &entry);
+            let (root, limit) = in_market.unwrap_or((copy.clone(), copy));
+            Some(Installed {
+                limit,
+                ..Installed::new(key.clone(), root, entry)
+            })
         })
         .collect()
 }
 
-/// Claude Code reads the plugins of a marketplace that is a folder on this computer
-/// from that folder, not from its own copy.
-fn folder_in_market(markets: &Value, key: &str, entry: &Value) -> Option<PathBuf> {
+/// Claude Code reads the plugins of a marketplace on this computer from there, not from
+/// its own copy. Returns the folder of the plugin and that of the marketplace.
+fn folder_in_market(markets: &Value, key: &str, entry: &Value) -> Option<(PathBuf, PathBuf)> {
     let (_, market) = key.split_once('@')?;
-    let source = &markets[market]["source"];
-    if source["source"] != "directory" {
+    let market = &markets[market];
+    // Added by its folder, or by the path of its marketplace.json.
+    let kind = market["source"]["source"].as_str()?;
+    if !["directory", "file"].contains(&kind) {
         return None;
     }
-    let steps = entry["relativeSource"].as_str()?.split('/');
-    let mut folder = PathBuf::from(source["path"].as_str()?);
-    folder.extend(steps.filter(|step| !matches!(*step, "" | ".")));
-    folder.is_dir().then_some(folder)
+    let market = PathBuf::from(market["installLocation"].as_str()?);
+    let folder = below(&market, entry["relativeSource"].as_str()?)?;
+    folder.is_dir().then_some((folder, market))
 }
 
 /// `plugins/synced/<account>/<plugin>/`
@@ -221,6 +225,7 @@ impl Installed {
         let needs = dependencies(&key, &[&own, &added]);
         Installed {
             key,
+            limit: root.clone(),
             root,
             synced: false,
             own,
@@ -231,12 +236,18 @@ impl Installed {
 
     /// Without the marketplace, unless two marketplaces have a plugin of that name.
     fn name(&self, installed: &[Installed]) -> String {
-        let short = |plugin: &Installed| plugin.key.split('@').next().map(str::to_string);
-        let same_name = installed.iter().filter(|other| short(other) == short(self));
-        match short(self) {
-            Some(name) if same_name.count() == 1 => name,
-            _ => self.key.clone(),
-        }
+        let short = self.short_name();
+        let same_name = installed.iter().filter(|other| other.short_name() == short);
+        let name = if same_name.count() == 1 {
+            short
+        } else {
+            &self.key
+        };
+        name.to_string()
+    }
+
+    fn short_name(&self) -> &str {
+        self.key.split('@').next().unwrap_or(&self.key)
     }
 
     fn state(&self, settings: Option<&Value>) -> SkillState {
@@ -257,12 +268,16 @@ impl Installed {
     }
 
     fn parts(&self) -> PluginParts {
+        let servers = |key, usual_file| {
+            let found = self.declared(key, &[&Value::from(usual_file), &self.own[key]]);
+            without_repeats(found.into_iter().map(|(name, _)| name).collect())
+        };
         PluginParts {
             commands: self.files("commands"),
             agents: self.files("agents"),
-            hooks: self.names("hooks", "hooks/hooks.json"),
-            mcp_servers: self.names("mcpServers", ".mcp.json"),
-            lsp_servers: self.names("lspServers", ".lsp.json"),
+            hooks: self.hooks(),
+            mcp_servers: servers("mcpServers", ".mcp.json"),
+            lsp_servers: servers("lspServers", ".lsp.json"),
         }
     }
 
@@ -277,7 +292,11 @@ impl Installed {
                 Value::Object(by_name) => names.extend(by_name.keys().cloned()),
                 paths => {
                     for path in self.paths(paths) {
-                        markdown_files(&path, DEEPEST, &mut names);
+                        if path.is_dir() {
+                            markdown_files(&path, "", &mut names);
+                        } else {
+                            names.extend(name_of(&path).strip_suffix(".md").map(str::to_string));
+                        }
                     }
                 }
             }
@@ -285,32 +304,53 @@ impl Installed {
         without_repeats(names)
     }
 
-    /// Hooks, named after their event, and servers. They are in their usual file, in
-    /// other files, and in plugin.json itself, all at once.
-    fn names(&self, key: &str, usual_file: &str) -> Vec<String> {
-        let mut sources = vec![Value::from(usual_file)];
-        sources.extend(one_or_more(&self.own[key]).cloned());
-        if key == "hooks" {
-            sources.extend(one_or_more(&self.added[key]).cloned());
+    /// The event of every hook, so an event with three hooks is there three times.
+    fn hooks(&self) -> Vec<String> {
+        let usual_file = Value::from("hooks/hooks.json");
+        let mut events = self.declared("hooks", &[&usual_file, &self.own["hooks"]]);
+        let added = self.declared("hooks", &[&self.added["hooks"]]);
+        // What the marketplace says about an event replaces what the plugin says.
+        events.retain(|(event, _)| !added.iter().any(|(other, _)| other == event));
+        events.extend(added);
+
+        let mut hooks = Vec::new();
+        for (event, groups) in events {
+            for group in one_or_more(&groups) {
+                hooks.extend(one_or_more(&group["hooks"]).map(|_| event.clone()));
+            }
         }
-        let mut names = Vec::new();
-        for source in sources {
+        hooks.sort();
+        hooks
+    }
+
+    /// Hooks by event, or servers by name. They are in their usual file, in other
+    /// files, and in plugin.json itself, all at once.
+    fn declared(&self, key: &str, sources: &[&Value]) -> Vec<(String, Value)> {
+        let mut files = Vec::new();
+        let mut found = Vec::new();
+        for source in sources.iter().flat_map(|source| one_or_more(source)) {
             let content = match source.as_str() {
-                None => source,
-                Some(file) if file.ends_with(".json") => {
-                    let path = self.inside(file);
-                    path.map(|path| json_file(&path)).unwrap_or_default()
-                }
+                None => source.clone(),
+                Some(file) if file.ends_with(".json") => match self.inside(file) {
+                    // The usual file is often named once more.
+                    Some(path) if !files.contains(&path) => {
+                        let content = json_file(&path);
+                        files.push(path);
+                        content
+                    }
+                    _ => continue,
+                },
                 // A packed MCP server. Its name is inside, so show the file.
                 Some(bundle) => {
-                    names.extend(bundle.rsplit('/').next().map(str::to_string));
+                    let name = bundle.rsplit('/').next().unwrap_or(bundle);
+                    found.push((name.to_string(), Value::Null));
                     continue;
                 }
             };
             let by_name = content.get(key).unwrap_or(&content).as_object();
-            names.extend(by_name.into_iter().flatten().map(|(name, _)| name.clone()));
+            found.extend(by_name.cloned().into_iter().flatten());
         }
-        without_repeats(names)
+        found
     }
 
     /// Skills in `skills/`, in the folders the plugin adds, or at the plugin root.
@@ -331,7 +371,7 @@ impl Installed {
         let own = self.paths(&self.own["skills"]);
         for folder in own.into_iter().chain(self.paths(&self.added["skills"])) {
             let found = if folder.join(skill_file::FILE_NAME).is_file() {
-                vec![(name_of(&folder), folder)]
+                vec![(self.skill_name(&folder), folder)]
             } else {
                 skill_file::folders_in(&folder)
             };
@@ -342,9 +382,19 @@ impl Installed {
             }
         }
         if skills.is_empty() && self.root.join(skill_file::FILE_NAME).is_file() {
-            skills.push((name_of(&self.root), self.root.clone()));
+            skills.push((self.skill_name(&self.root), self.root.clone()));
         }
+        skills.retain(|(_, folder)| self.allows(folder));
         skills
+    }
+
+    /// The folder of the plugin itself is often called after its version, which changes.
+    fn skill_name(&self, folder: &Path) -> String {
+        if folder == self.root {
+            self.short_name().to_string()
+        } else {
+            name_of(folder)
+        }
     }
 
     /// The files and folders named by one path or a list of paths.
@@ -353,12 +403,14 @@ impl Installed {
         paths.filter_map(|path| self.inside(path)).collect()
     }
 
-    /// Nothing may send us outside the plugin.
+    /// Nothing may send us somewhere else: no path in the plugin, and no link.
     fn inside(&self, path: &str) -> Option<PathBuf> {
-        let path = self.root.join(path.trim_start_matches("./"));
-        let real_root = self.root.canonicalize().ok()?;
-        let is_inside = path.canonicalize().ok()?.starts_with(real_root);
-        is_inside.then_some(path)
+        below(&self.root, path).filter(|path| self.allows(path))
+    }
+
+    fn allows(&self, path: &Path) -> bool {
+        let (path, limit) = (path.canonicalize(), self.limit.canonicalize());
+        path.is_ok_and(|path| limit.is_ok_and(|limit| path.starts_with(limit)))
     }
 }
 
@@ -371,6 +423,8 @@ fn dependencies(key: &str, sources: &[&Value]) -> Vec<String> {
         .flat_map(|source| one_or_more(&source["dependencies"]));
     let keys = entries.filter_map(|entry| {
         let name = entry.as_str().or(entry["name"].as_str())?;
+        // "base@^1.2" and "base@market@^1.2" ask for a version, which we do not check.
+        let name = name.split("@^").next()?;
         let market = entry["marketplace"].as_str().unwrap_or(own_market);
         Some(if name.contains('@') {
             name.to_string()
@@ -401,23 +455,34 @@ fn json_file(path: &Path) -> Value {
     serde_json::from_str(without_bom(&text)).unwrap_or_default()
 }
 
-/// Names of the `.md` files at `path`, which is one of them or a folder.
-fn markdown_files(path: &Path, depth: usize, names: &mut Vec<String>) {
-    if path.is_file() && path.extension().is_some_and(|extension| extension == "md") {
-        names.extend(
-            path.file_stem()
-                .map(|name| name.to_string_lossy().into_owned()),
-        );
-    } else if depth > 0 {
-        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-            markdown_files(&entry.path(), depth - 1, names);
+/// The `.md` files in a folder. As in Claude Code, those deeper in it are named
+/// `folder:file`, and links to other folders are not followed.
+fn markdown_files(path: &Path, folder: &str, names: &mut Vec<String>) {
+    let in_folder = |name: &str| match folder {
+        "" => name.to_string(),
+        _ => format!("{folder}:{name}"),
+    };
+    for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let name = name_of(&path);
+        if path.is_dir() {
+            if !path.is_symlink() {
+                markdown_files(&path, &in_folder(&name), names);
+            }
+        } else if let Some(name) = name.strip_suffix(".md") {
+            // A skill among the commands is called like its folder.
+            let is_skill = name == "SKILL" && !folder.is_empty();
+            names.push(if is_skill {
+                folder.to_string()
+            } else {
+                in_folder(name)
+            });
         }
     }
 }
 
-fn name_of(folder: &Path) -> String {
-    folder
-        .file_name()
+fn name_of(path: &Path) -> String {
+    path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
 }

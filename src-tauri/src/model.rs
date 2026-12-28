@@ -145,6 +145,7 @@ pub struct Plugin {
 pub struct PluginParts {
     pub commands: Vec<String>,
     pub agents: Vec<String>,
+    /// The event of each hook, so the same event can be there more than once.
     pub hooks: Vec<String>,
     pub mcp_servers: Vec<String>,
     pub lsp_servers: Vec<String>,

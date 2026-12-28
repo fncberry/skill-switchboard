@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
 
 use crate::model::{FolderSource, ToolId};
 
@@ -134,4 +134,19 @@ pub fn real_path(path: &Path) -> PathBuf {
             (Some(parent), Some(name)) => real_path(parent).join(name),
             _ => path.to_path_buf(),
         })
+}
+
+/// `path` as seen from `start`, if its text alone says that it stays in there. Just
+/// asking the disk about `//server/share` would already contact another computer.
+pub fn below(start: &Path, path: &str) -> Option<PathBuf> {
+    let mut found = start.to_path_buf();
+    for part in Path::new(path).components() {
+        match part {
+            Component::Normal(name) => found.push(name),
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    // A name like "Z:" replaces everything before it.
+    found.starts_with(start).then_some(found)
 }
