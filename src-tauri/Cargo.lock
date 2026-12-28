@@ -2955,6 +2955,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "tempfile",
+ "time",
  "toml_edit",
 ]
 

@@ -5,10 +5,12 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use jsonc_parser::ParseOptions;
+use jsonc_parser::cst::{CstObject, CstRootNode};
+use jsonc_parser::errors::ParseError;
 use serde_json::{Map, Value};
-use toml_edit::DocumentMut;
+use toml_edit::Document;
 
-use crate::model::{ConfigError, Position};
+use crate::model::{ConfigError, Position, SwitchError};
 use crate::paths::Places;
 
 /// Comments and trailing commas are fine for Antigravity. With anything looser,
@@ -43,14 +45,36 @@ pub fn parse_json(text: &str, options: &ParseOptions) -> Result<Value, SyntaxErr
     if text.trim().is_empty() {
         return Ok(Value::Object(Map::new()));
     }
-    jsonc_parser::parse_to_serde_value::<Value>(text, options).map_err(|error| SyntaxError {
-        message: error.to_string(),
-        offset: Some(error.range().start),
-    })
+    jsonc_parser::parse_to_serde_value::<Value>(text, options).map_err(json_error)
 }
 
-pub fn parse_toml(text: &str) -> Result<DocumentMut, SyntaxError> {
-    text.parse::<DocumentMut>().map_err(|error| SyntaxError {
+/// The same JSON as a tree that can be edited and written back with its comments
+/// and spacing. The object is the top level of the file.
+pub fn editable_json(
+    places: &Places,
+    path: &Path,
+    text: &str,
+    options: &ParseOptions,
+) -> Result<(CstRootNode, CstObject), SwitchError> {
+    let root = CstRootNode::parse(text, options)
+        .map_err(|error| describe(places, path, text, json_error(error)))
+        .map_err(SwitchError::BrokenSettings)?;
+    let object = root
+        .object_value_or_create()
+        .ok_or(SwitchError::UnexpectedShape)?;
+    Ok((root, object))
+}
+
+fn json_error(error: ParseError) -> SyntaxError {
+    SyntaxError {
+        message: error.to_string(),
+        offset: Some(error.range().start),
+    }
+}
+
+/// This kind of document remembers where in the text everything is.
+pub fn parse_toml(text: &str) -> Result<Document<String>, SyntaxError> {
+    Document::parse(text.to_string()).map_err(|error| SyntaxError {
         message: error.to_string(),
         offset: error.span().map(|span| span.start),
     })

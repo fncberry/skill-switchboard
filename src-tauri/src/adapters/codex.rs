@@ -2,14 +2,16 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, TableLike};
+use toml_edit::{Document, Item, TableLike, Value};
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::{self, parse_toml};
-use crate::model::{ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::config_file::{self, describe, parse_toml};
+use crate::model::{ReadOnly, Skill, SkillState, Source, SwitchError, ToolId};
 use crate::paths::Places;
+use crate::safe_write::edit_settings;
 use crate::skill_file::{self, FILE_NAME};
 
 /// The same limits Codex uses when it looks for skills.
@@ -67,6 +69,21 @@ impl ToolAdapter for Codex {
             config_error: config.err(),
         }
     }
+
+    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), SwitchError> {
+        let file = self.settings_file(places);
+        let skill_md = skill
+            .paths
+            .first()
+            .ok_or(SwitchError::NotFound)?
+            .join(FILE_NAME);
+        edit_settings(places, &file, |text| {
+            parse_toml(text)
+                .map_err(|error| describe(places, &file, text, error))
+                .map_err(SwitchError::BrokenSettings)?;
+            switched(text, &skill_md, &skill.name, on)
+        })
+    }
 }
 
 fn codex_skill(places: &Places, id: String, path: &Path, rules: Option<&[Rule]>) -> Skill {
@@ -115,10 +132,85 @@ fn find_skills(root: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The config with the entries that name this SKILL.md changed. Rules that go by
+/// `name` belong to the user and stay as they are.
+///
+/// This cuts and pastes text instead of writing the parsed file back, so every
+/// other byte, comments included, stays the same.
+fn switched(text: &str, skill_md: &Path, name: &str, on: bool) -> Result<String, SwitchError> {
+    let is_on = |text: &str| {
+        let rules = read_rules(&parse_again(text)?);
+        Ok(is_enabled(&rules, skill_md, name))
+    };
+    if is_on(text)? == on {
+        return Ok(text.to_string());
+    }
+
+    let rules = read_rules(&parse_again(text)?);
+    let target = real_path(skill_md);
+    let mut text = text.to_string();
+    // From the end, so that the places of the earlier entries stay right.
+    for rule in rules.into_iter().rev() {
+        if !matches!(&rule.selector, Selector::Path(path) if *path == target) {
+            continue;
+        }
+        match rule.removable {
+            Some(lines) => text.replace_range(lines, ""),
+            None => text.replace_range(rule.enabled_at, &on.to_string()),
+        }
+    }
+    // Without an entry the skill is on, unless a `name` rule says otherwise.
+    if is_on(&text)? != on {
+        text = with_new_rule(&text, skill_md, on)?;
+    }
+    if is_on(&text)? != on {
+        return Err(SwitchError::UnexpectedShape);
+    }
+    Ok(text)
+}
+
+/// For text that was valid before we changed it. If it no longer is, the file had
+/// a shape that our change does not fit into.
+fn parse_again(text: &str) -> Result<Document<String>, SwitchError> {
+    parse_toml(text).map_err(|_| SwitchError::UnexpectedShape)
+}
+
+/// Adds an entry after all others, because the last one wins.
+fn with_new_rule(text: &str, skill_md: &Path, on: bool) -> Result<String, SwitchError> {
+    let path = Value::from(skill_md.to_string_lossy().as_ref());
+    let config = parse_again(text)?;
+
+    // `skills.config = [{ ... }]` has to be continued in the same way.
+    if let Some(list) = rules_item(&config).and_then(Item::as_array) {
+        let (at, comma) = match list.iter().last() {
+            Some(last) => (last.span().map(|span| span.end), ", "),
+            None => (list.span().map(|span| span.start + 1), ""),
+        };
+        let at = at.ok_or(SwitchError::UnexpectedShape)?;
+        let entry = format!("{comma}{{ path = {path}, enabled = {on} }}");
+        return Ok(format!("{}{entry}{}", &text[..at], &text[at..]));
+    }
+
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let end_of_line = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        eol
+    };
+    let blank_line = if text.is_empty() { "" } else { eol };
+    Ok(format!(
+        "{text}{end_of_line}{blank_line}[[skills.config]]{eol}path = {path}{eol}enabled = {on}{eol}"
+    ))
+}
+
 /// One `[[skills.config]]` entry.
 struct Rule {
     selector: Selector,
     enabled: bool,
+    /// Where `true` or `false` is written in the file.
+    enabled_at: Range<usize>,
+    /// The lines of the entry, if nothing would be lost by taking them out.
+    removable: Option<Range<usize>>,
 }
 
 enum Selector {
@@ -127,20 +219,28 @@ enum Selector {
     Name(String),
 }
 
-fn read_rules(config: &DocumentMut) -> Vec<Rule> {
-    let entries = config.get("skills").and_then(|skills| skills.get("config"));
-    let tables: Vec<&dyn TableLike> = match entries {
-        Some(Item::ArrayOfTables(tables)) => tables.iter().map(|t| t as &dyn TableLike).collect(),
+fn rules_item(config: &Document<String>) -> Option<&Item> {
+    config.get("skills")?.get("config")
+}
+
+fn read_rules(config: &Document<String>) -> Vec<Rule> {
+    match rules_item(config) {
+        Some(Item::ArrayOfTables(tables)) => tables
+            .iter()
+            .filter_map(|table| {
+                let mut rule = read_rule(table)?;
+                rule.removable = removable_lines(config.raw(), table.span()?, table);
+                Some(rule)
+            })
+            .collect(),
         Some(item) => item
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|value| value.as_inline_table())
-            .map(|table| table as &dyn TableLike)
+            .filter_map(|value| read_rule(value.as_inline_table()?))
             .collect(),
         None => Vec::new(),
-    };
-    tables.into_iter().filter_map(read_rule).collect()
+    }
 }
 
 /// Codex ignores an entry that has both a path and a name, or neither.
@@ -151,8 +251,44 @@ fn read_rule(table: &dyn TableLike) -> Option<Rule> {
         (None, Some(name)) => Selector::Name(name.to_string()),
         _ => return None,
     };
-    let enabled = table.get("enabled").and_then(Item::as_bool)?;
-    Some(Rule { selector, enabled })
+    let enabled = table.get("enabled")?;
+    Some(Rule {
+        selector,
+        enabled: enabled.as_bool()?,
+        enabled_at: enabled.span()?,
+        removable: None,
+    })
+}
+
+/// The lines from `[[skills.config]]` to the last value, with the blank line
+/// above. `None` if there is a comment or another key that would go with them.
+fn removable_lines(
+    text: &str,
+    header: Range<usize>,
+    table: &dyn TableLike,
+) -> Option<Range<usize>> {
+    let path = table.get("path")?.span()?;
+    let last_value = path.end.max(table.get("enabled")?.span()?.end);
+    let end = match text[last_value..].find('\n') {
+        Some(newline) => last_value + newline + 1,
+        None => text.len(),
+    };
+    let has_comment =
+        text[header.start..path.start].contains('#') || text[path.end..end].contains('#');
+    if has_comment || table.len() != 2 {
+        return None;
+    }
+
+    let mut start = text[..header.start]
+        .rfind('\n')
+        .map_or(0, |newline| newline + 1);
+    let above = &text[..start];
+    if let Some(before) = above.strip_suffix("\r\n").or(above.strip_suffix('\n'))
+        && (before.is_empty() || before.ends_with('\n'))
+    {
+        start = before.len();
+    }
+    Some(start..end)
 }
 
 /// The last matching rule wins. Without a rule a skill is on.
@@ -169,7 +305,7 @@ fn is_enabled(rules: &[Rule], skill_md: &Path, name: &str) -> bool {
 }
 
 /// `[skills.bundled] enabled = false`
-fn bundled_skills_are_off(config: &DocumentMut) -> bool {
+fn bundled_skills_are_off(config: &Document<String>) -> bool {
     config
         .get("skills")
         .and_then(|skills| skills.get("bundled"))

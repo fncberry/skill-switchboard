@@ -1,4 +1,5 @@
-use skill_switchboard_lib::model::{Problem, ReadOnly, SkillState, Source, ToolId};
+use skill_switchboard_lib::adapters;
+use skill_switchboard_lib::model::{Problem, ReadOnly, SkillState, Source, SwitchError, ToolId};
 
 use crate::home::FakeHome;
 
@@ -172,4 +173,161 @@ fn a_broken_config_is_reported_and_no_state_is_guessed() {
     let error = home.report(TOOL).config_error.unwrap();
     assert_eq!(error.position.unwrap().line, 1);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
+}
+
+fn toggle(home: &FakeHome, folder: &str, times: usize) {
+    for step in 0..times {
+        let on = step % 2 == 1;
+        home.switch(TOOL, folder, on).unwrap();
+        let expected = if on { SkillState::On } else { SkillState::Off };
+        assert_eq!(home.find(TOOL, folder).state, expected);
+    }
+}
+
+fn entries(home: &FakeHome) -> usize {
+    home.read(".codex/config.toml").matches("enabled").count()
+}
+
+#[test]
+fn switching_many_times_does_not_pile_up_entries() {
+    let home = FakeHome::new();
+    home.skill(".codex/skills/a");
+    let before = "model = \"fake\"\n\n[tui]\ntheme = \"fake\"\n";
+    home.write(".codex/config.toml", before);
+    toggle(&home, "a", 9);
+    assert_eq!(entries(&home), 1);
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(home.read(".codex/config.toml"), before);
+}
+
+#[test]
+fn a_name_rule_of_the_user_is_never_changed() {
+    for enabled in [true, false] {
+        let home = FakeHome::new();
+        home.skill(".codex/skills/a");
+        let mine = format!(
+            "# mine\n[[skills.config]] # keep\nname = \"name-of-a\"\nenabled = {enabled} # keep\n"
+        );
+        home.write(".codex/config.toml", &mine);
+        for on in [!enabled, enabled, !enabled, enabled, !enabled] {
+            home.switch(TOOL, "a", on).unwrap();
+            let expected = if on { SkillState::On } else { SkillState::Off };
+            assert_eq!(home.find(TOOL, "a").state, expected);
+            assert!(home.read(".codex/config.toml").starts_with(&mine));
+            assert!(entries(&home) <= 2);
+        }
+        // Once the name rule is enough, our own entry is gone.
+        home.switch(TOOL, "a", enabled).unwrap();
+        assert_eq!(home.read(".codex/config.toml"), mine);
+    }
+}
+
+#[test]
+fn a_name_rule_after_the_path_entry_does_not_win() {
+    let home = FakeHome::new();
+    home.skill(".codex/skills/a");
+    let own = rule("path", &skill_md(&home, ".codex/skills/a"), true);
+    let mine = rule("name", "name-of-a", false);
+    home.write(".codex/config.toml", &format!("{own}{mine}"));
+    toggle(&home, "a", 0);
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+    assert!(home.read(".codex/config.toml").contains(&mine));
+    assert_eq!(entries(&home), 2);
+}
+
+#[test]
+fn an_entry_with_a_comment_is_kept_and_only_its_value_changes() {
+    let home = FakeHome::new();
+    home.skill(".codex/skills/a # b");
+    let path = skill_md(&home, ".codex/skills/a # b");
+    let text = |enabled| {
+        format!("[[skills.config]]\npath = '{path}'\nenabled = {enabled} # too noisy\n\n[tui]\n")
+    };
+    home.write(".codex/config.toml", &text(false));
+    for on in [true, false, true, false] {
+        home.switch(TOOL, "a # b", on).unwrap();
+        assert_eq!(home.read(".codex/config.toml"), text(on));
+    }
+    // A `#` in the path is not a comment.
+    let plain = format!("[[skills.config]]\npath = '{path}'\nenabled = false\n");
+    home.write(".codex/config.toml", &plain);
+    home.switch(TOOL, "a # b", true).unwrap();
+    assert_eq!(home.read(".codex/config.toml"), "");
+}
+
+#[test]
+fn an_entry_between_other_tables_is_cut_out_cleanly() {
+    let home = FakeHome::new();
+    home.skill(".codex/skills/a");
+    let own = rule("path", &skill_md(&home, ".codex/skills/a"), false);
+    home.write(
+        ".codex/config.toml",
+        &format!("a = 1 # one\n\n{own}# two\n[b]\nc = 3\n"),
+    );
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(
+        home.read(".codex/config.toml"),
+        "a = 1 # one\n\n# two\n[b]\nc = 3\n"
+    );
+}
+
+#[test]
+fn rules_written_as_a_list_are_continued_as_a_list() {
+    for before in [
+        "skills.config = []\n",
+        "[skills]\nconfig = [\n  { name = 'x', enabled = false }, # x\n  { name = 'y', enabled = false } # y\n]\n",
+    ] {
+        let home = FakeHome::new();
+        home.skill(".codex/skills/a");
+        home.write(".codex/config.toml", before);
+        toggle(&home, "a", 6);
+        let after = home.read(".codex/config.toml");
+        assert_eq!(entries(&home), before.matches("enabled").count() + 1);
+        for comment in ["# x", "# y"] {
+            assert_eq!(after.contains(comment), before.contains(comment));
+        }
+    }
+}
+
+#[test]
+fn only_one_of_two_skills_with_the_same_name_is_switched() {
+    let home = FakeHome::new();
+    home.skill(".agents/skills/one/same");
+    home.skill(".codex/skills/two/same");
+    let ids: Vec<String> = home.report(TOOL).skills.into_iter().map(|s| s.id).collect();
+    assert_eq!(ids.len(), 2);
+    adapters::switch(&home.places, &ids[0], false).unwrap();
+    let states: Vec<_> = home.report(TOOL).skills.iter().map(|s| s.state).collect();
+    assert_eq!(states, [SkillState::Off, SkillState::On]);
+}
+
+#[test]
+fn an_entry_codex_ignores_is_left_alone() {
+    let home = FakeHome::new();
+    home.skill(".codex/skills/a");
+    let path = skill_md(&home, ".codex/skills/a");
+    let both = format!("[[skills.config]]\npath = '{path}'\nname = 'x'\nenabled = false\n");
+    home.write(".codex/config.toml", &both);
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+    home.switch(TOOL, "a", false).unwrap();
+    assert!(home.read(".codex/config.toml").starts_with(&both));
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(home.read(".codex/config.toml"), both);
+}
+
+#[test]
+fn a_config_that_cannot_take_an_entry_is_refused() {
+    for text in [
+        "skills = { bundled = { enabled = true } }\n",
+        "skills = 1\n",
+    ] {
+        let home = FakeHome::new();
+        home.skill(".codex/skills/a");
+        home.write(".codex/config.toml", text);
+        let refused = home.switch(TOOL, "a", false);
+        assert_eq!(refused, Err(SwitchError::UnexpectedShape), "{text}");
+        assert_eq!(home.read(".codex/config.toml"), text);
+    }
 }

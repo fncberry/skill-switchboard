@@ -3,13 +3,25 @@
 use tauri::{AppHandle, Manager};
 
 use crate::adapters;
-use crate::model::{ToolId, ToolReport};
+use crate::model::{Overview, SwitchError, ToolId};
 use crate::paths::Places;
 
 /// `async` runs this off the main thread, so a slow disk cannot freeze the window.
 #[tauri::command(async)]
-pub fn list_tools(app: AppHandle) -> Result<Vec<ToolReport>, String> {
-    Ok(adapters::report(&find_places(&app)?))
+pub fn list_tools(app: AppHandle) -> Result<Overview, String> {
+    Ok(adapters::overview(&find_places(&app)?))
+}
+
+/// Takes the ID of a skill from `list_tools`, and returns the lists as they are
+/// after the change.
+#[tauri::command(async)]
+pub fn set_enabled(app: AppHandle, id: String, on: bool) -> Result<Overview, SwitchError> {
+    let places = find_places(&app).map_err(|message| SwitchError::Failed {
+        file: String::new(),
+        message,
+    })?;
+    adapters::switch(&places, &id, on)?;
+    Ok(adapters::overview(&places))
 }
 
 /// Opens the folder of a tool's settings file with the file selected.
@@ -27,13 +39,20 @@ pub fn os_language() -> Option<String> {
 }
 
 fn find_places(app: &AppHandle) -> Result<Places, String> {
-    // Development builds can point the app at a fake home (see scripts/demo.mjs).
+    let home = app.path().home_dir().map_err(|error| error.to_string())?;
+
+    // Development builds can point the app at a made-up home (see scripts/demo.mjs).
     // The real CLAUDE_CONFIG_DIR and CODEX_HOME are ignored in that case.
     #[cfg(debug_assertions)]
-    if let Some(home) = std::env::var_os("SKILL_SWITCHBOARD_HOME") {
-        return Ok(Places::in_home(home.into()));
+    if let Some(test_home) = std::env::var_os("SKILL_SWITCHBOARD_HOME") {
+        return Ok(Places::in_test_home(test_home.into(), &home));
     }
 
-    let home = app.path().home_dir().map_err(|error| error.to_string())?;
-    Ok(Places::detect(home, |name| std::env::var_os(name)))
+    let app_data = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    Ok(Places::detect(home, app_data, |name| {
+        std::env::var_os(name)
+    }))
 }

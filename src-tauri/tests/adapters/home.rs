@@ -2,8 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use skill_switchboard_lib::adapters;
-use skill_switchboard_lib::model::{Skill, ToolId, ToolReport};
-use skill_switchboard_lib::paths::Places;
+use skill_switchboard_lib::model::{Skill, SwitchError, ToolId, ToolReport};
+use skill_switchboard_lib::paths::{Places, TEST_HOME_MARKER};
 use tempfile::TempDir;
 
 pub struct FakeHome {
@@ -17,8 +17,12 @@ impl FakeHome {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("가짜 home");
         fs::create_dir(&home).unwrap();
+        fs::write(home.join(TEST_HOME_MARKER), "").unwrap();
+        // Stands in for the home folder of the person running the tests.
+        let real_home = folder.path().join("real home");
+        fs::create_dir(&real_home).unwrap();
         FakeHome {
-            places: Places::in_home(home),
+            places: Places::in_test_home(home, &real_home),
             _folder: folder,
         }
     }
@@ -60,7 +64,8 @@ impl FakeHome {
     }
 
     pub fn report(&self, tool: ToolId) -> ToolReport {
-        adapters::report(&self.places)
+        adapters::overview(&self.places)
+            .tools
             .into_iter()
             .find(|report| report.tool == tool)
             .unwrap()
@@ -71,6 +76,14 @@ impl FakeHome {
         found.retain(|skill| skill.folder == folder);
         assert_eq!(found.len(), 1, "expected one row for {folder}");
         found.remove(0)
+    }
+
+    pub fn read(&self, inside: &str) -> String {
+        fs::read_to_string(self.path(inside)).unwrap()
+    }
+
+    pub fn switch(&self, tool: ToolId, folder: &str, on: bool) -> Result<(), SwitchError> {
+        adapters::switch(&self.places, &self.find(tool, folder).id, on)
     }
 
     /// Every path below the home, with file contents and link targets.
