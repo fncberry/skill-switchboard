@@ -1,0 +1,98 @@
+// Runs the app against a made-up home folder, so you can try it without your
+// own skills and settings being read. The folder is deleted when the app closes.
+//
+//   npm run app:demo            skills in every state
+//   npm run app:demo broken     settings files that cannot be parsed
+//   npm run app:demo empty      no tool installed
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+const scene = process.argv[2] ?? "full";
+if (!["full", "broken", "empty"].includes(scene)) {
+  console.error(`Unknown scene "${scene}". Use full, broken or empty.`);
+  process.exit(1);
+}
+
+const home = mkdtempSync(join(tmpdir(), "skill-switchboard-demo-"));
+const at = (path) => join(home, ...path.split("/"));
+
+function write(path, text) {
+  mkdirSync(dirname(at(path)), { recursive: true });
+  writeFileSync(at(path), text);
+}
+
+function skill(folder, description, name = folder.split("/").at(-1)) {
+  write(`${folder}/SKILL.md`, `---\nname: ${name}\ndescription: ${description}\n---\nDemo\n`);
+}
+
+function link(from, to) {
+  mkdirSync(dirname(at(from)), { recursive: true });
+  symlinkSync(at(to), at(from), "junction");
+}
+
+if (scene !== "empty") {
+  skill(".claude/skills/commit-notes", "Turns staged changes into a short commit message.");
+  skill(".claude/skills/release-draft", "Drafts release notes from merged work.");
+  skill(".claude/skills/table-check", "Checks spreadsheets: totals, empty cells and odd dates.");
+  skill(".claude/skills/회의록 정리", "회의 메모를 결정한 일, 할 일, 담당자로 나눠 정리합니다.");
+  skill(".claude/skills/synced/demo-account/slides", "Builds a slide deck from an outline.");
+  write(".claude/skills/no-details/SKILL.md", "This file has no details at the top.\n");
+  skill("plugins/demo-tools/skills/review", "Reads a change and lists what could break.");
+  write(
+    ".claude/plugins/installed_plugins.json",
+    JSON.stringify({
+      version: 2,
+      plugins: { "demo-tools@demo": [{ scope: "user", installPath: at("plugins/demo-tools") }] },
+    }),
+  );
+
+  skill(
+    ".agents/skills/plain-words",
+    "Rewrites stiff text so it is easy to read. Use it for emails, notices, help pages and error messages. " +
+      "It keeps names, numbers and quotes as they are, asks before it changes the meaning, and lists every " +
+      "sentence it was unsure about at the end so that you can decide. Do not use it for contracts or law.",
+  );
+  skill(".agents/skills/map-folder", "Draws a quick map of an unfamiliar folder.");
+  link(".claude/skills/plain-words", ".agents/skills/plain-words");
+
+  skill(".gemini/config/skills/map-folder", "Draws a quick map of an unfamiliar folder.");
+  skill(".gemini/config/skills/color-names", "Suggests names for a color palette.");
+  skill(".gemini/antigravity/skills/old-helper", "Kept from an older version.");
+
+  skill(".codex/skills/test-first", "Writes a failing test before the fix.");
+  skill(".codex/skills/.system/skill-maker", "Helps you write a new skill.");
+  write(".codex/skills/silent/SKILL.md", "---\nname: silent\n---\n");
+}
+
+if (scene === "full") {
+  write(
+    ".claude/settings.json",
+    JSON.stringify({
+      enabledPlugins: { "demo-tools@demo": true },
+      skillOverrides: { "release-draft": "off", "table-check": "name-only" },
+    }),
+  );
+  write(".gemini/config/skills.json", JSON.stringify({ exclude: ["map-folder"] }));
+  const path = at(".agents/skills/plain-words/SKILL.md");
+  write(".codex/config.toml", `[[skills.config]]\npath = '${path}'\nenabled = false\n`);
+}
+
+if (scene === "broken") {
+  write(".claude/settings.json", '{ "skillOverrides": { "release-draft": "off" ');
+  write(".gemini/config/skills.json", '{ "exclude": [ "map-folder" ');
+  write(".codex/config.toml", "[[skills.config]\n");
+}
+
+console.log(`Demo home: ${home}`);
+const tauri = join("node_modules", "@tauri-apps", "cli", "tauri.js");
+const app = spawn(process.execPath, [tauri, "dev"], {
+  stdio: "inherit",
+  env: { ...process.env, SKILL_SWITCHBOARD_HOME: home },
+});
+process.on("SIGINT", () => {}); // Wait for the app to close, then clean up.
+app.on("exit", (code) => {
+  rmSync(home, { recursive: true, force: true });
+  process.exit(code ?? 0);
+});
