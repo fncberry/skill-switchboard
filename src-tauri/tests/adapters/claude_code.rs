@@ -182,6 +182,19 @@ fn synced_plugins_are_on_unless_switched_off() {
 }
 
 #[test]
+fn plugins_with_the_same_name_are_told_apart() {
+    let home = FakeHome::new();
+    home.skill("cache/tools/skills/review");
+    install_plugin(&home, "tools@market", "user", "cache/tools");
+    home.skill(".claude/plugins/synced/account-1/tools/skills/draft");
+    home.skill(".claude/plugins/synced/account-1/helper/skills/letter");
+    let plugin = |folder| home.find(TOOL, folder).plugin.unwrap();
+    assert_eq!(plugin("review"), "tools@market");
+    assert_eq!(plugin("draft"), "tools@synced");
+    assert_eq!(plugin("letter"), "helper");
+}
+
+#[test]
 fn account_skills_follow_the_settings() {
     let home = FakeHome::new();
     home.skill(".claude/skills/synced/account-1/slides");

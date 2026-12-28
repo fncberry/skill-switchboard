@@ -215,10 +215,16 @@ fn account_state(settings: Option<&Value>, folder: &str) -> SkillState {
 
 fn plugin_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
     let mut skills = Vec::new();
-    for plugin in marketplace_plugins(places)
-        .into_iter()
-        .chain(synced_plugins(places))
-    {
+    let mut plugins = marketplace_plugins(places);
+    plugins.extend(synced_plugins(places));
+    for plugin in &plugins {
+        // Two marketplaces can have a plugin of the same name.
+        let same_name = plugins.iter().filter(|other| other.name == plugin.name);
+        let name = if same_name.count() > 1 {
+            &plugin.key
+        } else {
+            &plugin.name
+        };
         let sync_is_off = settings.is_some_and(|all| all["syncClaudeAiPlugins"] == false);
         let state = match settings.map(|settings| &settings["enabledPlugins"][&plugin.key]) {
             None => SkillState::Unknown,
@@ -233,7 +239,7 @@ fn plugin_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
             let id = format!("claude-code/plugin/{}/{folder}", plugin.key);
             let mut skill = read_skill(places, id, &folder, &path);
             skill.source = Source::Plugin;
-            skill.plugin = Some(plugin.name.clone());
+            skill.plugin = Some(name.clone());
             skill.state = state;
             skill.read_only = Some(ReadOnly::Plugin);
             skills.push(skill);
