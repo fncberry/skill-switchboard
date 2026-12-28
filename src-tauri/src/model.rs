@@ -20,7 +20,7 @@ pub enum Language {
     En,
 }
 
-/// Where a skill came from. Shown as the badge.
+/// Where a skill came from. The window sorts the skills by this.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
@@ -29,6 +29,8 @@ pub enum Source {
     Shared,
     /// Downloaded from the user's claude.ai account.
     Account,
+    /// Like `Account`, but made by Anthropic.
+    Anthropic,
     Plugin,
     System,
 }

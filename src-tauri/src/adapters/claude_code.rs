@@ -152,6 +152,7 @@ fn override_state(settings: Option<&Value>, folder: &str) -> SkillState {
 fn account_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
     let mut skills: Vec<Skill> = Vec::new();
     for (_, account) in folders(&places.claude.join("skills").join(SYNCED)) {
+        let from_anthropic = made_by_anthropic(&account);
         for (folder, path) in skill_file::folders_in(&account) {
             // Someone who switched accounts has the same skill more than once.
             if skills.iter().any(|skill| skill.folder == folder) {
@@ -159,13 +160,39 @@ fn account_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
             }
             let id = format!("claude-code/account/{folder}");
             let mut skill = read_skill(places, id, &folder, &path);
-            skill.source = Source::Account;
+            skill.source = if from_anthropic.contains(&folder) {
+                Source::Anthropic
+            } else {
+                Source::Account
+            };
             skill.state = account_state(settings, &folder);
             skill.read_only = Some(ReadOnly::Account);
             skills.push(skill);
         }
     }
     skills
+}
+
+/// The folders that the list next to them says are Anthropic's own skills. The
+/// docs do not describe this list, so without it, or when it looks different, we
+/// claim nothing.
+fn made_by_anthropic(account: &Path) -> Vec<String> {
+    let list: Value = fs::read(account.join("manifest.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let text = |entry: &Value, key: &str| entry[key].as_str().unwrap_or_default().to_string();
+    list["skills"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        // "anthropic" and "anthropic-example" have been seen.
+        .filter(|entry| {
+            let source = text(entry, "source");
+            source == "anthropic" || source.starts_with("anthropic-")
+        })
+        .map(|entry| text(entry, "skillId"))
+        .collect()
 }
 
 fn account_state(settings: Option<&Value>, folder: &str) -> SkillState {

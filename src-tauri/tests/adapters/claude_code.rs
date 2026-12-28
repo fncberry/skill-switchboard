@@ -209,6 +209,47 @@ fn account_skills_follow_the_settings() {
 }
 
 #[test]
+fn account_skills_made_by_anthropic_are_told_apart() {
+    let home = FakeHome::new();
+    for folder in ["slides", "sheets", "voice", "new", "other"] {
+        home.skill(&format!(".claude/skills/synced/account-1/{folder}"));
+    }
+    let manifest = ".claude/skills/synced/account-1/manifest.json";
+    let sources = || {
+        ["slides", "sheets", "voice", "new", "other"].map(|folder| home.find(TOOL, folder).source)
+    };
+
+    // Without a list that can be read, nothing is said to be Anthropic's.
+    let unreadable = [
+        "{ broken",
+        "[]",
+        "{}",
+        r#"{"skills": {"slides": "anthropic"}}"#,
+        r#"{"skills": ["slides", null, {"skillId": 1, "source": "anthropic"}]}"#,
+    ];
+    assert_eq!(sources(), [Source::Account; 5]);
+    for text in unreadable {
+        home.write(manifest, text);
+        assert_eq!(sources(), [Source::Account; 5], "{text}");
+    }
+
+    home.write(
+        manifest,
+        r#"{"skills": [
+            {"skillId": "slides", "source": "anthropic"},
+            {"skillId": "sheets", "source": "anthropic-example"},
+            {"skillId": "voice", "source": "user"},
+            {"skillId": "new"},
+            {"skillId": "other", "source": "anthropical"},
+            {"skillId": "gone", "source": "anthropic"}
+        ]}"#,
+    );
+    let (theirs, account) = (Source::Anthropic, Source::Account);
+    assert_eq!(sources(), [theirs, theirs, account, account, account]);
+    assert_eq!(home.find(TOOL, "slides").read_only, Some(ReadOnly::Account));
+}
+
+#[test]
 fn synced_plugins_are_off_when_plugin_sync_is_off() {
     let home = FakeHome::new();
     home.skill(".claude/plugins/synced/account-1/helper/skills/draft");
