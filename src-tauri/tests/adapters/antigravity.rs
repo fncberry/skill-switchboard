@@ -1,0 +1,84 @@
+use skill_switchboard_lib::model::{ReadOnly, SkillState, Source, ToolId};
+
+use crate::home::FakeHome;
+
+const TOOL: ToolId = ToolId::Antigravity;
+const MANIFEST: &str = ".gemini/config/skills.json";
+
+#[test]
+fn exclude_matches_the_exact_folder_name() {
+    let home = FakeHome::new();
+    for folder in ["a", "b", "c", "한글 스킬"] {
+        home.skill(&format!(".gemini/config/skills/{folder}"));
+    }
+    home.write(
+        MANIFEST,
+        r#"{"exclude": ["a", "name-of-b", "C", "한글 스킬"]}"#,
+    );
+    let states = ["a", "b", "c", "한글 스킬"].map(|folder| home.find(TOOL, folder).state);
+    use SkillState::{Off, On};
+    assert_eq!(states, [Off, On, On, Off]);
+}
+
+#[test]
+fn the_same_folder_name_in_several_places_is_one_row() {
+    let home = FakeHome::new();
+    home.write(
+        ".gemini/config/skills/both/SKILL.md",
+        "---\nname: own\ndescription: Own copy\n---\n",
+    );
+    home.skill(".agents/skills/both");
+    home.skill(".gemini/skills/both");
+
+    let row = home.find(TOOL, "both");
+    assert_eq!(row.name, "own");
+    assert_eq!(row.source, Source::Personal);
+    assert_eq!(row.read_only, None);
+    assert_eq!(row.locations.len(), 3);
+
+    home.write(MANIFEST, r#"{"exclude": ["both"]}"#);
+    assert_eq!(home.find(TOOL, "both").state, SkillState::Off);
+    // A hand-written pattern can hide just one of the copies.
+    home.write(MANIFEST, r#"{"exclude": ["/.agents/skills/both"]}"#);
+    assert_eq!(home.find(TOOL, "both").state, SkillState::Partial);
+}
+
+#[test]
+fn older_and_cli_only_folders_are_read_only() {
+    let home = FakeHome::new();
+    home.skill(".gemini/antigravity/skills/old");
+    home.skill(".gemini/antigravity-cli/skills/cli");
+    home.skill(".gemini/skills/gemini");
+    for folder in ["old", "cli", "gemini"] {
+        let skill = home.find(TOOL, folder);
+        assert_eq!(skill.read_only, Some(ReadOnly::OtherFolder), "{folder}");
+    }
+}
+
+#[test]
+fn a_linked_shared_skill_is_one_row() {
+    let home = FakeHome::new();
+    home.skill(".agents/skills/tidy");
+    home.link(".gemini/config/skills/tidy", ".agents/skills/tidy");
+    let skill = home.find(TOOL, "tidy");
+    assert_eq!(skill.source, Source::Shared);
+    assert_eq!(skill.locations.len(), 2);
+}
+
+#[test]
+fn comments_and_trailing_commas_are_accepted() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/a");
+    home.write(MANIFEST, "{\n  // mine\n  \"exclude\": [\"a\",],\n}\n");
+    assert_eq!(home.report(TOOL).config_error, None);
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+}
+
+#[test]
+fn a_broken_manifest_is_reported_and_no_state_is_guessed() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/a");
+    home.write(MANIFEST, r#"{"exclude": ["a""#);
+    assert!(home.report(TOOL).config_error.is_some());
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
+}

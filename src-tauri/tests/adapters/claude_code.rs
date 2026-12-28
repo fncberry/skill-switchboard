@@ -1,0 +1,180 @@
+use skill_switchboard_lib::model::{Problem, ReadOnly, SkillState, Source, ToolId};
+
+use crate::home::FakeHome;
+
+const TOOL: ToolId = ToolId::ClaudeCode;
+
+#[test]
+fn overrides_are_matched_by_folder_name() {
+    let home = FakeHome::new();
+    for folder in ["a", "b", "한글 스킬"] {
+        home.skill(&format!(".claude/skills/{folder}"));
+    }
+    home.write(
+        ".claude/settings.json",
+        r#"{"skillOverrides": {"a": "off", "name-of-b": "off", "한글 스킬": "off"}}"#,
+    );
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+    assert_eq!(home.find(TOOL, "b").state, SkillState::On);
+    assert_eq!(home.find(TOOL, "한글 스킬").state, SkillState::Off);
+}
+
+#[test]
+fn half_on_values_are_partial() {
+    let home = FakeHome::new();
+    for folder in ["listed", "typed", "explicit"] {
+        home.skill(&format!(".claude/skills/{folder}"));
+    }
+    home.write(
+        ".claude/settings.json",
+        r#"{"skillOverrides": {
+            "listed": "name-only", "typed": "user-invocable-only", "explicit": "on"
+        }}"#,
+    );
+    assert_eq!(home.find(TOOL, "listed").state, SkillState::Partial);
+    assert_eq!(home.find(TOOL, "typed").state, SkillState::Partial);
+    assert_eq!(home.find(TOOL, "explicit").state, SkillState::On);
+}
+
+#[test]
+fn a_broken_settings_file_is_reported_and_no_state_is_guessed() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/a");
+    home.write(".claude/settings.json", r#"{"skillOverrides": {"a": "off""#);
+
+    let error = home.report(TOOL).config_error.unwrap();
+    assert_eq!(error.file.replace('\\', "/"), "~/.claude/settings.json");
+    assert!(error.message.contains("line 1"), "{}", error.message);
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
+}
+
+#[test]
+fn a_blank_settings_file_is_fine() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/a");
+    home.write(".claude/settings.json", " \n");
+    assert_eq!(home.report(TOOL).config_error, None);
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+}
+
+#[test]
+fn folders_without_a_skill_file_and_hidden_folders_are_skipped() {
+    let home = FakeHome::new();
+    home.folder(".claude/skills/notes");
+    home.skill(".claude/skills/.trash/old");
+    home.skill(".claude/skills/.hidden");
+    home.write(".claude/skills/readme.txt", "not a skill");
+    assert!(home.report(TOOL).skills.is_empty());
+}
+
+#[test]
+fn a_skill_without_a_description_still_loads() {
+    let home = FakeHome::new();
+    home.write(".claude/skills/plain/SKILL.md", "Just text\n");
+    let skill = home.find(TOOL, "plain");
+    assert_eq!(skill.name, "plain");
+    assert_eq!(skill.state, SkillState::On);
+    assert_eq!(skill.problem, Some(Problem::MissingFrontmatter));
+}
+
+#[test]
+fn account_skills_are_read_only_and_listed_once() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/synced/account-1/pdf");
+    home.skill(".claude/skills/synced/account-2/pdf");
+    home.skill(".claude/skills/pdf");
+
+    let skills = home.report(TOOL).skills;
+    assert_eq!(skills.len(), 2);
+    let account = skills.iter().find(|s| s.source == Source::Account).unwrap();
+    assert_eq!(account.read_only, Some(ReadOnly::Account));
+    let own = skills
+        .iter()
+        .find(|s| s.source == Source::Personal)
+        .unwrap();
+    assert_eq!(own.read_only, None);
+    assert_ne!(account.id, own.id);
+}
+
+/// Writes the install record the way Claude Code does.
+fn install_plugin(home: &FakeHome, key: &str, scope: &str, folder: &str) {
+    let record = serde_json::json!({
+        "version": 2,
+        "plugins": { key: [{ "scope": scope, "installPath": home.path(folder) }] }
+    });
+    home.write(
+        ".claude/plugins/installed_plugins.json",
+        &record.to_string(),
+    );
+}
+
+#[test]
+fn plugin_skills_are_read_only_and_follow_the_plugin() {
+    let home = FakeHome::new();
+    home.skill("cache/tools/skills/review");
+    install_plugin(&home, "tools@market", "user", "cache/tools");
+
+    // A marketplace plugin without an entry is off, and overrides do not apply.
+    let cases = [
+        (r#"{}"#, SkillState::Off),
+        (
+            r#"{"enabledPlugins": {"tools@market": true}}"#,
+            SkillState::On,
+        ),
+        (
+            r#"{"enabledPlugins": {"tools@market": false}}"#,
+            SkillState::Off,
+        ),
+        (
+            r#"{"enabledPlugins": {"tools@market": true}, "skillOverrides": {"review": "off"}}"#,
+            SkillState::On,
+        ),
+    ];
+    for (settings, expected) in cases {
+        home.write(".claude/settings.json", settings);
+        let skill = home.find(TOOL, "review");
+        assert_eq!(skill.state, expected, "{settings}");
+        assert_eq!(skill.source, Source::Plugin);
+        assert_eq!(skill.plugin.as_deref(), Some("tools"));
+        assert_eq!(skill.read_only, Some(ReadOnly::Plugin));
+    }
+}
+
+#[test]
+fn plugins_installed_for_one_project_are_not_listed() {
+    let home = FakeHome::new();
+    home.skill("cache/tools/skills/review");
+    install_plugin(&home, "tools@market", "project", "cache/tools");
+    assert!(home.report(TOOL).skills.is_empty());
+}
+
+#[test]
+fn a_plugin_manifest_can_add_folders_but_not_leave_the_plugin() {
+    let home = FakeHome::new();
+    home.skill("cache/tools/extra/inside");
+    home.skill("outside/secret");
+    home.write(
+        "cache/tools/.claude-plugin/plugin.json",
+        r#"{"skills": ["./extra", "../../outside"]}"#,
+    );
+    install_plugin(&home, "tools@market", "user", "cache/tools");
+    let folders: Vec<_> = home
+        .report(TOOL)
+        .skills
+        .into_iter()
+        .map(|s| s.folder)
+        .collect();
+    assert_eq!(folders, ["inside"]);
+}
+
+#[test]
+fn synced_plugins_are_on_unless_switched_off() {
+    let home = FakeHome::new();
+    home.skill(".claude/plugins/synced/account-1/helper/skills/draft");
+    assert_eq!(home.find(TOOL, "draft").state, SkillState::On);
+    home.write(
+        ".claude/settings.json",
+        r#"{"enabledPlugins": {"helper@synced": false}}"#,
+    );
+    assert_eq!(home.find(TOOL, "draft").state, SkillState::Off);
+}
