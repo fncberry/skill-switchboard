@@ -40,8 +40,7 @@ export const ko = {
   claudeProjectNote:
     "프로젝트 설정이 이 전역 설정보다 우선해요. Claude Code의 /skills 메뉴도 프로젝트 설정에 저장돼요.",
   antigravityNote:
-    "Antigravity CLI에서는 꺼지는 것을 확인했어요. Antigravity 앱과 IDE에도 적용되는지는 아직 확인하지 않았어요.",
-  antigravityHint: "폴더 이름으로 끄기 때문에, 이름이 같은 프로젝트 스킬도 함께 숨겨져요.",
+    "Antigravity CLI와 앱에서 꺼지는 것을 확인했고, VS Code 확장은 아직 확인하지 않았어요. 폴더 이름으로 끄기 때문에 이름이 같은 프로젝트 스킬도 함께 숨겨져요.",
   configError: (file: string) => `${file} 파일을 읽을 수 없어서 켜짐 여부를 알 수 없어요.`,
   configErrorNear: (line: number, column: number) =>
     `${line}번째 줄 ${column}번째 글자 근처에 문제가 있어요.`,

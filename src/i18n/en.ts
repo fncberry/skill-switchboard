@@ -43,9 +43,7 @@ export const en: Messages = {
   claudeProjectNote:
     "Project settings override these global ones. The /skills menu in Claude Code saves to project settings too.",
   antigravityNote:
-    "Turning skills off works in the Antigravity CLI. Whether the Antigravity app and IDE follow it has not been checked yet.",
-  antigravityHint:
-    "This goes by folder name, so a project skill with the same name is hidden as well.",
+    "Turning skills off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project skill with the same name is hidden as well.",
   configError: (file) => `${file} could not be read, so it is unknown which skills are on.`,
   configErrorNear: (line, column) => `The problem is near line ${line}, character ${column}.`,
   configErrorDetails: "Original error",
