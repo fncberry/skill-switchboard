@@ -32,7 +32,8 @@ fn the_same_folder_name_in_several_places_is_one_row() {
 
     let row = home.find(TOOL, "both");
     assert_eq!(row.name, "own");
-    assert_eq!(row.source, Source::Personal);
+    // One of the copies is in the shared folder, so other tools may read it.
+    assert_eq!(row.source, Source::Shared);
     assert_eq!(row.read_only, None);
     assert_eq!(row.locations.len(), 3);
 

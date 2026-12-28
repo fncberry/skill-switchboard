@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::{Listing, ToolAdapter, read_skill};
 use crate::config_file::read_relaxed_json;
-use crate::model::{ReadOnly, Skill, SkillState, ToolId};
+use crate::model::{ReadOnly, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
 use crate::skill_file;
 
@@ -49,6 +49,9 @@ impl ToolAdapter for Antigravity {
                 // several places is one row. The first place wins, as in Antigravity.
                 if let Some(row) = skills.iter_mut().find(|skill| skill.folder == folder) {
                     row.locations.push(places.display(&path));
+                    if places.is_shared(&path) {
+                        row.source = Source::Shared;
+                    }
                     // Only a hand-written path pattern can split a row like this.
                     if root.switchable && row.state != state {
                         row.state = SkillState::Partial;
