@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export type ToolId = "claude-code" | "antigravity" | "codex";
+export type Language = "ko" | "en";
 export type Source = "personal" | "shared" | "account" | "plugin" | "system";
 export type SkillState = "on" | "partial" | "off" | "not-loaded" | "unknown";
 export type ReadOnly =
@@ -28,6 +29,8 @@ export interface Skill {
   readOnly: ReadOnly | null;
   problem: Problem | null;
   locations: string[];
+  /** One mark for each different SKILL.md in `locations`. */
+  versions: string[];
 }
 
 export interface ConfigError {
@@ -36,9 +39,13 @@ export interface ConfigError {
   message: string;
 }
 
+export type FolderSource = "default" | "variable" | "picked";
+
 export interface ToolReport {
   tool: ToolId;
   installed: boolean;
+  folder: string;
+  folderSource: FolderSource;
   skills: Skill[];
   settingsFile: string;
   configError: ConfigError | null;
@@ -49,6 +56,9 @@ export interface ToolReport {
 export interface Overview {
   /** The made-up home of a development run. Null for the user's own settings. */
   testHome: string | null;
+  /** Picked in the settings. Null follows the operating system. */
+  language: Language | null;
+  sharedFolder: string;
   tools: ToolReport[];
 }
 
@@ -67,6 +77,11 @@ export type ChangeError =
   | ({ kind: "broken-settings" } & ConfigError)
   | { kind: "failed"; file: string; message: string };
 
+export type FolderError =
+  | { kind: "wrong-folder"; contents: string[] }
+  | { kind: "outside-test-home" }
+  | { kind: "failed"; message: string };
+
 export const listTools = () => invoke<Overview>("list_tools");
 /** Rejects with a ChangeError. The settings file is unchanged in that case. */
 export const setEnabled = (id: string, on: boolean) => invoke<Overview>("set_enabled", { id, on });
@@ -74,4 +89,9 @@ export const setEnabled = (id: string, on: boolean) => invoke<Overview>("set_ena
 export const restoreSettings = (tool: ToolId) => invoke<Overview>("restore_settings", { tool });
 export const revealSettings = (tool: ToolId) => invoke<void>("reveal_settings", { tool });
 export const openBackups = (tool: ToolId) => invoke<void>("open_backups", { tool });
+/** Rust opens the dialog. Resolves to false when it was cancelled, rejects with a FolderError. */
+export const pickFolder = (tool: ToolId) => invoke<boolean>("pick_folder", { tool });
+export const forgetFolder = (tool: ToolId) => invoke<void>("forget_folder", { tool });
+export const setLanguage = (language: Language | null) =>
+  invoke<void>("set_language", { language });
 export const osLanguage = () => invoke<string | null>("os_language");

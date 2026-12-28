@@ -1,27 +1,37 @@
 import type { Skill, ToolReport } from "../api";
 import { useMessages } from "../i18n";
-import { canChange, TOOL_NAMES } from "../tools";
+import { TOOL_NAMES } from "../tools";
 import { ConfigErrorNotice } from "./ConfigErrorNotice";
 import { SkillRow } from "./SkillRow";
 
 interface Props {
   report: ToolReport;
-  onlyChangeable: boolean;
+  /** Already filtered. */
+  skills: Skill[];
+  /** Said when there is no skill. */
+  empty: string;
   /** Skills being switched right now, and to what. */
   pending: Record<string, boolean>;
-  onChange: (skill: Skill, on: boolean) => void;
+  onChange: (report: ToolReport, skill: Skill, on: boolean) => void;
+  onOpenSettings: () => void;
 }
 
 /** Everything below the top bar for one tool. */
-export function ToolPanel({ report, onlyChangeable, pending, onChange }: Props) {
+export function ToolPanel({ report, skills, empty, pending, onChange, onOpenSettings }: Props) {
   const text = useMessages();
-  const skills = onlyChangeable ? report.skills.filter(canChange) : report.skills;
 
   if (!report.installed) {
     return (
       <div className="max-w-text px-6 py-5">
         <p className="font-semibold">{text.notInstalled}</p>
         <p className="mt-1 text-ink-soft">{text.notInstalledHelp(TOOL_NAMES[report.tool])}</p>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="mt-3 rounded-control border border-line px-3 py-1.5 hover:bg-hover"
+        >
+          {text.pickInSettings}
+        </button>
       </div>
     );
   }
@@ -39,9 +49,7 @@ export function ToolPanel({ report, onlyChangeable, pending, onChange }: Props) 
         <p className="border-b border-line px-6 py-2 text-small text-ink-soft">{note}</p>
       )}
       {skills.length === 0 ? (
-        <p className="px-6 py-5 text-ink-soft">
-          {report.skills.length === 0 ? text.empty : text.noneChangeable}
-        </p>
+        <p className="px-6 py-5 text-ink-soft">{empty}</p>
       ) : (
         <ul className="divide-y divide-line border-b border-line">
           {skills.map((skill) => (
@@ -49,7 +57,7 @@ export function ToolPanel({ report, onlyChangeable, pending, onChange }: Props) 
               key={skill.id}
               skill={skill}
               pending={pending[skill.id]}
-              onChange={(on) => onChange(skill, on)}
+              onChange={(on) => onChange(report, skill, on)}
             />
           ))}
         </ul>

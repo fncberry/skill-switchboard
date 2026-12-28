@@ -10,8 +10,8 @@ export function LockTip({ reason }: { reason: string }) {
 
   const show = ({ currentTarget }: { currentTarget: HTMLElement }) => {
     const lock = currentTarget.getBoundingClientRect();
-    // Left of the state column, so that it never covers the switch of another row.
-    const column = currentTarget.closest("li")!.querySelector("[data-state-column]")!;
+    // Left of all switches, so that it never covers the one of another row.
+    const column = currentTarget.closest("[data-row]")!.querySelector("[data-state-column]")!;
     const right = window.innerWidth - column.getBoundingClientRect().left + 8;
     const lowOnScreen = lock.bottom > window.innerHeight * 0.75;
     setPlace(

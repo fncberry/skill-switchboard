@@ -28,6 +28,10 @@ impl ToolAdapter for ClaudeCode {
         places.claude.is_dir()
     }
 
+    fn folder_contents(&self) -> &'static [&'static str] {
+        &["settings.json", "plugins"]
+    }
+
     fn settings_file(&self, places: &Places) -> PathBuf {
         places.claude.join("settings.json")
     }

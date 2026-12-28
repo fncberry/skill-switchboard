@@ -29,6 +29,10 @@ impl ToolAdapter for Codex {
         places.codex.is_dir()
     }
 
+    fn folder_contents(&self) -> &'static [&'static str] {
+        &["config.toml", "auth.json"]
+    }
+
     fn settings_file(&self, places: &Places) -> PathBuf {
         places.codex.join("config.toml")
     }

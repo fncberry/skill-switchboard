@@ -9,6 +9,9 @@
     "allow-restore-settings",
     "allow-reveal-settings",
     "allow-open-backups",
+    "allow-pick-folder",
+    "allow-forget-folder",
+    "allow-set-language",
     "allow-os-language"
   ]
 }

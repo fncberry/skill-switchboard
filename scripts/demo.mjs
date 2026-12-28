@@ -7,19 +7,21 @@
 //   npm run app:demo empty      no tool installed
 //   npm run app:demo links      .claude is a link inside the home folder, which works,
 //                               and .codex is a link out of it, which is refused
+//   npm run app:demo moved      Codex is in work/codex, to be picked in the settings
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const scene = process.argv[2] ?? "full";
-if (!["full", "broken", "empty", "links"].includes(scene)) {
-  console.error(`Unknown scene "${scene}". Use full, broken, empty or links.`);
+if (!["full", "broken", "empty", "links", "moved"].includes(scene)) {
+  console.error(`Unknown scene "${scene}". Use full, broken, empty, links or moved.`);
   process.exit(1);
 }
 
 const home = mkdtempSync(join(tmpdir(), "skill-switchboard-demo-"));
 const at = (path) => join(home, ...path.split("/"));
+const codex = scene === "moved" ? "work/codex" : ".codex";
 
 // The app takes no other folder for a made-up home than one that has this file.
 write(".skill-switchboard-test-home", "Made by scripts/demo.mjs\n");
@@ -83,13 +85,15 @@ if (scene !== "empty") {
   skill(".gemini/config/skills/kept-off", "Stays off, because skills.json also names its path.");
   skill(".gemini/antigravity/skills/old-helper", "Kept from an older version.");
 
-  skill(".codex/skills/test-first", "Writes a failing test before the fix.");
-  skill(".codex/skills/quiet-notes", "Off because of a rule with its name in config.toml.");
-  skill(".codex/skills/.system/skill-maker", "Helps you write a new skill.");
-  write(".codex/skills/silent/SKILL.md", "---\nname: silent\n---\n");
+  skill(`${codex}/skills/test-first`, "Writes a failing test before the fix.");
+  // The same folder name as in Claude Code, but another skill.
+  skill(`${codex}/skills/table-check`, "Checks tables in a database for missing keys.");
+  skill(`${codex}/skills/quiet-notes`, "Off because of a rule with its name in config.toml.");
+  skill(`${codex}/skills/.system/skill-maker`, "Helps you write a new skill.");
+  write(`${codex}/skills/silent/SKILL.md`, "---\nname: silent\n---\n");
 }
 
-if (scene === "full" || scene === "links") {
+if (scene !== "empty" && scene !== "broken") {
   write(
     ".claude/settings.json",
     `{
@@ -116,7 +120,7 @@ if (scene === "full" || scene === "links") {
 `,
   );
   write(
-    ".codex/config.toml",
+    `${codex}/config.toml`,
     `# Demo settings for Codex
 model = "demo" # any model
 
@@ -139,14 +143,14 @@ notifications = true
 if (scene === "broken") {
   write(".claude/settings.json", '{ "skillOverrides": { "release-draft": "off" ');
   write(".gemini/config/skills.json", '{ "exclude": [ "map-folder" ');
-  write(".codex/config.toml", "[[skills.config]\n");
+  write(`${codex}/config.toml`, "[[skills.config]\n");
 }
 
 console.log(`
 Test home (deleted when the app closes): ${home}
   Claude Code   ${at(".claude/settings.json")}
   Antigravity   ${at(".gemini/config/skills.json")}
-  Codex         ${at(".codex/config.toml")}
+  Codex         ${at(`${codex}/config.toml`)}
   Backups       ${at("app-data/backups")}
 `);
 const tauri = join("node_modules", "@tauri-apps", "cli", "tauri.js");

@@ -1,10 +1,11 @@
 //! Everything the window is allowed to ask for. No command takes a path.
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 
-use crate::model::{ChangeError, Overview, ToolId};
+use crate::model::{ChangeError, FolderError, Language, Overview, ToolId};
 use crate::paths::Places;
-use crate::{adapters, backups};
+use crate::{adapters, backups, folders, memory};
 
 /// `async` runs this off the main thread, so a slow disk cannot freeze the window.
 #[tauri::command(async)]
@@ -48,6 +49,44 @@ pub fn open_backups(app: AppHandle, tool: ToolId) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Lets the user pick the folder of a tool. The dialog is opened from here, so the
+/// window only learns whether something was picked.
+#[tauri::command(async)]
+pub fn pick_folder(window: WebviewWindow, tool: ToolId) -> Result<bool, FolderError> {
+    let failed = |message| FolderError::Failed { message };
+    let places = find_places(window.app_handle()).map_err(failed)?;
+    let (current, _) = places.folder(tool);
+    let start = if current.is_dir() {
+        current
+    } else {
+        &places.home
+    };
+    let dialog = window.dialog().file().set_parent(&window);
+    let Some(picked) = dialog.set_directory(start).blocking_pick_folder() else {
+        return Ok(false);
+    };
+    let folder = picked
+        .into_path()
+        .map_err(|error| failed(error.to_string()))?;
+    folders::pick(&places, tool, &folder)?;
+    Ok(true)
+}
+
+/// Goes back to finding the folder of a tool automatically.
+#[tauri::command(async)]
+pub fn forget_folder(app: AppHandle, tool: ToolId) -> Result<(), FolderError> {
+    let places = find_places(&app).map_err(|message| FolderError::Failed { message })?;
+    folders::forget(&places, tool)
+}
+
+/// `None` follows the operating system.
+#[tauri::command(async)]
+pub fn set_language(app: AppHandle, language: Option<Language>) -> Result<(), ChangeError> {
+    let places = find_places(&app).map_err(no_places)?;
+    let _turn = adapters::wait_for_turn();
+    memory::change(&places, |memory| memory.language = language)
+}
+
 /// The language of the operating system, such as "ko-KR".
 #[tauri::command]
 pub fn os_language() -> Option<String> {
@@ -69,6 +108,7 @@ fn find_places(app: &AppHandle) -> Result<Places, String> {
     #[cfg(debug_assertions)]
     if let Some(test_home) = std::env::var_os("SKILL_SWITCHBOARD_HOME") {
         return Places::in_test_home(test_home.into(), &home)
+            .map(folders::with_picked)
             .ok_or("SKILL_SWITCHBOARD_HOME is not a home folder made for tests".into());
     }
 
@@ -78,7 +118,6 @@ fn find_places(app: &AppHandle) -> Result<Places, String> {
         .path()
         .app_local_data_dir()
         .map_err(|error| error.to_string())?;
-    Ok(Places::detect(home, app_data, |name| {
-        std::env::var_os(name)
-    }))
+    let places = Places::detect(home, app_data, |name| std::env::var_os(name));
+    Ok(folders::with_picked(places))
 }

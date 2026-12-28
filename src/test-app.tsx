@@ -1,0 +1,117 @@
+// Shows the whole app with made-up answers from Rust.
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { render, screen } from "@testing-library/react";
+import { afterEach } from "vitest";
+import type { ChangeError, Overview, Skill, ToolReport } from "./api";
+import { App } from "./App";
+import type { View } from "./tools";
+
+afterEach(clearMocks);
+
+export function skill(folder: string, changes: Partial<Skill> = {}): Skill {
+  return {
+    id: `test/${folder}`,
+    folder,
+    name: folder,
+    description: `About ${folder}`,
+    source: "personal",
+    plugin: null,
+    state: "on",
+    readOnly: null,
+    problem: null,
+    locations: [`~/skills/${folder}`],
+    versions: ["one"],
+    ...changes,
+  };
+}
+
+export function report(changes: Partial<ToolReport>): ToolReport {
+  return {
+    tool: "claude-code",
+    installed: true,
+    folder: "~/folder",
+    folderSource: "default",
+    skills: [],
+    settingsFile: "~/settings",
+    configError: null,
+    lastBackup: null,
+    ...changes,
+  };
+}
+
+export const TEST_HOME = "/tmp/made-up";
+
+export const overview = (tools: ToolReport[], changes: Partial<Overview> = {}): Overview => ({
+  testHome: TEST_HOME,
+  language: null,
+  sharedFolder: "~/.agents/skills",
+  tools,
+  ...changes,
+});
+
+const otherTools = [
+  report({ tool: "antigravity", skills: [skill("paint")] }),
+  report({ tool: "codex", installed: false }),
+];
+
+/** Shows the app with fake answers from Rust. Returns the calls it made. */
+export function show(claude: Partial<ToolReport>, locale = "ko-KR") {
+  const calls: string[] = [];
+  mockIPC((command) => {
+    calls.push(command);
+    if (command === "os_language") return locale;
+    return overview([report(claude), ...otherTools]);
+  });
+  render(<App initialView="claude-code" />);
+  return calls;
+}
+
+/**
+ * Like `show`, but skills can be switched and settings restored. `refuse` makes
+ * Rust say no, and `until` makes it wait with its answer.
+ */
+export function showSwitchable(
+  tools: ToolReport[],
+  {
+    testHome = TEST_HOME as string | null,
+    refuse = null as ChangeError | null,
+    until = Promise.resolve(),
+    view = "claude-code" as View,
+  } = {},
+) {
+  const sent: unknown[] = [];
+  let current = overview(tools, { testHome });
+  mockIPC(async (command, payload) => {
+    if (command === "os_language") return "ko-KR";
+    if (command === "set_enabled") {
+      sent.push(payload);
+      await until;
+      if (refuse) throw refuse;
+      const { id, on } = payload as { id: string; on: boolean };
+      const state = on ? "on" : "off";
+      current = {
+        ...current,
+        tools: current.tools.map((tool) => ({
+          ...tool,
+          skills: tool.skills.map((skill) => (skill.id === id ? { ...skill, state } : skill)),
+        })),
+      };
+    }
+    if (command === "restore_settings") {
+      sent.push(payload);
+      await until;
+      if (refuse) throw refuse;
+      const on = ({ skills }: ToolReport) =>
+        skills.map((skill): Skill => ({ ...skill, state: "on" }));
+      const tools = current.tools.map((tool) => ({ ...tool, skills: on(tool) }));
+      current = { ...current, tools };
+    }
+    return current;
+  });
+  render(<App initialView={view} />);
+  return sent;
+}
+
+export const switchOf = (name: string) => screen.findByRole("switch", { name });
+
+export const row = async (name: string) => (await screen.findByText(name)).closest("li")!;

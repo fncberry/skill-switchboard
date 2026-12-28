@@ -1,7 +1,10 @@
 //! The folders every adapter starts from.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+
+use crate::model::{FolderSource, ToolId};
 
 /// A development run only accepts a made-up home that holds this file. It is
 /// created by `scripts/demo.mjs` and by the tests.
@@ -10,11 +13,11 @@ pub const TEST_HOME_MARKER: &str = ".skill-switchboard-test-home";
 #[derive(Debug, Clone)]
 pub struct Places {
     pub home: PathBuf,
-    /// `~/.claude`, or `CLAUDE_CONFIG_DIR`.
+    /// `~/.claude`, `CLAUDE_CONFIG_DIR`, or picked by the user.
     pub claude: PathBuf,
-    /// `~/.codex`, or `CODEX_HOME`.
+    /// `~/.codex`, `CODEX_HOME`, or picked by the user.
     pub codex: PathBuf,
-    /// `~/.gemini`
+    /// `~/.gemini`, or picked by the user.
     pub gemini: PathBuf,
     /// `~/.agents/skills`, read by several tools.
     pub shared_skills: PathBuf,
@@ -22,6 +25,8 @@ pub struct Places {
     pub app_data: PathBuf,
     /// True for a made-up home. The window says so.
     pub test_home: bool,
+    /// The tools whose folder is not the default one.
+    moved: BTreeMap<ToolId, FolderSource>,
 }
 
 impl Places {
@@ -52,10 +57,12 @@ impl Places {
             home,
             app_data,
             test_home: false,
+            moved: BTreeMap::new(),
         }
     }
 
     /// The default folders, unless an environment variable moves them.
+    /// See `folders.rs` for the ones picked by the user.
     pub fn detect(
         home: PathBuf,
         app_data: PathBuf,
@@ -67,13 +74,39 @@ impl Places {
                 .map(PathBuf::from)
         };
         let mut places = Places::in_home(home, app_data);
-        if let Some(claude) = folder("CLAUDE_CONFIG_DIR") {
-            places.claude = claude;
-        }
-        if let Some(codex) = folder("CODEX_HOME") {
-            places.codex = codex;
+        for (tool, name) in [
+            (ToolId::ClaudeCode, "CLAUDE_CONFIG_DIR"),
+            (ToolId::Codex, "CODEX_HOME"),
+        ] {
+            if let Some(folder) = folder(name) {
+                places.move_folder(tool, folder, FolderSource::Variable);
+            }
         }
         places
+    }
+
+    pub fn move_folder(&mut self, tool: ToolId, folder: PathBuf, source: FolderSource) {
+        *self.folder_mut(tool) = folder;
+        self.moved.insert(tool, source);
+    }
+
+    fn folder_mut(&mut self, tool: ToolId) -> &mut PathBuf {
+        match tool {
+            ToolId::ClaudeCode => &mut self.claude,
+            ToolId::Antigravity => &mut self.gemini,
+            ToolId::Codex => &mut self.codex,
+        }
+    }
+
+    /// The folder of a tool, and how it was found.
+    pub fn folder(&self, tool: ToolId) -> (&Path, FolderSource) {
+        let folder = match tool {
+            ToolId::ClaudeCode => &self.claude,
+            ToolId::Antigravity => &self.gemini,
+            ToolId::Codex => &self.codex,
+        };
+        let source = self.moved.get(&tool).copied();
+        (folder, source.unwrap_or(FolderSource::Default))
     }
 
     /// A path to show on screen, with the home folder shortened to `~`.

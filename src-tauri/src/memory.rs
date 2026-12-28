@@ -6,19 +6,44 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::ChangeError;
+use crate::model::{ChangeError, Language, ToolId};
 use crate::paths::Places;
 use crate::safe_write::save_own_file;
 
 const FILE: &str = "state.json";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-struct Memory {
+pub struct Memory {
     /// Settings file, then skill folder, then the value `skillOverrides` had
     /// before we wrote "off". Used to bring "name-only" back. It stays here after
     /// that, because restoring a backup can make the skill "off" again.
     before_off: BTreeMap<String, BTreeMap<String, String>>,
+    /// Tool folders picked in the settings screen.
+    pub folders: BTreeMap<ToolId, String>,
+    /// Picked in the settings screen. `None` follows the operating system.
+    pub language: Option<Language>,
+}
+
+/// A lost or damaged file means that the choices made in the settings screen are
+/// gone, and that "partly on" comes back as "on".
+pub fn load(places: &Places) -> Memory {
+    fs::read_to_string(places.app_data.join(FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Writes only when something is different afterwards.
+pub fn change(places: &Places, edit: impl FnOnce(&mut Memory)) -> Result<(), ChangeError> {
+    let old = load(places);
+    let mut new = old.clone();
+    edit(&mut new);
+    if new == old {
+        return Ok(());
+    }
+    let text = serde_json::to_string_pretty(&new).expect("plain strings are valid JSON");
+    save_own_file(places, FILE, &text)
 }
 
 pub fn value_before_off(places: &Places, settings: &Path, folder: &str) -> Option<String> {
@@ -33,26 +58,14 @@ pub fn remember_before_off(
     folder: &str,
     value: Option<&str>,
 ) -> Result<(), ChangeError> {
-    let mut memory = load(places);
-    let skills = memory.before_off.entry(key(settings)).or_default();
-    let old = match value {
-        Some(value) => skills.insert(folder.to_string(), value.to_string()),
-        None => skills.remove(folder),
-    };
-    if old.as_deref() == value {
-        return Ok(());
-    }
-    memory.before_off.retain(|_, skills| !skills.is_empty());
-    let text = serde_json::to_string_pretty(&memory).expect("plain strings are valid JSON");
-    save_own_file(places, FILE, &text)
-}
-
-/// A lost or damaged file only means that "partly on" comes back as "on".
-fn load(places: &Places) -> Memory {
-    fs::read_to_string(places.app_data.join(FILE))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    change(places, |memory| {
+        let skills = memory.before_off.entry(key(settings)).or_default();
+        match value {
+            Some(value) => skills.insert(folder.to_string(), value.to_string()),
+            None => skills.remove(folder),
+        };
+        memory.before_off.retain(|_, skills| !skills.is_empty());
+    })
 }
 
 fn key(settings: &Path) -> String {

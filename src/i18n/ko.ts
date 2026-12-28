@@ -1,5 +1,9 @@
+import type { ToolId } from "../api";
+
 export const ko = {
-  tools: "도구",
+  views: "화면",
+  all: "전체",
+  settings: "설정",
   refresh: "새로고침",
   loading: "스킬을 찾는 중이에요",
   refreshed: "목록을 새로 읽었어요.",
@@ -46,14 +50,19 @@ export const ko = {
   openBackupsFailed: "백업 폴더를 열지 못했어요.",
 
   count: (on: number, total: number) => `${total}개 중 ${on}개 켜짐`,
+  countAnywhere: (on: number, total: number) => `${total}개 중 ${on}개가 한 도구 이상에서 켜짐`,
   total: (total: number) => `스킬 ${total}개`,
   changeable: (count: number) => `변경 가능 ${count}개`,
   onlyChangeable: "변경 가능한 것만",
   noneChangeable: "변경할 수 있는 스킬이 없어요.",
+  search: "이름·설명 검색",
+  found: (count: number) => `검색 결과 ${count}개`,
+  noMatch: "조건에 맞는 스킬이 없어요.",
   empty: "설치된 스킬이 없어요.",
   notInstalled: "설치되지 않음",
   notInstalledHelp: (tool: string) =>
-    `이 컴퓨터에서 ${tool} 설정 폴더를 찾지 못했어요. 설치했다면 한 번 실행한 뒤 새로고침하세요.`,
+    `이 컴퓨터에서 ${tool} 설정 폴더를 찾지 못했어요. 설치했다면 한 번 실행한 뒤 새로고침하세요. 폴더를 다른 곳으로 옮겼다면 설정에서 직접 고를 수 있어요.`,
+  pickInSettings: "설정에서 폴더 고르기",
 
   claudeProjectNote:
     "프로젝트 설정이 이 전역 설정보다 우선해요. Claude Code의 /skills 메뉴도 프로젝트 설정에 저장돼요.",
@@ -105,6 +114,34 @@ export const ko = {
 
   sameName: (places: number) => `같은 이름이 ${places}곳에 있어요. 함께 켜지고 꺼져요.`,
   folder: "폴더",
+
+  skill: "스킬",
+  notInTool: "없음",
+  differs: "내용 다름",
+  differsHelp: "폴더 이름은 같지만 SKILL.md 내용이 서로 달라요.",
+
+  language: "언어",
+  systemLanguage: "운영체제 언어 따르기",
+  languageFailed: "언어를 저장하지 못했어요.",
+  folders: "도구 폴더",
+  foldersHelp:
+    "앱이 지금 읽는 폴더예요. CLAUDE_CONFIG_DIR이나 CODEX_HOME을 셸 설정 파일에만 적었다면 아이콘으로 실행한 앱에는 보이지 않으니 폴더를 직접 고르세요. 여기서 골라도 도구가 쓰는 폴더는 바뀌지 않아요.",
+  folderSource: {
+    default: () => "기본 위치",
+    variable: (tool: ToolId) =>
+      `환경 변수 ${tool === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"}에서 찾음`,
+    picked: () => "직접 고름",
+  },
+  folderNotFound: "이 위치에서 도구를 찾지 못했어요.",
+  pickFolder: "폴더 고르기",
+  forgetFolder: "자동으로 찾기",
+  folderChanged: "폴더를 바꾸고 목록을 새로 읽었어요.",
+  wrongFolder: (contents: string) =>
+    `이 도구의 폴더가 아닌 것 같아서 바꾸지 않았어요. 다음 중 하나가 바로 안에 있는 폴더를 고르세요: ${contents}`,
+  outsideTestHome: "테스트 모드에서는 임시 홈 폴더 안의 폴더만 고를 수 있어요.",
+  folderFailed: "폴더를 저장하지 못했어요.",
+  sharedFolder: "공유 스킬",
+  sharedFolderHelp: "여러 도구가 함께 읽는 폴더예요. 위치가 정해져 있어서 바꿀 수 없어요.",
 };
 
 export type Messages = typeof ko;

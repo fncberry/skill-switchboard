@@ -29,9 +29,13 @@ impl ToolAdapter for Antigravity {
 
     /// `~/.gemini` alone is not enough, because Gemini CLI uses it too.
     fn detect(&self, places: &Places) -> bool {
-        ["config", "antigravity", "antigravity-cli"]
+        self.folder_contents()
             .iter()
             .any(|folder| places.gemini.join(folder).is_dir())
+    }
+
+    fn folder_contents(&self) -> &'static [&'static str] {
+        &["config", "antigravity", "antigravity-cli"]
     }
 
     fn settings_file(&self, places: &Places) -> PathBuf {
@@ -58,6 +62,9 @@ impl ToolAdapter for Antigravity {
                 // several places is one row. The first place wins, as in Antigravity.
                 if let Some(row) = skills.iter_mut().find(|skill| skill.folder == folder) {
                     row.locations.push(places.display(&path));
+                    let version = skill_file::read(&path).fingerprint;
+                    row.versions
+                        .extend(version.filter(|version| !row.versions.contains(version)));
                     if places.is_shared(&path) {
                         row.source = Source::Shared;
                     }

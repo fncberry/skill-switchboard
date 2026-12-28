@@ -1,106 +1,9 @@
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
-import type { ChangeError, Overview, Skill, ToolReport } from "./api";
+import { expect, test, vi } from "vitest";
 import { App } from "./App";
-
-afterEach(clearMocks);
-
-function skill(folder: string, changes: Partial<Skill> = {}): Skill {
-  return {
-    id: `test/${folder}`,
-    folder,
-    name: folder,
-    description: `About ${folder}`,
-    source: "personal",
-    plugin: null,
-    state: "on",
-    readOnly: null,
-    problem: null,
-    locations: [`~/skills/${folder}`],
-    ...changes,
-  };
-}
-
-function report(changes: Partial<ToolReport>): ToolReport {
-  return {
-    tool: "claude-code",
-    installed: true,
-    skills: [],
-    settingsFile: "~/settings",
-    configError: null,
-    lastBackup: null,
-    ...changes,
-  };
-}
-
-const TEST_HOME = "/tmp/made-up";
-
-const otherTools = [
-  report({ tool: "antigravity", skills: [skill("paint")] }),
-  report({ tool: "codex", installed: false }),
-];
-
-/** Shows the app with fake answers from Rust. Returns the calls it made. */
-function show(claude: Partial<ToolReport>, locale = "ko-KR") {
-  const calls: string[] = [];
-  mockIPC((command) => {
-    calls.push(command);
-    if (command === "os_language") return locale;
-    return { testHome: TEST_HOME, tools: [report(claude), ...otherTools] };
-  });
-  render(<App />);
-  return calls;
-}
-
-/**
- * Like `show`, but skills can be switched and settings restored. `refuse` makes
- * Rust say no, and `until` makes it wait with its answer.
- */
-function showSwitchable(
-  tools: ToolReport[],
-  {
-    testHome = TEST_HOME as string | null,
-    refuse = null as ChangeError | null,
-    until = Promise.resolve(),
-  } = {},
-) {
-  const sent: unknown[] = [];
-  let overview: Overview = { testHome, tools };
-  mockIPC(async (command, payload) => {
-    if (command === "os_language") return "ko-KR";
-    if (command === "set_enabled") {
-      sent.push(payload);
-      await until;
-      if (refuse) throw refuse;
-      const { id, on } = payload as { id: string; on: boolean };
-      const state = on ? "on" : "off";
-      overview = {
-        testHome,
-        tools: overview.tools.map((tool) => ({
-          ...tool,
-          skills: tool.skills.map((skill) => (skill.id === id ? { ...skill, state } : skill)),
-        })),
-      };
-    }
-    if (command === "restore_settings") {
-      sent.push(payload);
-      await until;
-      if (refuse) throw refuse;
-      const on = ({ skills }: ToolReport) =>
-        skills.map((skill): Skill => ({ ...skill, state: "on" }));
-      overview = { testHome, tools: overview.tools.map((tool) => ({ ...tool, skills: on(tool) })) };
-    }
-    return overview;
-  });
-  render(<App />);
-  return sent;
-}
-
-const switchOf = (name: string) => screen.findByRole("switch", { name });
-
-const row = async (name: string) => (await screen.findByText(name)).closest("li")!;
+import { overview, report, row, show, showSwitchable, skill, switchOf, TEST_HOME } from "./test-app";
 
 test("counts partly-on skills as on", async () => {
   show({
@@ -425,7 +328,9 @@ test("arrow keys move between the tabs", async () => {
   expect(antigravity).toHaveFocus();
   expect(antigravity).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByText("paint")).toBeVisible();
-  await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+  await userEvent.keyboard("{Home}{ArrowUp}");
+  expect(screen.getByRole("tab", { name: "설정" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowUp}");
   expect(screen.getByRole("tab", { name: /Codex/ })).toHaveFocus();
 });
 
@@ -493,9 +398,9 @@ test("the file buttons name the tool and never send a path", async () => {
     }
     if (command === "os_language") return "ko-KR";
     const configError = { file: "~/.claude/settings.json", position: null, message: "denied" };
-    return { testHome: null, tools: [report({ configError }), ...otherTools] };
+    return overview([report({ configError })], { testHome: null });
   });
-  render(<App />);
+  render(<App initialView="claude-code" />);
   await userEvent.click(await screen.findByRole("button", { name: "파일 위치 열기" }));
   expect(sent).toEqual([{ tool: "claude-code" }]);
   expect(await screen.findByText("파일 위치를 열지 못했어요.")).toBeVisible();

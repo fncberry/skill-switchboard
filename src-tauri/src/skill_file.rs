@@ -2,6 +2,7 @@
 //! The text is only ever shown. Nothing in it is run.
 
 use std::fs::{self, File};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -17,6 +18,8 @@ pub struct Details {
     pub name: Option<String>,
     pub description: Option<String>,
     pub problem: Option<Problem>,
+    /// The same for the same text, however its lines end.
+    pub fingerprint: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -47,7 +50,10 @@ pub fn folders_in(root: &Path) -> Vec<(String, PathBuf)> {
 
 pub fn read(skill_folder: &Path) -> Details {
     match read_text(&skill_folder.join(FILE_NAME)) {
-        Ok(text) => parse(&text),
+        Ok(text) => Details {
+            fingerprint: Some(fingerprint(&text)),
+            ..parse(&text)
+        },
         Err(_) => broken(Problem::Unreadable),
     }
 }
@@ -56,6 +62,15 @@ fn read_text(path: &Path) -> io::Result<String> {
     let mut bytes = Vec::new();
     File::open(path)?.take(MAX_BYTES).read_to_end(&mut bytes)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Only good for comparing files, not for anything that needs to be secure.
+fn fingerprint(text: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    text.trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n")
+        .hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 pub fn parse(text: &str) -> Details {
@@ -73,6 +88,7 @@ pub fn parse(text: &str) -> Details {
         name: one_line(parsed.name),
         problem: description.is_none().then_some(Problem::MissingDescription),
         description,
+        fingerprint: None,
     }
 }
 
