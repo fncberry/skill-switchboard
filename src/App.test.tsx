@@ -1,7 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Overview, Skill, SwitchError, ToolReport } from "./api";
 import { App } from "./App";
 
@@ -214,11 +214,95 @@ test("the real home is only shown, with the reason", async () => {
   expect(sent).toEqual([]);
 });
 
-test("Antigravity explains what a switch does to project skills", async () => {
+test("Antigravity says above the list what its switches do", async () => {
   show({});
   await userEvent.click(await screen.findByRole("tab", { name: "Antigravity" }));
-  expect(screen.getByText(/앱과 IDE에도 적용되는지는 아직 확인하지 않았어요/)).toBeVisible();
-  expect(await switchOf("paint")).toHaveAccessibleDescription(/이름이 같은 프로젝트 스킬도/);
+  const note = screen.getByText(/CLI와 앱에서 꺼지는 것을 확인했고, VS Code 확장은 아직/);
+  expect(note).toBeVisible();
+  expect(note).toHaveTextContent("이름이 같은 프로젝트 스킬도 함께 숨겨져요");
+});
+
+test("a switch has no tooltip that could cover the next switch", async () => {
+  show({});
+  await userEvent.click(await screen.findByRole("tab", { name: "Antigravity" }));
+  await userEvent.hover(await switchOf("paint"));
+  (await switchOf("paint")).focus();
+  expect(document.querySelector("[role=tooltip]")).toBeNull();
+});
+
+test("the explanation of a lock stays left of all switches", async () => {
+  // jsdom has no layout, so the state column gets its place here.
+  const place = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  place.mockImplementation(function (this: Element) {
+    return new DOMRect(this.matches("[data-state-column]") ? 700 : 850, 100, 24, 24);
+  });
+  show({ skills: [skill("pdf", { source: "account", readOnly: "account" }), skill("next")] });
+  await userEvent.hover(await screen.findByRole("button", { name: "읽기 전용" }));
+  const tip = await screen.findByRole("tooltip");
+  expect(window.innerWidth - parseFloat(tip.style.right)).toBeLessThan(700);
+  place.mockRestore();
+});
+
+/** Everything around and above the list that could push it down. */
+const layout = () => {
+  const panel = screen.getByRole("tabpanel");
+  const above = [];
+  for (let node: Element = panel; node !== document.body; node = node.parentElement!) {
+    for (let next = node.previousElementSibling; next; next = next.previousElementSibling) {
+      above.push(next.tagName);
+    }
+  }
+  return { above, inside: panel.childElementCount, rows: within(panel).getAllByRole("listitem") };
+};
+
+test("notices never move the list", async () => {
+  const refuse = { kind: "read-only" } as const;
+  showSwitchable([report({ skills: [skill("a"), skill("b")] })], { refuse });
+  await switchOf("a");
+  const before = layout();
+  await userEvent.click(await switchOf("a"));
+  const alert = await screen.findByRole("alert");
+  expect(layout()).toEqual(before);
+  // It lies on top of the list instead of taking up space.
+  expect(alert.parentElement).toHaveClass("absolute", "bottom-3");
+  await userEvent.click(within(alert).getByRole("button", { name: "닫기" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(layout()).toEqual(before);
+});
+
+test("the restart notice does not move the list either", async () => {
+  showSwitchable([report({}), report({ tool: "codex", skills: [skill("a"), skill("b")] })]);
+  await userEvent.click(await screen.findByRole("tab", { name: "Codex" }));
+  const before = layout();
+  await userEvent.click(await switchOf("a"));
+  const close = await screen.findByRole("button", { name: "닫기" });
+  expect(layout()).toEqual(before);
+  expect(close.closest(".absolute")).toHaveClass("bottom-3");
+});
+
+test("a failure is shown only with its own tool, until it is closed", async () => {
+  const refuse = { kind: "other-rule" } as const;
+  const tools = [
+    report({ tool: "antigravity", settingsFile: "~/skills.json", skills: [skill("paint")] }),
+    report({ tool: "codex", settingsFile: "~/config.toml", skills: [skill("tidy")] }),
+  ];
+  showSwitchable([report({}), ...tools], { refuse });
+  await userEvent.click(await screen.findByRole("tab", { name: "Antigravity" }));
+  await userEvent.click(await switchOf("paint"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("~/skills.json");
+
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await userEvent.click(await switchOf("tidy"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("~/config.toml");
+
+  // The one of the other tool is still there, and closing it leaves this one.
+  await userEvent.click(screen.getByRole("tab", { name: "Antigravity" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("~/skills.json");
+  await userEvent.click(screen.getByRole("button", { name: "닫기" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("~/config.toml");
 });
 
 test("does not guess a count when the settings are broken", async () => {

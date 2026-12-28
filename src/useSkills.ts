@@ -5,6 +5,7 @@ import {
   setEnabled,
   type Skill,
   type SwitchError,
+  type ToolId,
   type ToolReport,
 } from "./api";
 
@@ -21,7 +22,8 @@ export function useSkills() {
   const [loadError, setLoadError] = useState<string | null>(null);
   /** What the user asked for, by skill ID, until Rust has answered. */
   const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [failure, setFailure] = useState<SwitchFailure | null>(null);
+  /** The last failed change of each tool, until it is closed or tried again. */
+  const [failures, setFailures] = useState<Partial<Record<ToolId, SwitchFailure>>>({});
 
   // Every answer describes all skills. One at a time, so that an older answer
   // cannot replace a newer one.
@@ -35,7 +37,7 @@ export function useSkills() {
   /** Resolves to false when it failed. */
   const load = useCallback(async () => {
     setLoading(true);
-    setFailure(null);
+    setFailures({});
     try {
       setOverview(await inOrder(listTools));
       setLoadError(null);
@@ -48,20 +50,20 @@ export function useSkills() {
     }
   }, [inOrder]);
 
+  const closeFailure = (tool: ToolId) => setFailures(({ [tool]: _, ...others }) => others);
+
   /** Shows the new state at once, and the real one when Rust has answered. */
   const change = async (report: ToolReport, skill: Skill, on: boolean) => {
-    setFailure(null);
+    closeFailure(report.tool);
     setPending((now) => ({ ...now, [skill.id]: on }));
     const done = await inOrder(async () => {
       try {
         setOverview(await setEnabled(skill.id, on));
         return true;
       } catch (error) {
-        setFailure({
-          skill: skill.name,
-          settingsFile: report.settingsFile,
-          error: asSwitchError(error),
-        });
+        const { settingsFile } = report;
+        const failure = { skill: skill.name, settingsFile, error: asSwitchError(error) };
+        setFailures((now) => ({ ...now, [report.tool]: failure }));
         // The files may differ from what we showed, so read them again.
         await listTools().then(setOverview, () => {});
         return false;
@@ -71,7 +73,7 @@ export function useSkills() {
     return done;
   };
 
-  return { overview, loading, loadError, pending, failure, load, change };
+  return { overview, loading, loadError, pending, failures, load, change, closeFailure };
 }
 
 /** Tauri itself reports its own problems as plain text. */

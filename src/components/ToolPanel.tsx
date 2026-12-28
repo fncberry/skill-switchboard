@@ -2,6 +2,7 @@ import type { Skill, ToolReport } from "../api";
 import { useMessages } from "../i18n";
 import { canChange, TOOL_NAMES } from "../tools";
 import { ConfigErrorNotice } from "./ConfigErrorNotice";
+import { MODE_NOTICE_ID } from "./ModeNotice";
 import { SkillRow } from "./SkillRow";
 
 interface Props {
@@ -33,7 +34,6 @@ export function ToolPanel({ report, onlyChangeable, realHome, pending, onChange 
     antigravity: text.antigravityNote,
     codex: null,
   }[report.tool];
-  const hint = report.tool === "antigravity" ? text.antigravityHint : null;
 
   return (
     <>
@@ -52,8 +52,7 @@ export function ToolPanel({ report, onlyChangeable, realHome, pending, onChange 
               key={skill.id}
               skill={skill}
               pending={pending[skill.id]}
-              switchDisabled={realHome}
-              switchHint={realHome ? text.realHome : hint}
+              lockedBy={realHome ? MODE_NOTICE_ID : null}
               onChange={(on) => onChange(skill, on)}
             />
           ))}

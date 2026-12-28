@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { osLanguage, type Skill, type ToolId, type ToolReport } from "./api";
 import { ModeNotice } from "./components/ModeNotice";
+import { Notice } from "./components/Notice";
 import { PANEL_ID, tabId, ToolTabs } from "./components/ToolTabs";
 import { ToolPanel } from "./components/ToolPanel";
 import { type Language, messages, MessagesContext, pickLanguage } from "./i18n";
@@ -9,7 +10,8 @@ import { useSkills } from "./useSkills";
 
 export function App() {
   const [language, setLanguage] = useState<Language>(() => pickLanguage(navigator.language));
-  const { overview, loading, loadError, pending, failure, load, change } = useSkills();
+  const { overview, loading, loadError, pending, failures, load, change, closeFailure } =
+    useSkills();
   const [selected, setSelected] = useState<ToolId>("claude-code");
   const [onlyChangeable, setOnlyChangeable] = useState(false);
   const [restartCodex, setRestartCodex] = useState(false);
@@ -43,6 +45,7 @@ export function App() {
 
   const report = overview?.tools.find(({ tool }) => tool === selected);
   const count = report?.installed ? countSkills(report) : null;
+  const failure = failures[selected];
 
   return (
     <MessagesContext value={text}>
@@ -91,56 +94,58 @@ export function App() {
               </div>
             </header>
 
-            {loadError && (
-              <div role="alert" className="border-b border-line bg-warn-soft px-6 py-3 text-warn">
-                <p className="font-semibold">{text.loadFailed}</p>
-                <p className="mt-1 text-small">{loadError}</p>
-              </div>
-            )}
-            {failure && (
-              <div role="alert" className="border-b border-line bg-warn-soft px-6 py-3 text-warn">
-                <p className="font-semibold">{text.switchFailed(failure.skill)}</p>
-                <p className="mt-1">
-                  {text.switchError[failure.error.kind](failure.settingsFile)}
-                </p>
-                {failure.error.kind === "failed" && (
-                  <p className="mt-1 text-small select-text">
-                    {failure.error.file} {failure.error.message}
-                  </p>
+            {/* Notices lie on top of the lower edge of the list. They must not push it
+                around, or a second click would hit another skill. */}
+            <div className="relative min-h-0 flex-1">
+              {!overview && !loadError && (
+                <p className="px-6 py-5 text-ink-soft">{text.loading}</p>
+              )}
+              {overview && report && (
+                <div
+                  key={selected}
+                  role="tabpanel"
+                  id={PANEL_ID}
+                  aria-labelledby={tabId(selected)}
+                  // There is always space for the scroll bar, so the columns stay in
+                  // place, and space to scroll the last skill out from under a notice.
+                  className="h-full overflow-y-auto pb-32 [scrollbar-gutter:stable]"
+                >
+                  <ToolPanel
+                    report={report}
+                    onlyChangeable={onlyChangeable}
+                    realHome={overview.testHome === null}
+                    pending={pending}
+                    onChange={(skill, on) => changeSkill(report, skill, on)}
+                  />
+                </div>
+              )}
+              <div className="absolute inset-x-6 bottom-3 flex flex-col gap-2">
+                {loadError && (
+                  <Notice kind="problem">
+                    <p className="font-semibold">{text.loadFailed}</p>
+                    <p className="mt-1 text-small">{loadError}</p>
+                  </Notice>
+                )}
+                {failure && (
+                  <Notice kind="problem" onClose={() => closeFailure(selected)}>
+                    <p className="font-semibold">{text.switchFailed(failure.skill)}</p>
+                    <p className="mt-1">
+                      {text.switchError[failure.error.kind](failure.settingsFile)}
+                    </p>
+                    {failure.error.kind === "failed" && (
+                      <p className="mt-1 text-small select-text">
+                        {failure.error.file} {failure.error.message}
+                      </p>
+                    )}
+                  </Notice>
+                )}
+                {restartCodex && selected === "codex" && (
+                  <Notice kind="info" onClose={() => setRestartCodex(false)}>
+                    <p>{text.restartCodex}</p>
+                  </Notice>
                 )}
               </div>
-            )}
-            {restartCodex && selected === "codex" && (
-              <div className="flex items-center gap-4 border-b border-line bg-accent-soft px-6 py-2 text-accent">
-                <p className="flex-1">{text.restartCodex}</p>
-                <button
-                  type="button"
-                  onClick={() => setRestartCodex(false)}
-                  className="shrink-0 rounded-control border border-current px-3 py-1"
-                >
-                  {text.close}
-                </button>
-              </div>
-            )}
-            {!overview && !loadError && <p className="px-6 py-5 text-ink-soft">{text.loading}</p>}
-            {overview && report && (
-              <div
-                key={selected}
-                role="tabpanel"
-                id={PANEL_ID}
-                aria-labelledby={tabId(selected)}
-                // The space for the scroll bar is always there, so the columns stay in place.
-                className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
-              >
-                <ToolPanel
-                  report={report}
-                  onlyChangeable={onlyChangeable}
-                  realHome={overview.testHome === null}
-                  pending={pending}
-                  onChange={(skill, on) => changeSkill(report, skill, on)}
-                />
-              </div>
-            )}
+            </div>
             <p role="status" className="sr-only">
               {announcement}
             </p>

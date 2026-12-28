@@ -9,13 +9,13 @@ interface Props {
   skill: Skill;
   /** What it is being switched to, until that is saved. */
   pending: boolean | undefined;
-  switchDisabled: boolean;
-  switchHint: string | null;
+  /** ID of the element that says why nothing can be switched, if so. */
+  lockedBy: string | null;
   onChange: (on: boolean) => void;
 }
 
 /** One skill. Clicking the text shows the whole description and the folders. */
-export function SkillRow({ skill, pending, switchDisabled, switchHint, onChange }: Props) {
+export function SkillRow({ skill, pending, lockedBy, onChange }: Props) {
   const text = useMessages();
   const [open, setOpen] = useState(false);
   const nameId = useId();
@@ -80,14 +80,16 @@ export function SkillRow({ skill, pending, switchDisabled, switchHint, onChange 
       </div>
 
       {/* Both columns keep their width, so states and locks line up in every row. */}
-      <div className="flex w-state shrink-0 items-center gap-2 py-3 whitespace-nowrap">
+      <div
+        data-state-column
+        className="flex w-state shrink-0 items-center gap-2 py-3 whitespace-nowrap"
+      >
         {canChange(skill) ? (
           <>
             <Switch
               on={on}
               labelledBy={nameId}
-              hint={switchHint}
-              disabled={switchDisabled}
+              lockedBy={lockedBy}
               // A second click has to wait until the first one is saved.
               onChange={(next) => pending === undefined && onChange(next)}
             />
