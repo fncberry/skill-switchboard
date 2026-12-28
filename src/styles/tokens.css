@@ -287,6 +287,30 @@
   }
 }
 
+/*
+ * Contrast themes of Windows replace all colors, except for the names of system
+ * colors. The samples in the settings keep their own colors.
+ */
+@media (forced-colors: active) {
+  :root {
+    --side: Canvas;
+    --list: Canvas;
+    --page: Canvas;
+    --line: CanvasText;
+    --edge: CanvasText;
+    --ink: CanvasText;
+    --soft: CanvasText;
+    --off: CanvasText;
+    --on: Highlight;
+    --on-ink: HighlightText;
+    --pick: Canvas;
+    --hover: Canvas;
+    --bad: CanvasText;
+    --bad-soft: Canvas;
+    --info: Canvas;
+  }
+}
+
 @theme inline {
   --color-*: initial;
   --color-side: var(--side);

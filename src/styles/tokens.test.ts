@@ -14,7 +14,9 @@ const PAIRS: [minimum: number, color: string, behind: string][] = [
   [4.5, "bad", "list page bad-soft"],
   // The box that says "real settings".
   [4.5, "page", "ink"],
-  [3, "edge", "side list page pick hover info"],
+  [3, "edge", "side list page pick hover info bad-soft"],
+  // The outline of what has the focus.
+  [3, "on", "bad-soft info"],
   [3, "bad", "page bad-soft"],
 ];
 
@@ -54,6 +56,12 @@ test("every theme has the same colors, for light and for dark", () => {
   for (const [name, colors] of Object.entries(themes)) {
     expect(Object.keys(colors).sort(), name).toEqual(used.sort());
   }
+});
+
+test("contrast themes of the system replace every color", () => {
+  const block = css.match(/@media \(forced-colors: active\) \{\s*:root \{([^}]*)\}/)![1];
+  const replaced = [...block.matchAll(/--([\w-]+): [A-Z]\w+;/g)].map(([, color]) => color);
+  expect(replaced.sort()).toEqual(Object.keys(themes["modern light"]).sort());
 });
 
 test("without a choice the colors are those of the default theme", () => {
