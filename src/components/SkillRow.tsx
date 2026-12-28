@@ -22,7 +22,9 @@ export function SkillRow({ skill }: { skill: Skill }) {
         >
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-semibold">{skill.name}</span>
-            <span className={`text-small ${dimmed ? "" : "text-ink-soft"}`}>
+            <span
+              className={`rounded-control border border-line px-1.5 text-small ${dimmed ? "" : "text-ink-soft"}`}
+            >
               {text.source[skill.source]}
             </span>
           </span>

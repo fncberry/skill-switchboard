@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMessages } from "../i18n";
 
 /** A lock that explains why a skill is read-only, on hover, focus or click. */
@@ -20,6 +20,13 @@ export function LockTip({ reason }: { reason: string }) {
     );
   };
   const hide = () => setPlace(null);
+
+  useEffect(() => {
+    if (!place) return;
+    // Scrolling moves the lock away from its explanation.
+    window.addEventListener("scroll", hide, true);
+    return () => window.removeEventListener("scroll", hide, true);
+  }, [place]);
 
   return (
     <>
