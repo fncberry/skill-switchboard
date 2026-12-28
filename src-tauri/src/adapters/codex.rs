@@ -71,6 +71,7 @@ impl ToolAdapter for Codex {
         Listing {
             skills,
             config_error: config.err(),
+            ..Listing::default()
         }
     }
 

@@ -1,6 +1,6 @@
 //! What the app has to remember between runs, kept in `<app data>/state.json`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -29,6 +29,19 @@ pub struct Memory {
     /// Picked in the settings screen.
     #[serde(deserialize_with = "known_or_default")]
     pub theme: Theme,
+    #[serde(deserialize_with = "known_or_default")]
+    pub pins: Pins,
+}
+
+/// What the user keeps at the top of the lists. A pin stays when its skill or plugin
+/// is gone, so that it is back when that is installed again.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pins {
+    /// Folder names, because the same skill can be there for several tools.
+    pub skills: BTreeSet<String>,
+    /// IDs.
+    pub plugins: BTreeSet<String>,
 }
 
 /// Another version of the app can know other themes and languages. Without this,
@@ -43,7 +56,7 @@ where
 }
 
 /// A lost or damaged file means that the choices made in the settings screen are
-/// gone, and that "partly on" comes back as "on".
+/// gone, that nothing is pinned, and that "partly on" comes back as "on".
 pub fn load(places: &Places) -> Memory {
     fs::read_to_string(places.app_data.join(FILE))
         .ok()
