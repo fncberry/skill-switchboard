@@ -7,13 +7,16 @@ export const ko = {
 
   testMode: "테스트 모드",
   testModeHelp: "이 임시 홈 폴더의 설정만 바뀌어요:",
-  realHome: "켜기와 끄기는 아직 테스트 중이라 실제 설정에서는 쓸 수 없어요. 지금은 보기만 할 수 있어요.",
+  realHome: "스위치를 누르면 실제 설정 파일이 바로 바뀌어요. 바꾸기 전 파일은 이 PC에 백업해요.",
   restartCodex: "Codex를 재시작해야 적용돼요.",
   close: "닫기",
 
   switchFailed: (skill: string) => `${skill} 스킬을 바꾸지 못해서 원래대로 되돌렸어요.`,
-  switchError: {
-    "test-only": () => "아직 테스트 중이라 임시 홈 폴더 밖의 설정은 바꾸지 않아요.",
+  restoreFailed: "설정 파일을 되돌리지 못했어요. 지금 파일은 그대로예요.",
+  changeError: {
+    "not-allowed": () => "앱이 바꿀 수 있는 설정 파일이 아니라서 쓰지 않았어요.",
+    "leads-outside": (file: string) =>
+      `설정 파일(${file})이 홈 폴더 밖으로 연결되어 있어서 쓰지 않았어요. 연결된 곳:`,
     "not-found": () => "이 스킬을 더 이상 찾을 수 없어요.",
     "read-only": () => "읽기 전용 스킬이에요.",
     "broken-settings": (file: string) =>
@@ -24,8 +27,23 @@ export const ko = {
       `직접 적은 다른 규칙이 이 스킬을 끄고 있어요. 설정 파일(${file})에서 그 규칙을 고치세요.`,
     "changed-meanwhile": (file: string) =>
       `다른 프로그램이 설정 파일(${file})을 계속 바꾸고 있어서 쓰지 않았어요. 잠시 뒤 다시 해보세요.`,
+    "no-backup": () => "되돌릴 백업이 없어요.",
     failed: () => "파일을 저장하지 못했어요.",
   },
+
+  dateTime: (date: Date) => date.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "medium" }),
+  lastBackup: (time: string) => `가장 최근 백업: ${time}`,
+  noBackup: "되돌릴 백업이 아직 없어요. 설정 파일이 있으면 바꾸기 직전에 백업해요.",
+  restoreByHand:
+    "설정 파일을 읽을 수 없어서 앱이 되돌리지 않아요. 백업 폴더의 파일을 직접 복사하세요.",
+  restoreLast: "최근 백업으로 되돌리기",
+  restoreQuestion: (file: string, time: string) =>
+    `${file} 전체를 ${time} 백업으로 되돌릴까요? 그 뒤에 바뀐 내용은 사라져요. 지금 파일은 먼저 백업해요.`,
+  restore: "되돌리기",
+  cancel: "취소",
+  restored: "설정 파일을 되돌렸어요. 한 번 더 되돌리면 방금 전으로 돌아가요.",
+  openBackups: "백업 폴더 열기",
+  openBackupsFailed: "백업 폴더를 열지 못했어요.",
 
   count: (on: number, total: number) => `${total}개 중 ${on}개 켜짐`,
   total: (total: number) => `스킬 ${total}개`,

@@ -42,29 +42,36 @@ export interface ToolReport {
   skills: Skill[];
   settingsFile: string;
   configError: ConfigError | null;
+  /** When the version was saved that `restoreSettings` would bring back. */
+  lastBackup: string | null;
 }
 
 export interface Overview {
-  /** The made-up home, when there is one. Skills can only be switched there. */
+  /** The made-up home of a development run. Null for the user's own settings. */
   testHome: string | null;
   tools: ToolReport[];
 }
 
-export type SwitchError =
+export type ChangeError =
   | {
       kind:
-        | "test-only"
+        | "not-allowed"
         | "not-found"
         | "read-only"
         | "unexpected-shape"
         | "other-rule"
-        | "changed-meanwhile";
+        | "changed-meanwhile"
+        | "no-backup";
     }
+  | { kind: "leads-outside"; target: string }
   | ({ kind: "broken-settings" } & ConfigError)
   | { kind: "failed"; file: string; message: string };
 
 export const listTools = () => invoke<Overview>("list_tools");
-/** Rejects with a SwitchError. The settings file is unchanged in that case. */
+/** Rejects with a ChangeError. The settings file is unchanged in that case. */
 export const setEnabled = (id: string, on: boolean) => invoke<Overview>("set_enabled", { id, on });
+/** Rejects with a ChangeError, like `setEnabled`. */
+export const restoreSettings = (tool: ToolId) => invoke<Overview>("restore_settings", { tool });
 export const revealSettings = (tool: ToolId) => invoke<void>("reveal_settings", { tool });
+export const openBackups = (tool: ToolId) => invoke<void>("open_backups", { tool });
 export const osLanguage = () => invoke<string | null>("os_language");

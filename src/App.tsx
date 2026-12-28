@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { osLanguage, type Skill, type ToolId, type ToolReport } from "./api";
+import { BackupBar } from "./components/BackupBar";
 import { ModeNotice } from "./components/ModeNotice";
 import { Notice } from "./components/Notice";
 import { PANEL_ID, tabId, ToolTabs } from "./components/ToolTabs";
@@ -10,11 +11,13 @@ import { useSkills } from "./useSkills";
 
 export function App() {
   const [language, setLanguage] = useState<Language>(() => pickLanguage(navigator.language));
-  const { overview, loading, loadError, pending, failures, load, change, closeFailure } =
-    useSkills();
+  const skills = useSkills();
+  const { overview, loading, loadError, load } = skills;
   const [selected, setSelected] = useState<ToolId>("claude-code");
   const [onlyChangeable, setOnlyChangeable] = useState(false);
   const [restartCodex, setRestartCodex] = useState(false);
+  /** The tool whose settings were just brought back. */
+  const [restored, setRestored] = useState<ToolId | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const text = messages[language];
 
@@ -35,17 +38,31 @@ export function App() {
     if (await load()) setAnnouncement(text.refreshed);
   };
 
+  /** What to say after a change that worked. */
+  const changed = (report: ToolReport, message = "") => {
+    const codex = report.tool === "codex";
+    if (codex) setRestartCodex(true);
+    setAnnouncement([message, codex ? text.restartCodex : ""].join(" ").trim());
+  };
+
   const changeSkill = async (report: ToolReport, skill: Skill, on: boolean) => {
     setAnnouncement("");
-    if ((await change(report, skill, on)) && report.tool === "codex") {
-      setRestartCodex(true);
-      setAnnouncement(text.restartCodex);
+    setRestored(null);
+    if (await skills.change(report, skill, on)) changed(report);
+  };
+
+  const restore = async (report: ToolReport) => {
+    setAnnouncement("");
+    setRestored(null);
+    if (await skills.restore(report)) {
+      setRestored(report.tool);
+      changed(report, text.restored);
     }
   };
 
   const report = overview?.tools.find(({ tool }) => tool === selected);
   const count = report?.installed ? countSkills(report) : null;
-  const failure = failures[selected];
+  const failure = skills.failures[selected];
 
   return (
     <MessagesContext value={text}>
@@ -113,8 +130,7 @@ export function App() {
                   <ToolPanel
                     report={report}
                     onlyChangeable={onlyChangeable}
-                    realHome={overview.testHome === null}
-                    pending={pending}
+                    pending={skills.pending}
                     onChange={(skill, on) => changeSkill(report, skill, on)}
                   />
                 </div>
@@ -127,16 +143,28 @@ export function App() {
                   </Notice>
                 )}
                 {failure && (
-                  <Notice kind="problem" onClose={() => closeFailure(selected)}>
-                    <p className="font-semibold">{text.switchFailed(failure.skill)}</p>
-                    <p className="mt-1">
-                      {text.switchError[failure.error.kind](failure.settingsFile)}
+                  <Notice kind="problem" onClose={() => skills.closeFailure(selected)}>
+                    <p className="font-semibold">
+                      {failure.skill === null
+                        ? text.restoreFailed
+                        : text.switchFailed(failure.skill)}
                     </p>
+                    <p className="mt-1">
+                      {text.changeError[failure.error.kind](failure.settingsFile)}
+                    </p>
+                    {failure.error.kind === "leads-outside" && (
+                      <p className="mt-1 text-small select-text">{failure.error.target}</p>
+                    )}
                     {failure.error.kind === "failed" && (
                       <p className="mt-1 text-small select-text">
                         {failure.error.file} {failure.error.message}
                       </p>
                     )}
+                  </Notice>
+                )}
+                {restored === selected && (
+                  <Notice kind="info" onClose={() => setRestored(null)}>
+                    <p>{text.restored}</p>
                   </Notice>
                 )}
                 {restartCodex && selected === "codex" && (
@@ -146,6 +174,14 @@ export function App() {
                 )}
               </div>
             </div>
+            {report?.installed && (
+              <BackupBar
+                key={selected}
+                report={report}
+                busy={skills.restoring}
+                onRestore={() => restore(report)}
+              />
+            )}
             <p role="status" className="sr-only">
               {announcement}
             </p>

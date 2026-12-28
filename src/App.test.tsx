@@ -2,7 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Overview, Skill, SwitchError, ToolReport } from "./api";
+import type { ChangeError, Overview, Skill, ToolReport } from "./api";
 import { App } from "./App";
 
 afterEach(clearMocks);
@@ -30,6 +30,7 @@ function report(changes: Partial<ToolReport>): ToolReport {
     skills: [],
     settingsFile: "~/settings",
     configError: null,
+    lastBackup: null,
     ...changes,
   };
 }
@@ -54,14 +55,14 @@ function show(claude: Partial<ToolReport>, locale = "ko-KR") {
 }
 
 /**
- * Like `show`, but skills can be switched. `refuse` makes Rust say no, and
- * `until` makes it wait with its answer.
+ * Like `show`, but skills can be switched and settings restored. `refuse` makes
+ * Rust say no, and `until` makes it wait with its answer.
  */
 function showSwitchable(
   tools: ToolReport[],
   {
     testHome = TEST_HOME as string | null,
-    refuse = null as SwitchError | null,
+    refuse = null as ChangeError | null,
     until = Promise.resolve(),
   } = {},
 ) {
@@ -82,6 +83,14 @@ function showSwitchable(
           skills: tool.skills.map((skill) => (skill.id === id ? { ...skill, state } : skill)),
         })),
       };
+    }
+    if (command === "restore_settings") {
+      sent.push(payload);
+      await until;
+      if (refuse) throw refuse;
+      const on = ({ skills }: ToolReport) =>
+        skills.map((skill): Skill => ({ ...skill, state: "on" }));
+      overview = { testHome, tools: overview.tools.map((tool) => ({ ...tool, skills: on(tool) })) };
     }
     return overview;
   });
@@ -201,17 +210,88 @@ test("a made-up home is marked as test mode", async () => {
   expect(screen.getByText(TEST_HOME)).toBeVisible();
 });
 
-test("the real home is only shown, with the reason", async () => {
+test("the real home says that switches change the real settings", async () => {
   const sent = showSwitchable([report({ skills: [skill("a")] })], { testHome: null });
-  const locked = await switchOf("a");
-  expect(locked).toHaveAttribute("aria-disabled", "true");
-  expect(locked).toBeChecked();
-  expect(locked).toHaveAccessibleDescription(/아직 테스트 중이라 실제 설정에서는/);
+  expect(await screen.findByText(/실제 설정 파일이 바로 바뀌어요/)).toBeVisible();
   expect(screen.queryByText("테스트 모드")).toBeNull();
-  await userEvent.click(locked);
-  await userEvent.keyboard(" {Enter}");
-  expect(locked).toBeChecked();
+  await userEvent.click(await switchOf("a"));
+  expect(await screen.findByText("1개 중 0개 켜짐")).toBeVisible();
+  expect(sent).toEqual([{ id: "test/a", on: false }]);
+});
+
+test("a settings file that leads out of the home folder says where to", async () => {
+  const refuse = { kind: "leads-outside", target: "/elsewhere/settings" } as const;
+  showSwitchable([report({ skills: [skill("a")] })], { refuse });
+  await userEvent.click(await switchOf("a"));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("~/settings");
+  expect(alert).toHaveTextContent("홈 폴더 밖으로 연결되어 있어서 쓰지 않았어요");
+  expect(alert).toHaveTextContent("/elsewhere/settings");
+});
+
+const lastBackup = "2026-06-15T12:00:00.000000Z";
+const restoreLast = () => screen.findByRole("button", { name: "최근 백업으로 되돌리기" });
+
+test("restoring asks first, then sends only the name of the tool", async () => {
+  const off = skill("a", { state: "off" });
+  const sent = showSwitchable([report({ skills: [off], lastBackup })]);
+  expect(await screen.findByText(/^가장 최근 백업: 2026\. 6\. 1/)).toBeVisible();
+
+  // A double click only asks, and Escape and the first button take it back.
+  await userEvent.dblClick(await restoreLast());
+  const cancel = screen.getByRole("button", { name: "취소" });
+  expect(cancel).toHaveFocus();
+  expect(cancel).toHaveAccessibleDescription(/~\/settings 전체를 2026.*지금 파일은 먼저 백업해요/);
+  await userEvent.keyboard("{Escape}");
+  expect(await restoreLast()).toHaveFocus();
+  await userEvent.click(await restoreLast());
+  await userEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(sent).toEqual([]);
+
+  await userEvent.click(await restoreLast());
+  await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+  expect(sent).toEqual([{ tool: "claude-code" }]);
+  await waitFor(async () => expect(await switchOf("a")).toBeChecked());
+  expect(await restoreLast()).toHaveFocus();
+  expect(screen.getByRole("status")).toHaveTextContent("설정 파일을 되돌렸어요");
+  expect(screen.queryByText(/재시작/)).toBeNull();
+});
+
+test("restoring the settings of Codex asks to restart Codex", async () => {
+  showSwitchable([report({}), report({ tool: "codex", lastBackup })]);
+  await userEvent.click(await screen.findByRole("tab", { name: "Codex" }));
+  await userEvent.click(await restoreLast());
+  await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+  const status = screen.getByRole("status");
+  await waitFor(() => expect(status).toHaveTextContent("Codex를 재시작해야 적용돼요."));
+  expect(status).toHaveTextContent("설정 파일을 되돌렸어요");
+});
+
+test("a failed restore says so and why", async () => {
+  const refuse = { kind: "changed-meanwhile" } as const;
+  showSwitchable([report({ skills: [skill("a")], lastBackup })], { refuse });
+  await userEvent.click(await restoreLast());
+  await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("설정 파일을 되돌리지 못했어요. 지금 파일은 그대로예요.");
+  expect(screen.queryByText(/설정 파일을 되돌렸어요/)).toBeNull();
+});
+
+test("without a backup, or with broken settings, there is nothing to restore", async () => {
+  const configError = { file: "~/config.toml", position: null, message: "broken" };
+  showSwitchable([
+    report({}),
+    report({ tool: "codex", lastBackup, configError }),
+    report({ tool: "antigravity", installed: false }),
+  ]);
+  expect(await screen.findByText(/되돌릴 백업이 아직 없어요/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "최근 백업으로 되돌리기" })).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  expect(screen.getByText(/백업 폴더의 파일을 직접 복사하세요/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "최근 백업으로 되돌리기" })).toBeNull();
+  expect(screen.getByRole("button", { name: "백업 폴더 열기" })).toBeVisible();
+  await userEvent.click(screen.getByRole("tab", { name: /Antigravity/ }));
+  expect(screen.queryByRole("button", { name: "백업 폴더 열기" })).toBeNull();
 });
 
 test("Antigravity says above the list what its switches do", async () => {
@@ -404,10 +484,10 @@ test("a failed load is shown instead of an empty window", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("no home folder");
 });
 
-test("the file button names the tool and never sends a path", async () => {
+test("the file buttons name the tool and never send a path", async () => {
   const sent: unknown[] = [];
   mockIPC((command, payload) => {
-    if (command === "reveal_settings") {
+    if (command === "reveal_settings" || command === "open_backups") {
       sent.push(payload);
       throw new Error("no file manager");
     }
@@ -419,6 +499,9 @@ test("the file button names the tool and never sends a path", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "파일 위치 열기" }));
   expect(sent).toEqual([{ tool: "claude-code" }]);
   expect(await screen.findByText("파일 위치를 열지 못했어요.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "백업 폴더 열기" }));
+  expect(sent[1]).toEqual({ tool: "claude-code" });
+  expect(await screen.findByText("백업 폴더를 열지 못했어요.")).toBeVisible();
 });
 
 test("the filter keeps only the skills that can be changed", async () => {

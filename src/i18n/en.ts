@@ -10,13 +10,16 @@ export const en: Messages = {
   testMode: "Test mode",
   testModeHelp: "Only the settings in this temporary home folder change:",
   realHome:
-    "Switching is still being tested, so it is off for your real settings. For now you can only look.",
+    "A switch changes your real settings file at once. The file is backed up on this computer first.",
   restartCodex: "Restart Codex to apply this.",
   close: "Close",
 
   switchFailed: (skill) => `${skill} could not be switched and is back as it was.`,
-  switchError: {
-    "test-only": () => "This is still being tested. Settings outside a temporary home stay as they are.",
+  restoreFailed: "The settings file could not be restored. The current one is unchanged.",
+  changeError: {
+    "not-allowed": () => "This is not a settings file the app may change, so nothing was written.",
+    "leads-outside": (file) =>
+      `The settings file (${file}) is linked to a place outside your home folder, so nothing was written. It leads to:`,
     "not-found": () => "This skill can no longer be found.",
     "read-only": () => "This skill is read-only.",
     "broken-settings": (file) =>
@@ -27,8 +30,23 @@ export const en: Messages = {
       `Another rule you wrote turns this skill off. Change that rule in the settings file (${file}).`,
     "changed-meanwhile": (file) =>
       `Another program keeps changing the settings file (${file}), so nothing was written. Try again in a moment.`,
+    "no-backup": () => "There is no backup to go back to.",
     failed: () => "The file could not be saved.",
   },
+
+  dateTime: (date) => date.toLocaleString("en", { dateStyle: "medium", timeStyle: "medium" }),
+  lastBackup: (time) => `Last backup: ${time}`,
+  noBackup: "No backup to go back to yet. A settings file is backed up right before it changes.",
+  restoreByHand:
+    "The settings file can't be read, so the app will not replace it. Copy a file from the backup folder yourself.",
+  restoreLast: "Restore last backup",
+  restoreQuestion: (file, time) =>
+    `Bring all of ${file} back to the backup from ${time}? Later changes will be gone. The current file is backed up first.`,
+  restore: "Restore",
+  cancel: "Cancel",
+  restored: "The settings file was restored. Restoring once more takes you back to just before.",
+  openBackups: "Open backup folder",
+  openBackupsFailed: "The backup folder could not be opened.",
 
   count: (on, total) => `${on} of ${total} on`,
   total: (total) => (total === 1 ? "1 skill" : `${total} skills`),
