@@ -67,7 +67,7 @@ export function PluginHeading(props: Props) {
         >
           <Icon name="chevron" className={`size-4 ${open ? "" : "-rotate-90"}`} />
           <span id={`${id}-fold`} className="sr-only">
-            {text.showParts}
+            {text.skillsInside}
           </span>
         </button>
       )}

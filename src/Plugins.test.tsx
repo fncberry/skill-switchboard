@@ -25,7 +25,7 @@ const heading = (name = "tools") =>
 const switchOfPlugin = (name = "tools") =>
   screen.findByRole("switch", { name: `플러그인 · ${name}` });
 const fold = (name = "tools") =>
-  screen.findByRole("button", { name: `플러그인 · ${name} 스킬 펼치기` });
+  screen.findByRole("button", { name: `플러그인 · ${name} 스킬 목록` });
 const NOTICE = /이미 열린 Claude Code 세션에는 \/reload-plugins를/;
 
 test("the heading of a plugin says what goes off with it, before it is switched", async () => {
@@ -123,7 +123,7 @@ test("a plugin without skills is listed too, and has nothing to fold", async () 
   showSwitchable(withTools({}, [bare, plugin("empty")]));
   expect(await screen.findByText("훅 1 · MCP 서버 1")).toBeVisible();
   expect(screen.getByText("스킬, 에이전트, 훅, MCP 서버가 없어요.")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "플러그인 · bare 스킬 펼치기" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "플러그인 · bare 스킬 목록" })).toBeNull();
   await userEvent.click(await heading("bare"));
   expect(page().getByRole("switch", { name: "bare Claude Code" })).toBeChecked();
 });

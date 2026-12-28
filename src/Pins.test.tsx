@@ -112,7 +112,7 @@ test("a pinned plugin comes after the pinned skills, folded, with its switch", a
   await userEvent.click(screen.getByRole("switch", { name: "플러그인 · tools" }));
   expect(sent[1]).toEqual({ id: "test/plugins/tools", on: false });
 
-  await userEvent.click(screen.getByRole("button", { name: "플러그인 · tools 스킬 펼치기" }));
+  await userEvent.click(screen.getByRole("button", { name: "플러그인 · tools 스킬 목록" }));
   expect(await row("review")).toBeVisible();
 
   await select("apple");

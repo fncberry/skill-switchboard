@@ -61,7 +61,7 @@ export function WordSwitch(props: Props) {
             id={wordId}
             className={`${word} ${
               state === "on"
-                ? "bg-on font-semibold text-on-ink"
+                ? "bg-on font-semibold text-on-ink forced-color-adjust-none"
                 : state === "partial"
                   ? "bg-page font-semibold text-on outline-2 -outline-offset-2 outline-on"
                   : ""

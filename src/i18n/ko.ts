@@ -18,7 +18,7 @@ export const ko = {
   realHome: "스위치를 누르면 실제 설정 파일이 바로 바뀌어요. 바꾸기 전 파일은 이 PC에 백업해요.",
   restartCodex: "Codex를 재시작해야 적용돼요.",
   reloadPlugins:
-    "이미 열린 Claude Code 세션에는 /reload-plugins를 입력하거나 세션을 새로 시작해야 적용돼요. 다시 불러오지 못한다고 나오면 /reload-plugins --force를 입력하세요.",
+    "이미 열린 Claude Code 세션에는 /reload-plugins를 입력하거나 세션을 새로 시작해야 적용돼요.",
   close: "닫기",
 
   switchFailed: (skill: string) => `${skill} 스킬을 바꾸지 못해서 원래대로 되돌렸어요.`,
@@ -151,7 +151,7 @@ export const ko = {
   parts: "함께 켜지고 꺼지는 것",
   noParts: "스킬, 에이전트, 훅, MCP 서버가 없어요.",
   otherParts: "출력 스타일이나 테마처럼 여기에 세지 않은 것도 함께 켜지고 꺼져요.",
-  showParts: "스킬 펼치기",
+  skillsInside: "스킬 목록",
   notLoaded: "필요한 플러그인이 꺼짐",
   missing: (plugins: string) =>
     `필요한 플러그인(${plugins})이 꺼져 있거나 없어요. 그 플러그인이 켜져 있어야 이 플러그인을 불러와요.`,

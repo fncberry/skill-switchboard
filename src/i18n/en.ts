@@ -19,7 +19,7 @@ export const en: Messages = {
     "A switch changes your real settings file at once. The file is backed up on this computer first.",
   restartCodex: "Restart Codex to apply this.",
   reloadPlugins:
-    "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this. If it says the reload was not applied, enter /reload-plugins --force.",
+    "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this.",
   close: "Close",
 
   switchFailed: (skill) => `${skill} could not be switched and is back as it was.`,
@@ -144,13 +144,13 @@ export const en: Messages = {
     commands: (count) => (count === 1 ? "1 command" : `${count} commands`),
     agents: (count) => (count === 1 ? "1 agent" : `${count} agents`),
     hooks: (count) => (count === 1 ? "1 hook" : `${count} hooks`),
-    mcpServers: (count) => (count === 1 ? "1 MCP server" : `${count} MCP servers`),
-    lspServers: (count) => (count === 1 ? "1 LSP server" : `${count} LSP servers`),
+    mcpServers: (count) => `${count} MCP`,
+    lspServers: (count) => `${count} LSP`,
   },
   parts: "Goes on and off with it",
   noParts: "No skills, agents, hooks or MCP servers.",
   otherParts: "Anything not counted here, such as output styles and themes, goes with it too.",
-  showParts: "Show skills",
+  skillsInside: "skills",
   notLoaded: "Needs a plugin that is off",
   missing: (plugins) =>
     `It needs plugins that are off or missing (${plugins}). Claude Code only loads it when those are on.`,
