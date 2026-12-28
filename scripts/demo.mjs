@@ -82,19 +82,22 @@ if (scene !== "empty") {
   skill("plugins/demo-tools/skills/plan", "Splits a task into small steps.");
   write("plugins/demo-tools/commands/ship.md", "Demo\n");
   write("plugins/demo-tools/agents/checker.md", "Demo\n");
+  const hook = { hooks: [{ type: "command", command: "echo demo" }] };
   write(
     "plugins/demo-tools/hooks/hooks.json",
-    JSON.stringify({ hooks: { PostToolUse: [], Stop: [] } }),
+    JSON.stringify({ hooks: { PostToolUse: [hook, hook], Stop: [hook] } }),
   );
   write("plugins/demo-tools/.mcp.json", JSON.stringify({ mcpServers: { "demo-files": {} } }));
   // Needs the one above, so that one stays on as long as this one is.
   plugin("demo-extras", { description: "More for demo-tools.", dependencies: ["demo-tools"] });
   skill("plugins/demo-extras/skills/changelog", "Turns reviews into a list of changes.");
   // Without skills, and off.
-  plugin("demo-hooks", { description: "Only hooks.", hooks: { SessionStart: [] } });
-  // On, but it needs a plugin that is off.
+  plugin("demo-hooks", { description: "Only hooks.", hooks: { SessionStart: [hook] } });
+  // On, but it needs a plugin that is off. The long name must not take another line when
+  // the plugin is switched, because that would move the lines below.
   plugin("demo-stuck", { description: "Needs demo-hooks.", dependencies: ["demo-hooks"] });
   skill("plugins/demo-stuck/skills/waiting", "Not loaded until demo-hooks is on.");
+  skill("plugins/demo-stuck/skills/waiting-until-hooks-are-on", "Not loaded either.");
   write(
     ".claude/plugins/installed_plugins.json",
     JSON.stringify({
