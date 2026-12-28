@@ -1,0 +1,7 @@
+fn main() {
+    // Listing the commands here makes Tauri refuse any command that is not
+    // also allowed in capabilities/default.json.
+    let commands = tauri_build::AppManifest::new().commands(&["list_tools", "os_language"]);
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
+        .expect("failed to run tauri-build");
+}
