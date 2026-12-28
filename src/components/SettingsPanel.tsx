@@ -1,23 +1,37 @@
-import { useId, useState } from "react";
-import type { FolderError, Language, Overview, ToolId, ToolReport } from "../api";
+import { type ReactNode, useId, useState } from "react";
+import {
+  type FolderError,
+  type Language,
+  type Overview,
+  type Theme,
+  THEMES,
+  type ToolId,
+  type ToolReport,
+} from "../api";
 import { type Messages, useMessages } from "../i18n";
 import { TOOL_NAMES } from "../tools";
+import { Button } from "./Button";
+import { Row, Rows } from "./Rows";
+
+export type SettingsItem = "language" | "theme" | "shared" | ToolId;
 
 interface Props {
   overview: Overview;
+  selected: SettingsItem;
+  onSelect: (item: SettingsItem) => void;
   /** Resolves when the lists are up to date, and rejects with a FolderError. */
   onPickFolder: (tool: ToolId) => Promise<void>;
   onForgetFolder: (tool: ToolId) => Promise<void>;
-  onLanguage: (language: Language | null) => Promise<void>;
+  onLanguage: (language: Language | null) => void;
+  onTheme: (theme: Theme) => void;
 }
 
-const BUTTON = "rounded-control border border-line px-3 py-1.5 hover:bg-hover";
-
-export function SettingsPanel({ overview, onPickFolder, onForgetFolder, onLanguage }: Props) {
+/** Built like the lists of skills: what can be set on the left, its page on the right. */
+export function SettingsPanel(props: Props) {
+  const { overview, selected, onSelect, onPickFolder, onForgetFolder, onLanguage, onTheme } = props;
   const text = useMessages();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ tool: ToolId; error: FolderError } | null>(null);
-  const [languageFailed, setLanguageFailed] = useState(false);
 
   // One at a time, because the folder dialog can stay open for a while.
   const changeFolder = async (tool: ToolId, run: (tool: ToolId) => Promise<void>) => {
@@ -34,62 +48,148 @@ export function SettingsPanel({ overview, onPickFolder, onForgetFolder, onLangua
     { value: "en", label: "English" },
   ];
 
-  return (
-    <div className="flex max-w-text flex-col gap-8 px-6 py-5">
-      <fieldset>
-        <legend className="font-semibold">{text.language}</legend>
-        <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-          {languages.map(({ value, label }) => (
-            <label key={label} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="language"
-                checked={overview.language === value}
-                onChange={() =>
-                  onLanguage(value).then(
-                    () => setLanguageFailed(false),
-                    () => setLanguageFailed(true),
-                  )
-                }
-                className="size-4 accent-accent"
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-        {languageFailed && (
-          <p role="alert" className="mt-2 text-warn">
-            {text.languageFailed}
-          </p>
-        )}
-      </fieldset>
+  const items: { key: SettingsItem; title: string; note: string; page: ReactNode }[] = [
+    {
+      key: "language",
+      title: text.language,
+      note: languages.find(({ value }) => value === overview.language)!.label,
+      page: (
+        <Choices
+          title={text.language}
+          options={languages}
+          selected={overview.language}
+          onChoose={onLanguage}
+        />
+      ),
+    },
+    {
+      key: "theme",
+      title: text.theme,
+      note: text.themes[overview.theme],
+      page: (
+        <>
+          <Choices
+            title={text.theme}
+            options={THEMES.map((theme) => ({
+              value: theme,
+              label: text.themes[theme],
+              sample: <Swatch theme={theme} />,
+            }))}
+            selected={overview.theme}
+            onChoose={onTheme}
+          />
+          <p className="mt-4 text-small text-soft">{text.themeHelp}</p>
+        </>
+      ),
+    },
+    ...overview.tools.map((report) => ({
+      key: report.tool,
+      title: TOOL_NAMES[report.tool],
+      note: report.installed
+        ? text.folderSource[report.folderSource](report.tool)
+        : text.notInstalled,
+      page: (
+        <ToolFolder
+          report={report}
+          busy={busy}
+          problem={problem?.tool === report.tool ? folderProblem(text, problem.error) : null}
+          onPick={() => changeFolder(report.tool, onPickFolder)}
+          onForget={() => changeFolder(report.tool, onForgetFolder)}
+        />
+      ),
+    })),
+    {
+      key: "shared",
+      title: text.sharedFolder,
+      note: overview.sharedFolder,
+      page: (
+        <>
+          <p className="mt-4 text-lead select-text">{overview.sharedFolder}</p>
+          <p className="text-soft">{text.sharedFolderHelp}</p>
+        </>
+      ),
+    },
+  ];
+  const { title, page } = items.find(({ key }) => key === selected)!;
 
-      <section>
-        <h2 className="font-semibold">{text.folders}</h2>
-        <p className="mt-1 text-small text-ink-soft">{text.foldersHelp}</p>
-        <ul className="mt-2 divide-y divide-line border-y border-line">
-          {overview.tools.map((report) => (
-            <FolderRow
-              key={report.tool}
-              report={report}
-              busy={busy}
-              problem={problem?.tool === report.tool ? folderProblem(text, problem.error) : null}
-              onPick={() => changeFolder(report.tool, onPickFolder)}
-              onForget={() => changeFolder(report.tool, onForgetFolder)}
-            />
-          ))}
-          <li className="py-3">
-            <h3 className="font-semibold">{text.sharedFolder}</h3>
-            <p className="select-text">{overview.sharedFolder}</p>
-            <p className="text-small text-ink-soft">{text.sharedFolderHelp}</p>
-          </li>
-        </ul>
+  return (
+    <>
+      <section
+        aria-label={text.list}
+        className="flex min-h-0 min-w-0 flex-col border-r border-line bg-list"
+      >
+        <h1 className="sr-only">{text.settings}</h1>
+        <Rows className="px-1.5 py-3.5">
+          <ul>
+            {items.map(({ key, title, note }) => (
+              <Row
+                key={key}
+                current={key === selected}
+                title={title}
+                note={note}
+                onSelect={() => onSelect(key)}
+              />
+            ))}
+          </ul>
+        </Rows>
       </section>
-    </div>
+      <section aria-label={title} className="min-h-0 overflow-y-auto px-7.5 pt-6.5 max-wide:p-5">
+        {/* The space below lets the end scroll out from under a notice. */}
+        <div className="max-w-text pb-36">
+          <h2 className="text-title font-semibold">{title}</h2>
+          {page}
+        </div>
+      </section>
+    </>
   );
 }
 
-interface FolderRowProps {
+interface ChoicesProps<T> {
+  title: string;
+  options: { value: T; label: string; sample?: ReactNode }[];
+  selected: T;
+  onChoose: (value: T) => void;
+}
+
+function Choices<T>({ title, options, selected, onChoose }: ChoicesProps<T>) {
+  const name = useId();
+  return (
+    <fieldset className="mt-4">
+      <legend className="sr-only">{title}</legend>
+      {options.map(({ value, label, sample }) => (
+        <label key={String(value)} className="flex items-center gap-2.5 py-2">
+          <input
+            type="radio"
+            name={name}
+            checked={selected === value}
+            onChange={() => onChoose(value)}
+            className="size-4 accent-on"
+          />
+          {sample}
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The main colors of a theme. `data-theme` makes the ones inside it use that theme. */
+function Swatch({ theme }: { theme: Theme }) {
+  return (
+    <span
+      aria-hidden
+      data-theme={theme}
+      className="flex h-6 overflow-hidden rounded-small border border-edge forced-color-adjust-none *:w-3.5"
+    >
+      <span className="bg-side" />
+      <span className="bg-page" />
+      <span className="bg-pick" />
+      <span className="bg-on" />
+    </span>
+  );
+}
+
+interface FolderProps {
   report: ToolReport;
   busy: boolean;
   problem: string | null;
@@ -97,48 +197,32 @@ interface FolderRowProps {
   onForget: () => void;
 }
 
-function FolderRow({ report, busy, problem, onPick, onForget }: FolderRowProps) {
+function ToolFolder({ report, busy, problem, onPick, onForget }: FolderProps) {
   const text = useMessages();
-  const id = useId();
   const { tool, folder, folderSource, installed } = report;
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
-      <div className="min-w-40 flex-1">
-        <h3 id={id} className="font-semibold">
-          {TOOL_NAMES[tool]}
-        </h3>
-        <p className="select-text">{folder}</p>
-        <p className="text-small text-ink-soft">{text.folderSource[folderSource](tool)}</p>
-        {!installed && <p className="text-small text-warn">{text.folderNotFound}</p>}
-        {problem && (
-          <p role="alert" className="mt-1 text-warn">
-            {problem}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-3">
-        {folderSource === "picked" && (
-          <button
-            type="button"
-            aria-describedby={id}
-            aria-disabled={busy}
-            onClick={onForget}
-            className={BUTTON}
-          >
-            {text.forgetFolder}
-          </button>
-        )}
-        <button
-          type="button"
-          aria-describedby={id}
-          aria-disabled={busy}
-          onClick={onPick}
-          className={BUTTON}
-        >
+    <>
+      <p className="mt-4 text-lead select-text">{folder}</p>
+      <p className="text-soft">{text.folderSource[folderSource](tool)}</p>
+      {!installed && <p className="mt-1 text-bad">{text.folderNotFound}</p>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button aria-disabled={busy} onClick={onPick}>
           {text.pickFolder}
-        </button>
+        </Button>
+        {folderSource === "picked" && (
+          <Button aria-disabled={busy} onClick={onForget}>
+            {text.forgetFolder}
+          </Button>
+        )}
       </div>
-    </li>
+      {problem && (
+        <p role="alert" className="mt-3 text-bad">
+          {problem}
+        </p>
+      )}
+      <p className="mt-5 text-small text-soft">{text.hiddenFolders}</p>
+      <p className="mt-4 text-small text-soft">{text.foldersHelp}</p>
+    </>
   );
 }
 

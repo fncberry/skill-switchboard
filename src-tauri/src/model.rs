@@ -20,7 +20,21 @@ pub enum Language {
     En,
 }
 
-/// Where a skill came from. Shown as the badge.
+/// The colors of the window. `src/styles/tokens.css` has them, light and dark.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Theme {
+    #[default]
+    Modern,
+    Ink,
+    Solarized,
+    Monokai,
+    Nord,
+    Dracula,
+    Gruvbox,
+}
+
+/// Where a skill came from. The window sorts the skills by this.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
@@ -29,6 +43,8 @@ pub enum Source {
     Shared,
     /// Downloaded from the user's claude.ai account.
     Account,
+    /// Like `Account`, but made by Anthropic.
+    Anthropic,
     Plugin,
     System,
 }
@@ -146,6 +162,7 @@ pub struct Overview {
     pub test_home: Option<String>,
     /// The language picked by the user. `None` follows the operating system.
     pub language: Option<Language>,
+    pub theme: Theme,
     /// The folder with the skills several tools read, to show to the user.
     pub shared_folder: String,
     pub tools: Vec<ToolReport>,

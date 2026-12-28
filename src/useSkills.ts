@@ -1,11 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import {
+  asChangeError,
   type ChangeError,
   listTools,
   type Overview,
   restoreSettings,
   setEnabled,
+  setTheme,
   type Skill,
+  type Theme,
   type ToolId,
   type ToolReport,
 } from "./api";
@@ -24,6 +27,8 @@ export function useSkills() {
   const [loadError, setLoadError] = useState<string | null>(null);
   /** What the user asked for, by skill ID, until Rust has answered. */
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  /** The theme the user picked, until Rust has saved it. */
+  const [picked, setPicked] = useState<{ theme: Theme } | null>(null);
   const [restoring, setRestoring] = useState(false);
   /** The last failed change of each tool, until it is closed or tried again. */
   const [failures, setFailures] = useState<Partial<Record<ToolId, Failure>>>({});
@@ -88,8 +93,21 @@ export function useSkills() {
     return done;
   };
 
+  /** Shows the theme at once, and the old one again when this rejects. */
+  const changeTheme = async (theme: Theme) => {
+    const pick = { theme };
+    setPicked(pick);
+    try {
+      await inOrder(() => setTheme(theme));
+      setOverview((now) => now && { ...now, theme });
+    } finally {
+      // Another one may have been picked meanwhile.
+      setPicked((now) => (now === pick ? null : now));
+    }
+  };
+
   return {
-    overview,
+    overview: overview && { ...overview, theme: picked?.theme ?? overview.theme },
     loading,
     loadError,
     pending,
@@ -98,13 +116,7 @@ export function useSkills() {
     load,
     change,
     restore,
+    changeTheme,
     closeFailure,
   };
-}
-
-/** Tauri itself reports its own problems as plain text. */
-function asChangeError(error: unknown): ChangeError {
-  return typeof error === "object" && error !== null && "kind" in error
-    ? (error as ChangeError)
-    : { kind: "failed", file: "", message: String(error) };
 }

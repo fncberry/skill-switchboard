@@ -9,8 +9,12 @@ export const en: Messages = {
   refreshed: "List refreshed.",
   loadFailed: "The skill list could not be loaded.",
 
+  list: "List",
+  details: "Details",
+
   testMode: "Test mode",
   testModeHelp: "Only the settings in this temporary home folder change:",
+  realMode: "Real settings",
   realHome:
     "A switch changes your real settings file at once. The file is backed up on this computer first.",
   restartCodex: "Restart Codex to apply this.",
@@ -53,8 +57,9 @@ export const en: Messages = {
   count: (on, total) => `${on} of ${total} on`,
   countAnywhere: (on, total) => `${on} of ${total} on in at least one tool`,
   total: (total) => (total === 1 ? "1 skill" : `${total} skills`),
-  changeable: (count) => `${count} changeable`,
-  onlyChangeable: "Changeable only",
+  onOf: (on, total) => `${on} of ${total}`,
+  countOf: (total) => String(total),
+  onlyChangeable: (count) => `Changeable only (${count})`,
   noneChangeable: "There is no skill you can change here.",
   search: "Search names and descriptions",
   found: (count) => `${count} found`,
@@ -79,8 +84,16 @@ export const en: Messages = {
     personal: "Personal",
     shared: "Shared",
     account: "Account",
+    anthropic: "From Anthropic",
     plugin: "Plugin",
     system: "System",
+  },
+  category: {
+    own: "Added by you",
+    anthropic: "From Anthropic",
+    account: "claude.ai account",
+    plugin: (name) => `Plugin · ${name}`,
+    system: "Built into Codex",
   },
   state: {
     on: "On",
@@ -113,19 +126,31 @@ export const en: Messages = {
   },
 
   sameName: (places) => `The same name is in ${places} places. They switch together.`,
-  folder: "Folder",
+  noDescription: "No description.",
 
-  skill: "Skill",
-  notInTool: "Not there",
+  onIn: (tools) => `On in ${tools.join(", ")}`,
+  offEverywhere: "Off everywhere",
+  notIn: (tools) => `Not in ${tools.join(", ")}.`,
   differs: "Different content",
   differsHelp: "The folder name is the same, but SKILL.md is not.",
 
   language: "Language",
   systemLanguage: "Same as the operating system",
   languageFailed: "The language could not be saved.",
-  folders: "Tool folders",
+  theme: "Theme",
+  themes: {
+    modern: "Modern",
+    ink: "Ink Blue",
+    solarized: "Solarized",
+    monokai: "Monokai",
+    nord: "Nord",
+    dracula: "Dracula",
+    gruvbox: "Gruvbox",
+  },
+  themeHelp: "Light or dark follows the setting of your operating system.",
+  themeFailed: "The theme could not be saved.",
   foldersHelp:
-    "These are the folders the app reads now. If CLAUDE_CONFIG_DIR or CODEX_HOME is only set in a shell profile, an app started from its icon cannot see it, so pick the folder yourself. This does not change which folder the tool uses.",
+    "This is the folder the app reads now. If CLAUDE_CONFIG_DIR or CODEX_HOME is only set in a shell profile, an app started from its icon cannot see it, so pick the folder yourself. This does not change which folder the tool uses.",
   folderSource: {
     default: () => "Default location",
     variable: (tool) =>
@@ -134,6 +159,8 @@ export const en: Messages = {
   },
   folderNotFound: "The tool was not found here.",
   pickFolder: "Pick a folder",
+  hiddenFolders:
+    "If the folder dialog hides folders that start with a dot, press Cmd+Shift+Period on macOS or Ctrl+H on Linux.",
   forgetFolder: "Find automatically",
   folderChanged: "Folder changed and list refreshed.",
   wrongFolder: (contents) =>

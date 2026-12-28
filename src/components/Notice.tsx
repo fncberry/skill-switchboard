@@ -13,8 +13,8 @@ export function Notice({ kind, onClose, children }: Props) {
   return (
     <div
       role={kind === "problem" ? "alert" : undefined}
-      className={`flex items-start gap-4 rounded-control border border-current px-4 py-3 ${
-        kind === "problem" ? "bg-warn-soft text-warn" : "bg-accent-soft text-accent"
+      className={`flex items-center gap-4 rounded-control border py-2.5 pr-3 pl-4 text-small ${
+        kind === "problem" ? "border-current bg-bad-soft text-bad" : "border-edge bg-info"
       }`}
     >
       <div className="min-w-0 flex-1">{children}</div>
@@ -22,7 +22,7 @@ export function Notice({ kind, onClose, children }: Props) {
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 rounded-control border border-current px-3 py-1"
+          className="shrink-0 rounded-small border border-current px-2.5 py-1"
         >
           {text.close}
         </button>

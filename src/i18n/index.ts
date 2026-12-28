@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { Language } from "../api";
+import type { Language, Skill } from "../api";
 import { en } from "./en";
 import { ko, type Messages } from "./ko";
 
@@ -9,6 +9,10 @@ export function pickLanguage(locale: string | null | undefined): Language {
 }
 
 export const messages: Record<Language, Messages> = { ko, en };
+
+/** Where a skill came from, such as "Plugin · tools". */
+export const sourceLabel = (text: Messages, { source, plugin }: Skill) =>
+  [text.source[source], plugin].filter(Boolean).join(" · ");
 
 export type { Messages };
 export const MessagesContext = createContext<Messages>(en);

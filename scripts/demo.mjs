@@ -61,6 +61,16 @@ if (scene !== "empty") {
     ).join(" "),
   );
   skill(".claude/skills/synced/demo-account/slides", "Builds a slide deck from an outline.");
+  skill(".claude/skills/synced/demo-account/brand-voice", "Keeps the tone of your team.");
+  write(
+    ".claude/skills/synced/demo-account/manifest.json",
+    JSON.stringify({
+      skills: [
+        { skillId: "slides", source: "anthropic" },
+        { skillId: "brand-voice", source: "user" },
+      ],
+    }),
+  );
   write(".claude/skills/no-details/SKILL.md", "This file has no details at the top.\n");
   skill("plugins/demo-tools/skills/review", "Reads a change and lists what could break.");
   write(

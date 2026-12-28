@@ -10,6 +10,7 @@ fn main() {
         "pick_folder",
         "forget_folder",
         "set_language",
+        "set_theme",
         "os_language",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))

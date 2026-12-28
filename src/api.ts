@@ -3,7 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type ToolId = "claude-code" | "antigravity" | "codex";
 export type Language = "ko" | "en";
-export type Source = "personal" | "shared" | "account" | "plugin" | "system";
+/** In the order of the settings screen. src/styles/tokens.css has the colors. */
+export const THEMES = [
+  "modern",
+  "ink",
+  "solarized",
+  "monokai",
+  "nord",
+  "dracula",
+  "gruvbox",
+] as const;
+export type Theme = (typeof THEMES)[number];
+export type Source = "personal" | "shared" | "account" | "anthropic" | "plugin" | "system";
 export type SkillState = "on" | "partial" | "off" | "not-loaded" | "unknown";
 export type ReadOnly =
   | "plugin"
@@ -58,6 +69,7 @@ export interface Overview {
   testHome: string | null;
   /** Picked in the settings. Null follows the operating system. */
   language: Language | null;
+  theme: Theme;
   sharedFolder: string;
   tools: ToolReport[];
 }
@@ -89,9 +101,23 @@ export const setEnabled = (id: string, on: boolean) => invoke<Overview>("set_ena
 export const restoreSettings = (tool: ToolId) => invoke<Overview>("restore_settings", { tool });
 export const revealSettings = (tool: ToolId) => invoke<void>("reveal_settings", { tool });
 export const openBackups = (tool: ToolId) => invoke<void>("open_backups", { tool });
+/** Tauri itself reports its own problems as plain text. */
+export const asChangeError = (error: unknown): ChangeError =>
+  typeof error === "object" && error !== null && "kind" in error
+    ? (error as ChangeError)
+    : { kind: "failed", file: "", message: String(error) };
+/** What the system said, or where a link leads. */
+export const detailOf = (error: ChangeError): string | null =>
+  error.kind === "leads-outside"
+    ? error.target
+    : error.kind === "failed"
+      ? `${error.file} ${error.message}`.trim()
+      : null;
 /** Rust opens the dialog. Resolves to false when it was cancelled, rejects with a FolderError. */
 export const pickFolder = (tool: ToolId) => invoke<boolean>("pick_folder", { tool });
 export const forgetFolder = (tool: ToolId) => invoke<void>("forget_folder", { tool });
+/** Rejects with a ChangeError, and so does `setTheme`. */
 export const setLanguage = (language: Language | null) =>
   invoke<void>("set_language", { language });
+export const setTheme = (theme: Theme) => invoke<void>("set_theme", { theme });
 export const osLanguage = () => invoke<string | null>("os_language");

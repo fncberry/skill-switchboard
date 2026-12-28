@@ -2,55 +2,332 @@
 
 :root {
   color-scheme: light dark;
-
-  --side: #edf1f3;
-  --surface: #ffffff;
-  --hover: #f4f7f8;
-  --line: #d5dde2;
-  --ink: #16232b;
-  --ink-soft: #4e5f6a;
-  --ink-off: #667680;
-  --accent: #156082;
-  --accent-soft: #dcebf2;
-  --warn: #7a4b00;
-  --warn-soft: #fdf1d8;
-  --tip: #16232b;
-  --tip-ink: #ffffff;
 }
 
+/*
+ * The themes. Each has all of these colors twice, for light and for dark:
+ *
+ *   side, list, page   the three columns, from left to right
+ *   line, edge         between things, and around things that can be clicked
+ *   ink, soft, off     text, less important text, and the names of skills that are off
+ *   on, on-ink         what is on, and text on top of it
+ *   pick, hover        the selected line, and the one under the pointer
+ *   bad, bad-soft      problems, and the box around them
+ *   info               the box around other notices
+ *
+ * tokens.test.ts checks that text and outlines stand out enough (WCAG AA).
+ * A new theme also needs its name in model.rs, api.ts and src/i18n.
+ */
+
+/* The default. Close to Light Modern and Dark Modern in VS Code. */
+:root,
+[data-theme="modern"] {
+  --side: #f0f0f0;
+  --list: #f8f8f8;
+  --page: #ffffff;
+  --line: #e2e2e2;
+  --edge: #767676;
+  --ink: #1f1f1f;
+  --soft: #4f4f4f;
+  --off: #616161;
+  --on: #005fb8;
+  --on-ink: #ffffff;
+  --pick: #d6e6f5;
+  --hover: #ececec;
+  --bad: #a1260d;
+  --bad-soft: #fbe9e6;
+  --info: #e4eff9;
+}
 @media (prefers-color-scheme: dark) {
+  :root,
+  [data-theme="modern"] {
+    --side: #181818;
+    --list: #1b1b1b;
+    --page: #1f1f1f;
+    --line: #333333;
+    --edge: #8c8c8c;
+    --ink: #e6e6e6;
+    --soft: #b8b8b8;
+    --off: #9d9d9d;
+    --on: #4daafc;
+    --on-ink: #06233d;
+    --pick: #04395e;
+    --hover: #2a2d2e;
+    --bad: #ff9a8f;
+    --bad-soft: #43211d;
+    --info: #0b3350;
+  }
+}
+
+/* Our own. */
+[data-theme="ink"] {
+  --side: #e9edf4;
+  --list: #f7f9fc;
+  --page: #ffffff;
+  --line: #d9dfe9;
+  --edge: #717d92;
+  --ink: #172033;
+  --soft: #4d5a70;
+  --off: #5f6b80;
+  --on: #21427f;
+  --on-ink: #ffffff;
+  --pick: #d6e1f5;
+  --hover: #edf1f8;
+  --bad: #9f2b20;
+  --bad-soft: #fcebe8;
+  --info: #e3ebf9;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="ink"] {
+    --side: #111622;
+    --list: #171d2a;
+    --page: #1c2333;
+    --line: #2e384c;
+    --edge: #7e8ba3;
+    --ink: #e8edf7;
+    --soft: #adb8cc;
+    --off: #97a3b8;
+    --on: #9dbcf5;
+    --on-ink: #101a30;
+    --pick: #2c3b5a;
+    --hover: #212a3c;
+    --bad: #ffa396;
+    --bad-soft: #402522;
+    --info: #27385a;
+  }
+}
+
+/* After Solarized. */
+[data-theme="solarized"] {
+  --side: #eee8d5;
+  --list: #f7f0dd;
+  --page: #fdf6e3;
+  --line: #ddd6c1;
+  --edge: #6f7a78;
+  --ink: #073642;
+  --soft: #485c62;
+  --off: #53666d;
+  --on: #0b6660;
+  --on-ink: #fdf6e3;
+  --pick: #dbe2cd;
+  --hover: #e9e3cf;
+  --bad: #a62a1f;
+  --bad-soft: #f9e0d2;
+  --info: #dfe9d8;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="solarized"] {
+    --side: #00212b;
+    --list: #002631;
+    --page: #002b36;
+    --line: #0f4452;
+    --edge: #7a979d;
+    --ink: #eee8d5;
+    --soft: #a9babb;
+    --off: #90a5a8;
+    --on: #35c4b8;
+    --on-ink: #00212b;
+    --pick: #07485a;
+    --hover: #06353f;
+    --bad: #ff9c8e;
+    --bad-soft: #452a2c;
+    --info: #0a4350;
+  }
+}
+
+/* After Monokai, which has no light version. */
+[data-theme="monokai"] {
+  --side: #ebebe2;
+  --list: #f5f5ee;
+  --page: #fdfdfa;
+  --line: #dbdbce;
+  --edge: #74756a;
+  --ink: #272822;
+  --soft: #525348;
+  --off: #616257;
+  --on: #456300;
+  --on-ink: #ffffff;
+  --pick: #dfe7c4;
+  --hover: #e6e6db;
+  --bad: #a80f48;
+  --bad-soft: #fbe5ec;
+  --info: #e7eed3;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="monokai"] {
+    --side: #1e1f1c;
+    --list: #232420;
+    --page: #272822;
+    --line: #3d3e37;
+    --edge: #929383;
+    --ink: #f8f8f2;
+    --soft: #c6c7b8;
+    --off: #a6a794;
+    --on: #a6e22e;
+    --on-ink: #1e1f1c;
+    --pick: #454839;
+    --hover: #30312b;
+    --bad: #ff94b4;
+    --bad-soft: #48252f;
+    --info: #3b3f2a;
+  }
+}
+
+/* After Nord. */
+[data-theme="nord"] {
+  --side: #e1e6ee;
+  --list: #eceff4;
+  --page: #f9fafc;
+  --line: #d0d8e4;
+  --edge: #6b788e;
+  --ink: #2e3440;
+  --soft: #4c566a;
+  --off: #566177;
+  --on: #235f70;
+  --on-ink: #ffffff;
+  --pick: #cadbe4;
+  --hover: #dfe5ed;
+  --bad: #97303c;
+  --bad-soft: #f8e4e6;
+  --info: #dae8ee;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="nord"] {
+    --side: #272c36;
+    --list: #2b303b;
+    --page: #2e3440;
+    --line: #434c5e;
+    --edge: #93a0b6;
+    --ink: #eceff4;
+    --soft: #c6cfdc;
+    --off: #aab5c7;
+    --on: #8fcbdb;
+    --on-ink: #242933;
+    --pick: #445066;
+    --hover: #363d4b;
+    --bad: #f5abb2;
+    --bad-soft: #4c343d;
+    --info: #3a4a5b;
+  }
+}
+
+/* After Dracula and Alucard. */
+[data-theme="dracula"] {
+  --side: #ebe8dc;
+  --list: #f6f3e8;
+  --page: #fffdf5;
+  --line: #dcd8c9;
+  --edge: #757264;
+  --ink: #1f1f1f;
+  --soft: #545143;
+  --off: #625f4f;
+  --on: #573cbd;
+  --on-ink: #ffffff;
+  --pick: #ddd8f0;
+  --hover: #e7e4da;
+  --bad: #a82618;
+  --bad-soft: #fbe6e0;
+  --info: #e9e4f8;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="dracula"] {
+    --side: #21222c;
+    --list: #252631;
+    --page: #282a36;
+    --line: #3d4052;
+    --edge: #979bb8;
+    --ink: #f8f8f2;
+    --soft: #c7c9da;
+    --off: #a7aac1;
+    --on: #caa9fa;
+    --on-ink: #21222c;
+    --pick: #414459;
+    --hover: #30323f;
+    --bad: #ff9c9c;
+    --bad-soft: #4a2d39;
+    --info: #3b3754;
+  }
+}
+
+/* After Gruvbox. */
+[data-theme="gruvbox"] {
+  --side: #ebdbb2;
+  --list: #f3e7c0;
+  --page: #fbf1c7;
+  --line: #d8c8a0;
+  --edge: #7a6d60;
+  --ink: #282828;
+  --soft: #504945;
+  --off: #5c534b;
+  --on: #7a4400;
+  --on-ink: #fbf1c7;
+  --pick: #e8cf95;
+  --hover: #ecddb0;
+  --bad: #9d0006;
+  --bad-soft: #f7d8bf;
+  --info: #f1deab;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="gruvbox"] {
+    --side: #1d2021;
+    --list: #232323;
+    --page: #282828;
+    --line: #3f3a37;
+    --edge: #9b8c7c;
+    --ink: #fbf1c7;
+    --soft: #d5c4a1;
+    --off: #b5a58e;
+    --on: #fabd2f;
+    --on-ink: #282828;
+    --pick: #4d4234;
+    --hover: #33302e;
+    --bad: #ff9583;
+    --bad-soft: #4d2b26;
+    --info: #473c28;
+  }
+}
+
+/*
+ * Contrast themes of Windows replace all colors, except for the names of system
+ * colors. The samples in the settings keep their own colors.
+ */
+@media (forced-colors: active) {
   :root {
-    --side: #10181d;
-    --surface: #172127;
-    --hover: #1d2930;
-    --line: #2d3b44;
-    --ink: #e7eef2;
-    --ink-soft: #a9b8c1;
-    --ink-off: #8d9ca6;
-    --accent: #74bddb;
-    --accent-soft: #1f3c49;
-    --warn: #f0c776;
-    --warn-soft: #3a2f18;
-    --tip: #e7eef2;
-    --tip-ink: #16232b;
+    --side: Canvas;
+    --list: Canvas;
+    --page: Canvas;
+    --line: CanvasText;
+    --edge: CanvasText;
+    --ink: CanvasText;
+    --soft: CanvasText;
+    --off: CanvasText;
+    --on: Highlight;
+    --on-ink: HighlightText;
+    --pick: Canvas;
+    --hover: Canvas;
+    --bad: CanvasText;
+    --bad-soft: Canvas;
+    --info: Canvas;
   }
 }
 
 @theme inline {
   --color-*: initial;
   --color-side: var(--side);
-  --color-surface: var(--surface);
-  --color-hover: var(--hover);
+  --color-list: var(--list);
+  --color-page: var(--page);
   --color-line: var(--line);
+  --color-edge: var(--edge);
   --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-ink-off: var(--ink-off);
-  --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
-  --color-warn: var(--warn);
-  --color-warn-soft: var(--warn-soft);
-  --color-tip: var(--tip);
-  --color-tip-ink: var(--tip-ink);
+  --color-soft: var(--soft);
+  --color-off: var(--off);
+  --color-on: var(--on);
+  --color-on-ink: var(--on-ink);
+  --color-pick: var(--pick);
+  --color-hover: var(--hover);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-info: var(--info);
 }
 
 @theme {
@@ -59,27 +336,32 @@
     "Malgun Gothic", "Noto Sans CJK KR", "Noto Sans KR", system-ui, sans-serif;
 
   --text-*: initial;
+  --text-note: 0.75rem;
+  --text-note--line-height: 1.0625rem;
   --text-small: 0.8125rem;
   --text-small--line-height: 1.25rem;
-  --text-body: 0.9375rem;
-  --text-body--line-height: 1.4375rem;
-  --text-title: 1.25rem;
-  --text-title--line-height: 1.75rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.3125rem;
+  --text-lead: 0.9375rem;
+  --text-lead--line-height: 1.5rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.9375rem;
 
   /* p-1, gap-2 and so on are multiples of this. */
   --spacing: 0.25rem;
 
   --radius-*: initial;
-  --radius-control: 0.375rem;
+  --radius-small: 0.375rem;
+  --radius-control: 0.5rem;
   --radius-switch: 1rem;
 
-  /* w-side, w-state, w-lock, w-tool, w-search, max-w-text and max-w-tip */
+  /* w-side, w-list and max-w-text */
   --container-*: initial;
   --container-side: 12.5rem;
-  --container-state: 8.5rem;
-  --container-lock: 1.5rem;
-  --container-tool: 7rem;
-  --container-search: 13rem;
-  --container-text: 46rem;
-  --container-tip: 20rem;
+  --container-list: 20.75rem;
+  --container-text: 37rem;
+
+  /* Narrower than this, the tabs move above the list (max-wide:...). */
+  --breakpoint-*: initial;
+  --breakpoint-wide: 54rem;
 }

@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import {
+  asChangeError,
+  type ChangeError,
+  detailOf,
   forgetFolder,
   type Language,
   osLanguage,
@@ -9,30 +12,32 @@ import {
   type ToolId,
   type ToolReport,
 } from "./api";
-import { AllPanel } from "./components/AllPanel";
 import { BackupBar } from "./components/BackupBar";
+import { Button } from "./components/Button";
+import { ConfigErrorNotice } from "./components/ConfigErrorNotice";
 import { FailureNotice } from "./components/FailureNotice";
 import { ModeNotice } from "./components/ModeNotice";
 import { Notice } from "./components/Notice";
-import { SettingsPanel } from "./components/SettingsPanel";
+import { type SettingsItem, SettingsPanel } from "./components/SettingsPanel";
+import { SkillList } from "./components/SkillList";
+import { SkillPage } from "./components/SkillPage";
 import { PANEL_ID, tabId, Tabs } from "./components/Tabs";
-import { ToolPanel } from "./components/ToolPanel";
-import { TopBar } from "./components/TopBar";
 import { messages, MessagesContext, pickLanguage } from "./i18n";
 import {
+  categorized,
   countSkills,
+  type Entry,
   type Filter,
   filtered,
   groupSkills,
-  type SkillGroup,
+  toolEntries,
   TOOL_NAMES,
   type View,
 } from "./tools";
+import { useKeepFocus } from "./useKeepFocus";
 import { useSkills } from "./useSkills";
 
 const NO_FILTER: Filter = { search: "", onlyChangeable: false };
-const itself = (skill: Skill) => [skill];
-const inGroup = (group: SkillGroup) => group.skills;
 
 export function App({ initialView = "all" }: { initialView?: View }) {
   const skills = useSkills();
@@ -40,12 +45,21 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [systemLanguage, setSystemLanguage] = useState(() => pickLanguage(navigator.language));
   const [view, setView] = useState<View>(initialView);
   const [filter, setFilter] = useState(NO_FILTER);
+  const [selected, setSelected] = useState({ key: "", folder: "" });
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
   const [restartCodex, setRestartCodex] = useState(false);
   /** The tool whose settings were just brought back. */
   const [restored, setRestored] = useState<ToolId | null>(null);
+  /** A choice of the settings that could not be saved. */
+  const [unsaved, setUnsaved] = useState<{
+    message: "languageFailed" | "themeFailed";
+    error: ChangeError;
+  } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const language = overview?.language ?? systemLanguage;
   const text = messages[language];
+  useKeepFocus();
 
   useEffect(() => {
     void load();
@@ -59,7 +73,14 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     document.documentElement.lang = language;
   }, [language]);
 
+  // Until Rust has answered, tokens.css shows the default theme.
+  const theme = overview?.theme;
+  useLayoutEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
   const refresh = async () => {
+    if (loading) return;
     setAnnouncement("");
     if (await load()) setAnnouncement(text.refreshed);
   };
@@ -87,8 +108,20 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   };
 
   const foldersChanged = async () => {
+    setAnnouncement("");
     setRestored(null);
     if (await load()) setAnnouncement(text.folderChanged);
+  };
+
+  const save = async (message: "languageFailed" | "themeFailed", run: () => Promise<void>) => {
+    setUnsaved(null);
+    try {
+      await run();
+      // An earlier try that failed in the meantime no longer matters.
+      setUnsaved(null);
+    } catch (error) {
+      setUnsaved({ message, error: asChangeError(error) });
+    }
   };
 
   const changeLanguage = async (next: Language | null) => {
@@ -96,140 +129,231 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     await load();
   };
 
-  const tools = overview?.tools ?? [];
-  const report = tools.find(({ tool }) => tool === view);
-  const groups = view === "all" ? groupSkills(tools) : [];
-  const foundGroups = filtered(groups, inGroup, filter);
-  const foundSkills = filtered(report?.skills ?? [], itself, filter);
-  const failures = tools.filter(({ tool }) => skills.failures[tool] && [tool, "all"].includes(view));
+  const toggleCategory = (key: string) =>
+    setFolded((now) => {
+      const next = new Set(now);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
-  const nothingFound = (total: number) =>
-    total === 0 ? text.empty : filter.search.trim() ? text.noMatch : text.noneChangeable;
+  const loadProblem = loadError && (
+    <Notice kind="problem">
+      <p className="font-semibold">{text.loadFailed}</p>
+      <p className="mt-1">{loadError}</p>
+    </Notice>
+  );
 
-  const list =
-    view === "all" && overview
-      ? {
-          count: countSkills(groups, inGroup, tools),
-          ofAllTools: true,
-          found: foundGroups.length,
-        }
-      : report?.installed
-        ? {
-            count: countSkills(report.skills, itself, [report]),
-            ofAllTools: false,
-            found: foundSkills.length,
-          }
-        : null;
-
-  return (
+  // Always there, because a screen reader only notices changes.
+  const inFrame = (window: ReactNode) => (
     <MessagesContext value={text}>
-      <div className="flex h-full flex-col">
-        {overview && <ModeNotice testHome={overview.testHome} />}
-        <div className="flex min-h-0 flex-1">
-          {overview && <Tabs tools={tools} selected={view} onSelect={setView} />}
+      {window}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+    </MessagesContext>
+  );
 
-          <main className="flex min-w-0 flex-1 flex-col">
-            <TopBar
-              title={view === "all" ? text.all : view === "settings" ? text.settings : TOOL_NAMES[view]}
-              list={list}
-              filter={filter}
-              onFilter={setFilter}
-              loading={loading}
-              onRefresh={view === "settings" ? null : refresh}
-            />
+  if (!overview) {
+    return inFrame(
+      <main className="flex flex-col items-start gap-4 p-6">
+        {loadProblem || <p className="text-soft">{text.loading}</p>}
+        {loadError && (
+          <Button aria-disabled={loading} onClick={refresh}>
+            {text.refresh}
+          </Button>
+        )}
+      </main>,
+    );
+  }
 
-            {/* Notices lie on top of the lower edge of the list. They must not push it
-                around, or a second click would hit another skill. */}
-            <div className="relative min-h-0 flex-1">
-              {!overview && !loadError && (
-                <p className="px-6 py-5 text-ink-soft">{text.loading}</p>
-              )}
-              {overview && (
-                <div
-                  key={view}
-                  role="tabpanel"
-                  id={PANEL_ID}
-                  aria-labelledby={tabId(view)}
-                  // There is always space for the scroll bar, so the columns stay in
-                  // place, and space to scroll the last skill out from under a notice.
-                  // `relative` keeps text for screen readers from making the page longer.
-                  className="relative h-full overflow-y-auto pb-32 [scrollbar-gutter:stable]"
-                >
-                  {view === "all" && (
-                    <AllPanel
-                      tools={tools}
-                      groups={foundGroups}
-                      empty={nothingFound(groups.length)}
-                      pending={skills.pending}
-                      onChange={changeSkill}
-                    />
-                  )}
-                  {report && (
-                    <ToolPanel
-                      report={report}
-                      skills={foundSkills}
-                      empty={nothingFound(report.skills.length)}
-                      pending={skills.pending}
-                      onChange={changeSkill}
-                      onOpenSettings={() => setView("settings")}
-                    />
-                  )}
-                  {view === "settings" && (
-                    <SettingsPanel
-                      overview={overview}
-                      onPickFolder={async (tool) => {
-                        if (await pickFolder(tool)) await foldersChanged();
-                      }}
-                      onForgetFolder={async (tool) => {
-                        await forgetFolder(tool);
-                        await foldersChanged();
-                      }}
-                      onLanguage={changeLanguage}
-                    />
-                  )}
-                </div>
-              )}
-              <div className="absolute inset-x-6 bottom-3 flex flex-col gap-2">
-                {loadError && (
-                  <Notice kind="problem">
-                    <p className="font-semibold">{text.loadFailed}</p>
-                    <p className="mt-1 text-small">{loadError}</p>
-                  </Notice>
-                )}
-                {failures.map(({ tool }) => (
-                  <FailureNotice
-                    key={tool}
-                    tool={view === "all" ? tool : null}
-                    failure={skills.failures[tool]!}
-                    onClose={() => skills.closeFailure(tool)}
+  const { tools } = overview;
+  const report = tools.find(({ tool }) => tool === view);
+  const groups = groupSkills(tools);
+  const entries = report ? toolEntries(report) : groups;
+  const categories = categorized(filtered(entries, filter));
+  const found = categories.flatMap(({ entries }) => entries);
+  const current =
+    found.find(({ key }) => key === selected.key) ??
+    // The same skill, picked in another tab.
+    found.find(({ folder }) => folder === selected.folder) ??
+    found[0];
+  const select = ({ key, folder }: Entry) => setSelected({ key, folder });
+  const openView = (next: View) => {
+    // Nobody picked the skill on the page, but it was the one to look at. One that was
+    // picked stays so, even if this tab or the search does not show it.
+    if (!selected.key && view !== "settings" && current) select(current);
+    setView(next);
+  };
+  const inView = ({ tool }: ToolReport) => view === "all" || view === tool;
+  const nothingFound =
+    entries.length === 0 ? text.empty : filter.search.trim() ? text.noMatch : text.noneChangeable;
+
+  let content: ReactNode;
+  if (view === "settings") {
+    content = (
+      <SettingsPanel
+        overview={overview}
+        selected={settingsItem}
+        onSelect={setSettingsItem}
+        onPickFolder={async (tool) => {
+          if (await pickFolder(tool)) await foldersChanged();
+        }}
+        onForgetFolder={async (tool) => {
+          await forgetFolder(tool);
+          await foldersChanged();
+        }}
+        onLanguage={(next) => save("languageFailed", () => changeLanguage(next))}
+        onTheme={(next) => save("themeFailed", () => skills.changeTheme(next))}
+      />
+    );
+  } else if (report && !report.installed) {
+    content = (
+      <div className="col-span-full max-w-text p-10 max-wide:p-5">
+        <h1 className="text-title font-semibold">{TOOL_NAMES[report.tool]}</h1>
+        <p className="mt-2 text-lead font-semibold">{text.notInstalled}</p>
+        <p className="text-lead text-soft">{text.notInstalledHelp(TOOL_NAMES[report.tool])}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            onClick={() => {
+              setSettingsItem(report.tool);
+              setView("settings");
+            }}
+          >
+            {text.pickInSettings}
+          </Button>
+          <Button aria-disabled={loading} onClick={refresh}>
+            {text.refresh}
+          </Button>
+        </div>
+      </div>
+    );
+  } else {
+    const note =
+      report &&
+      { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
+        report.tool
+      ];
+    content = (
+      <>
+        <SkillList
+          title={report ? TOOL_NAMES[report.tool] : text.all}
+          tools={tools}
+          report={report}
+          count={countSkills(entries, report ? [report] : tools)}
+          categories={categories}
+          empty={nothingFound}
+          selected={current}
+          onSelect={select}
+          folded={folded}
+          onFold={toggleCategory}
+          filter={filter}
+          onFilter={setFilter}
+          loading={loading}
+          onRefresh={refresh}
+          pending={skills.pending}
+          onChange={changeSkill}
+        />
+        {/* Whatever appears here takes its space from the bottom, so that no switch
+            moves and a second click cannot hit another one. */}
+        <section aria-label={text.details} className="flex min-h-0 min-w-0 flex-col">
+          <div className="relative min-h-0 flex-1">
+            <div key={current?.key} className="h-full overflow-y-auto">
+              {/* The space below lets the end scroll out from under a notice. */}
+              <div className="px-7.5 pt-6.5 pb-36 max-wide:px-5 max-wide:pt-5 max-wide:pb-56">
+                {current && (
+                  <SkillPage
+                    entry={current}
+                    tools={tools}
+                    report={report}
+                    pending={skills.pending}
+                    onChange={(report, skill, on) => {
+                      // It has to stay on the page when the list changes.
+                      select(current);
+                      void changeSkill(report, skill, on);
+                    }}
                   />
-                ))}
-                {restored === view && (
-                  <Notice kind="info" onClose={() => setRestored(null)}>
-                    <p>{text.restored}</p>
-                  </Notice>
                 )}
-                {restartCodex && ["codex", "all"].includes(view) && (
-                  <Notice kind="info" onClose={() => setRestartCodex(false)}>
-                    <p>{text.restartCodex}</p>
-                  </Notice>
+                {note && (
+                  <p className="mt-6 max-w-text rounded-control bg-list px-3.5 py-3 text-small text-soft">
+                    {note}
+                  </p>
                 )}
               </div>
             </div>
-            {report?.installed && (
-              <BackupBar
-                key={view}
-                report={report}
-                busy={skills.restoring}
-                onRestore={() => restore(report)}
-              />
-            )}
-            <p role="status" className="sr-only">
-              {announcement}
-            </p>
-          </main>
-        </div>
+            <div className="absolute inset-x-5 bottom-0 flex max-h-full flex-col gap-2 overflow-y-auto pb-3 empty:hidden max-wide:inset-x-3">
+              {tools
+                .filter(inView)
+                .map(
+                  ({ tool }) =>
+                    skills.failures[tool] && (
+                      <FailureNotice
+                        key={tool}
+                        tool={view === "all" ? tool : null}
+                        failure={skills.failures[tool]}
+                        onClose={() => skills.closeFailure(tool)}
+                      />
+                    ),
+                )}
+              {restored === view && (
+                <Notice kind="info" onClose={() => setRestored(null)}>
+                  <p>{text.restored}</p>
+                </Notice>
+              )}
+              {restartCodex && ["codex", "all"].includes(view) && (
+                <Notice kind="info" onClose={() => setRestartCodex(false)}>
+                  <p>{text.restartCodex}</p>
+                </Notice>
+              )}
+            </div>
+          </div>
+          <div className="max-h-1/2 shrink-0 overflow-y-auto">
+            {tools
+              .filter(inView)
+              .map(
+                ({ tool, configError }) =>
+                  configError && <ConfigErrorNotice key={tool} tool={tool} error={configError} />,
+              )}
+          </div>
+          {report && (
+            <BackupBar
+              key={view}
+              report={report}
+              busy={skills.restoring}
+              onRestore={() => restore(report)}
+            />
+          )}
+        </section>
+      </>
+    );
+  }
+
+  return inFrame(
+    <div className="grid h-full grid-cols-[var(--container-side)_minmax(0,1fr)] max-wide:grid-cols-1 max-wide:grid-rows-[auto_minmax(0,1fr)]">
+      <div className="flex min-h-0 flex-col border-r border-line bg-side max-wide:border-r-0 max-wide:border-b">
+        <Tabs tools={tools} groups={groups} selected={view} onSelect={openView} />
+        <ModeNotice testHome={overview.testHome} />
       </div>
-    </MessagesContext>
+      <main className="relative min-h-0">
+        <div
+          key={view}
+          role="tabpanel"
+          id={PANEL_ID}
+          aria-labelledby={`${tabId(view)}-name`}
+          className="grid h-full grid-cols-[var(--container-list)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] max-wide:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]"
+        >
+          {content}
+        </div>
+        {/* About the whole window, whatever the tab. */}
+        <div className="absolute inset-x-5 bottom-3 flex flex-col gap-2 empty:hidden">
+          {loadProblem}
+          {unsaved && (
+            <Notice kind="problem" onClose={() => setUnsaved(null)}>
+              <p className="font-semibold">{text[unsaved.message]}</p>
+              <p className="mt-1 select-text">{detailOf(unsaved.error)}</p>
+            </Notice>
+          )}
+        </div>
+      </main>
+    </div>,
   );
 }

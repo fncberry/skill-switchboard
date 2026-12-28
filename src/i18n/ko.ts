@@ -1,4 +1,4 @@
-import type { ToolId } from "../api";
+import type { Theme, ToolId } from "../api";
 
 export const ko = {
   views: "화면",
@@ -9,8 +9,12 @@ export const ko = {
   refreshed: "목록을 새로 읽었어요.",
   loadFailed: "스킬 목록을 불러오지 못했어요.",
 
+  list: "목록",
+  details: "상세",
+
   testMode: "테스트 모드",
   testModeHelp: "이 임시 홈 폴더의 설정만 바뀌어요:",
+  realMode: "실제 설정",
   realHome: "스위치를 누르면 실제 설정 파일이 바로 바뀌어요. 바꾸기 전 파일은 이 PC에 백업해요.",
   restartCodex: "Codex를 재시작해야 적용돼요.",
   close: "닫기",
@@ -52,8 +56,10 @@ export const ko = {
   count: (on: number, total: number) => `${total}개 중 ${on}개 켜짐`,
   countAnywhere: (on: number, total: number) => `${total}개 중 ${on}개가 한 도구 이상에서 켜짐`,
   total: (total: number) => `스킬 ${total}개`,
-  changeable: (count: number) => `변경 가능 ${count}개`,
-  onlyChangeable: "변경 가능한 것만",
+  /** After the name of a tab. */
+  onOf: (on: number, total: number) => `${total}개 중 ${on}개`,
+  countOf: (total: number) => `${total}개`,
+  onlyChangeable: (count: number) => `변경 가능한 것만 (${count})`,
   noneChangeable: "변경할 수 있는 스킬이 없어요.",
   search: "이름·설명 검색",
   found: (count: number) => `검색 결과 ${count}개`,
@@ -79,8 +85,16 @@ export const ko = {
     personal: "개인",
     shared: "공유",
     account: "계정",
+    anthropic: "Anthropic 제공",
     plugin: "플러그인",
     system: "시스템",
+  },
+  category: {
+    own: "직접 추가한 스킬",
+    anthropic: "Anthropic 제공 스킬",
+    account: "claude.ai 계정 스킬",
+    plugin: (name: string) => `플러그인 · ${name}`,
+    system: "Codex 기본 스킬",
   },
   state: {
     on: "켜짐",
@@ -113,17 +127,29 @@ export const ko = {
   },
 
   sameName: (places: number) => `같은 이름이 ${places}곳에 있어요. 함께 켜지고 꺼져요.`,
-  folder: "폴더",
+  noDescription: "설명이 없어요.",
 
-  skill: "스킬",
-  notInTool: "없음",
+  onIn: (tools: string[]) => `${tools.join(", ")}에서 켜짐`,
+  offEverywhere: "모두 꺼짐",
+  notIn: (tools: string[]) => `${tools.join(", ")}에는 없어요.`,
   differs: "내용 다름",
   differsHelp: "폴더 이름은 같지만 SKILL.md 내용이 서로 달라요.",
 
   language: "언어",
   systemLanguage: "운영체제 언어 따르기",
   languageFailed: "언어를 저장하지 못했어요.",
-  folders: "도구 폴더",
+  theme: "테마",
+  themes: {
+    modern: "모던",
+    ink: "잉크 블루",
+    solarized: "솔라라이즈드",
+    monokai: "모노카이",
+    nord: "노르드",
+    dracula: "드라큘라",
+    gruvbox: "그루브박스",
+  } satisfies Record<Theme, string>,
+  themeHelp: "밝은 색과 어두운 색 중 무엇을 쓸지는 운영체제 설정을 따라요.",
+  themeFailed: "테마를 저장하지 못했어요.",
   foldersHelp:
     "앱이 지금 읽는 폴더예요. CLAUDE_CONFIG_DIR이나 CODEX_HOME을 셸 설정 파일에만 적었다면 아이콘으로 실행한 앱에는 보이지 않으니 폴더를 직접 고르세요. 여기서 골라도 도구가 쓰는 폴더는 바뀌지 않아요.",
   folderSource: {
@@ -134,6 +160,8 @@ export const ko = {
   },
   folderNotFound: "이 위치에서 도구를 찾지 못했어요.",
   pickFolder: "폴더 고르기",
+  hiddenFolders:
+    "폴더 선택 창에 점(.)으로 시작하는 폴더가 안 보이면 macOS는 Cmd+Shift+마침표, 리눅스는 Ctrl+H를 누르세요.",
   forgetFolder: "자동으로 찾기",
   folderChanged: "폴더를 바꾸고 목록을 새로 읽었어요.",
   wrongFolder: (contents: string) =>

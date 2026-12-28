@@ -1,6 +1,7 @@
 // Shows the whole app with made-up answers from Rust.
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach } from "vitest";
 import type { ChangeError, Overview, Skill, ToolReport } from "./api";
 import { App } from "./App";
@@ -44,6 +45,7 @@ export const TEST_HOME = "/tmp/made-up";
 export const overview = (tools: ToolReport[], changes: Partial<Overview> = {}): Overview => ({
   testHome: TEST_HOME,
   language: null,
+  theme: "modern",
   sharedFolder: "~/.agents/skills",
   tools,
   ...changes,
@@ -112,6 +114,14 @@ export function showSwitchable(
   return sent;
 }
 
+/** The column in the middle. */
+export const list = async () => within(await screen.findByRole("region", { name: "목록" }));
+/** The page on the right. */
+export const page = () => within(screen.getByRole("region", { name: "상세" }));
+
+/** The small switch in the list. The one on the page also has the name of the tool. */
 export const switchOf = (name: string) => screen.findByRole("switch", { name });
 
-export const row = async (name: string) => (await screen.findByText(name)).closest("li")!;
+export const row = async (name: string) => (await (await list()).findByText(name)).closest("li")!;
+export const select = async (name: string) =>
+  userEvent.click(within(await row(name)).getByRole("button", { name: new RegExp(`^${name}`) }));

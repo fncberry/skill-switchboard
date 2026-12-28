@@ -61,11 +61,13 @@ pub fn all() -> Vec<Box<dyn ToolAdapter>> {
 }
 
 pub fn overview(places: &Places) -> Overview {
+    let memory = memory::load(places);
     Overview {
         test_home: places
             .test_home
             .then(|| places.home.to_string_lossy().into_owned()),
-        language: memory::load(places).language,
+        language: memory.language,
+        theme: memory.theme,
         shared_folder: places.display(&places.shared_skills),
         tools: all()
             .iter()
