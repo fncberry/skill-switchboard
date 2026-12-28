@@ -10,7 +10,7 @@ use jsonc_parser::errors::ParseError;
 use serde_json::{Map, Value};
 use toml_edit::Document;
 
-use crate::model::{ConfigError, Position, SwitchError};
+use crate::model::{ChangeError, ConfigError, Position};
 use crate::paths::Places;
 
 /// Comments and trailing commas are fine for Antigravity. With anything looser,
@@ -55,13 +55,13 @@ pub fn editable_json(
     path: &Path,
     text: &str,
     options: &ParseOptions,
-) -> Result<(CstRootNode, CstObject), SwitchError> {
+) -> Result<(CstRootNode, CstObject), ChangeError> {
     let root = CstRootNode::parse(text, options)
         .map_err(|error| describe(places, path, text, json_error(error)))
-        .map_err(SwitchError::BrokenSettings)?;
+        .map_err(ChangeError::BrokenSettings)?;
     let object = root
         .object_value_or_create()
-        .ok_or(SwitchError::UnexpectedShape)?;
+        .ok_or(ChangeError::UnexpectedShape)?;
     Ok((root, object))
 }
 
@@ -97,8 +97,13 @@ pub fn read<T>(
             });
         }
     };
-    let text = text.trim_start_matches('\u{feff}');
+    let text = without_bom(&text);
     parser(text).map_err(|error| describe(places, path, text, error))
+}
+
+/// Some Windows editors put an invisible mark at the start of a file.
+pub fn without_bom(text: &str) -> &str {
+    text.trim_start_matches('\u{feff}')
 }
 
 pub fn describe(places: &Places, path: &Path, text: &str, error: SyntaxError) -> ConfigError {

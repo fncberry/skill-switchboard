@@ -109,23 +109,29 @@ pub struct ToolReport {
     /// The file that says which skills are off, to show to the user.
     pub settings_file: String,
     pub config_error: Option<ConfigError>,
+    /// When the version was saved that `restore` would bring back.
+    pub last_backup: Option<String>,
 }
 
 /// Everything the window shows.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
-    /// The made-up home, when there is one. Skills can only be switched there.
+    /// The made-up home of a development run. `None` for the user's own settings.
     pub test_home: Option<String>,
     pub tools: Vec<ToolReport>,
 }
 
-/// Why a skill was not switched. The file is unchanged in every case.
+/// Why a settings file was not changed. It is as it was in every case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum SwitchError {
-    /// This is not a test home.
-    TestOnly,
+pub enum ChangeError {
+    /// Not a settings file of a tool, so not ours to write.
+    NotAllowed,
+    /// A link leads the file out of the home folder.
+    LeadsOutside {
+        target: String,
+    },
     /// The skill is gone since the list was read.
     NotFound,
     ReadOnly,
@@ -136,6 +142,8 @@ pub enum SwitchError {
     OtherRule,
     /// Another program kept saving the file while we tried.
     ChangedMeanwhile,
+    /// There is no older version that differs from the current one.
+    NoBackup,
     Failed {
         file: String,
         message: String,

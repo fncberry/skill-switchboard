@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::SwitchError;
+use crate::model::ChangeError;
 use crate::paths::Places;
 use crate::safe_write::save_own_file;
 
@@ -16,7 +16,8 @@ const FILE: &str = "state.json";
 #[serde(default, rename_all = "camelCase")]
 struct Memory {
     /// Settings file, then skill folder, then the value `skillOverrides` had
-    /// before we wrote "off". Used to bring "name-only" back.
+    /// before we wrote "off". Used to bring "name-only" back. It stays here after
+    /// that, because restoring a backup can make the skill "off" again.
     before_off: BTreeMap<String, BTreeMap<String, String>>,
 }
 
@@ -31,7 +32,7 @@ pub fn remember_before_off(
     settings: &Path,
     folder: &str,
     value: Option<&str>,
-) -> Result<(), SwitchError> {
+) -> Result<(), ChangeError> {
     let mut memory = load(places);
     let skills = memory.before_off.entry(key(settings)).or_default();
     let old = match value {

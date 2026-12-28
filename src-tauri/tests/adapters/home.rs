@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use skill_switchboard_lib::adapters;
-use skill_switchboard_lib::model::{Skill, SwitchError, ToolId, ToolReport};
+use skill_switchboard_lib::model::{ChangeError, Skill, ToolId, ToolReport};
 use skill_switchboard_lib::paths::{Places, TEST_HOME_MARKER};
 use tempfile::TempDir;
 
@@ -22,15 +22,31 @@ impl FakeHome {
         let real_home = folder.path().join("real home");
         fs::create_dir(&real_home).unwrap();
         FakeHome {
-            places: Places::in_test_home(home, &real_home),
+            places: Places::in_test_home(home, &real_home).unwrap(),
             _folder: folder,
         }
     }
 
+    /// Starts like the installed app does, with these environment variables. The
+    /// app data is next to the home folder, so a snapshot does not show it.
+    pub fn start_with(&mut self, variables: &[(&str, &Path)]) {
+        let home = self.places.home.clone();
+        let app_data = self.path("../app data");
+        self.places = Places::detect(home, app_data, |name| {
+            let found = variables.iter().find(|(variable, _)| *variable == name);
+            found.map(|(_, folder)| folder.as_os_str().to_owned())
+        });
+    }
+
+    /// A path in the home folder, or next to it if it starts with `../`.
     pub fn path(&self, inside: &str) -> PathBuf {
-        inside
-            .split('/')
-            .fold(self.places.home.clone(), |path, part| path.join(part))
+        let home = self.places.home.as_path();
+        let (start, rest) = match inside.strip_prefix("../") {
+            Some(rest) => (home.parent().unwrap(), rest),
+            None => (home, inside),
+        };
+        rest.split('/')
+            .fold(start.to_path_buf(), |path, part| path.join(part))
     }
 
     pub fn write(&self, inside: &str, text: &str) {
@@ -82,12 +98,16 @@ impl FakeHome {
         fs::read_to_string(self.path(inside)).unwrap()
     }
 
-    pub fn switch(&self, tool: ToolId, folder: &str, on: bool) -> Result<(), SwitchError> {
+    pub fn switch(&self, tool: ToolId, folder: &str, on: bool) -> Result<(), ChangeError> {
         adapters::switch(&self.places, &self.find(tool, folder).id, on)
     }
 
     /// Every path below the home, with file contents and link targets.
     pub fn snapshot(&self) -> Vec<(PathBuf, String)> {
+        self.snapshot_of("")
+    }
+
+    pub fn snapshot_of(&self, inside: &str) -> Vec<(PathBuf, String)> {
         fn visit(folder: &Path, into: &mut Vec<(PathBuf, String)>) {
             for entry in fs::read_dir(folder).unwrap() {
                 let path = entry.unwrap().path();
@@ -103,7 +123,7 @@ impl FakeHome {
             }
         }
         let mut found = Vec::new();
-        visit(&self.places.home, &mut found);
+        visit(&self.path(inside), &mut found);
         found.sort();
         found
     }

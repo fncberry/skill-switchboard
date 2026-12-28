@@ -5,14 +5,18 @@ mod antigravity;
 mod claude_code;
 mod codex;
 
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use crate::backups::{self, Backup};
+use crate::config_file::{self, SyntaxError, without_bom};
 use crate::model::{
-    ConfigError, Overview, Problem, ReadOnly, Skill, SkillState, Source, SwitchError, ToolId,
+    ChangeError, ConfigError, Overview, Problem, ReadOnly, Skill, SkillState, Source, ToolId,
     ToolReport,
 };
 use crate::paths::Places;
+use crate::safe_write::restore_settings;
 use crate::skill_file;
 
 pub trait ToolAdapter {
@@ -21,15 +25,19 @@ pub trait ToolAdapter {
     /// Is the tool set up on this computer?
     fn detect(&self, places: &Places) -> bool;
 
-    /// The file that says which skills are off. It may not exist yet.
+    /// The file that says which skills are off. It may not exist yet. The app
+    /// writes to no other file of the tool.
     fn settings_file(&self, places: &Places) -> PathBuf;
 
     /// Every global skill of the tool, with its current state.
     fn list(&self, places: &Places) -> Listing;
 
+    /// Can the tool read a settings file with this text?
+    fn check(&self, text: &str) -> Result<(), SyntaxError>;
+
     /// Switches one skill from `list` by editing the settings file, and nothing
     /// else. Must go through `safe_write::edit_settings`.
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), SwitchError>;
+    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError>;
 }
 
 pub struct Listing {
@@ -85,19 +93,44 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
         skills: listing.skills,
         settings_file: places.display(&adapter.settings_file(places)),
         config_error: listing.config_error,
+        last_backup: last_backup(adapter, places).map(|backup| backup.time),
     }
 }
 
-/// Switches the skill with this ID, if this version may switch it at all.
-pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), SwitchError> {
-    // `safe_write` refuses as well. This only makes sure it is the first answer.
-    if !places.test_home {
-        return Err(SwitchError::TestOnly);
-    }
-    // Two quick clicks must not edit the same file at the same time.
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+/// The newest version of the settings that differs from the current one. A backup
+/// made just before a failed change, for example, would bring nothing back.
+fn last_backup(adapter: &dyn ToolAdapter, places: &Places) -> Option<Backup> {
+    let file = adapter.settings_file(places);
+    let current = fs::read_to_string(&file).ok();
+    backups::newest(places, &file, |text| {
+        current.as_deref() != Some(text) && adapter.check(without_bom(text)).is_ok()
+    })
+}
 
+/// Brings the settings of one tool back to `last_backup`. The current version is
+/// backed up first, so doing this twice changes nothing.
+pub fn restore(places: &Places, tool: ToolId) -> Result<(), ChangeError> {
+    let _turn = wait_for_turn();
+    let adapter = find(tool);
+    let file = adapter.settings_file(places);
+    let backup = last_backup(adapter.as_ref(), places).ok_or(ChangeError::NoBackup)?;
+    restore_settings(places, &file, &backup.text, |current| {
+        adapter
+            .check(current)
+            .map_err(|error| config_file::describe(places, &file, current, error))
+            .map_err(ChangeError::BrokenSettings)
+    })
+}
+
+/// Two quick clicks must not change the same file at the same time.
+fn wait_for_turn() -> MutexGuard<'static, ()> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Switches the skill with this ID, if this version may switch it at all.
+pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), ChangeError> {
+    let _turn = wait_for_turn();
     for adapter in all() {
         let report = report(adapter.as_ref(), places);
         let Some(skill) = report.skills.iter().find(|skill| skill.id == id) else {
@@ -106,20 +139,24 @@ pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), SwitchError> {
         return match (skill.read_only, report.config_error) {
             (None, _) => adapter.switch(places, skill, on),
             (Some(ReadOnly::BrokenSettings), Some(error)) => {
-                Err(SwitchError::BrokenSettings(error))
+                Err(ChangeError::BrokenSettings(error))
             }
-            (Some(_), _) => Err(SwitchError::ReadOnly),
+            (Some(_), _) => Err(ChangeError::ReadOnly),
         };
     }
-    Err(SwitchError::NotFound)
+    Err(ChangeError::NotFound)
 }
 
-/// The settings file of one tool, to show it in the file manager.
-pub fn settings_file(places: &Places, tool: ToolId) -> Option<PathBuf> {
+/// The settings file of one tool.
+pub fn settings_file(places: &Places, tool: ToolId) -> PathBuf {
+    find(tool).settings_file(places)
+}
+
+fn find(tool: ToolId) -> Box<dyn ToolAdapter> {
     all()
-        .iter()
+        .into_iter()
         .find(|adapter| adapter.id() == tool)
-        .map(|adapter| adapter.settings_file(places))
+        .expect("every tool has an adapter")
 }
 
 /// Reads one skill folder. The adapter then fills in what only it knows.

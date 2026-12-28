@@ -7,8 +7,8 @@ use jsonc_parser::json;
 use serde_json::Value;
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::{self, RELAXED, editable_json, parse_json};
-use crate::model::{ReadOnly, Skill, SkillState, Source, SwitchError, ToolId};
+use crate::config_file::{self, RELAXED, SyntaxError, editable_json, parse_json};
+use crate::model::{ChangeError, ReadOnly, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
 use crate::safe_write::edit_settings;
 use crate::skill_file;
@@ -83,7 +83,11 @@ impl ToolAdapter for Antigravity {
         }
     }
 
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), SwitchError> {
+    fn check(&self, text: &str) -> Result<(), SyntaxError> {
+        parse_json(text, &RELAXED).map(|_| ())
+    }
+
+    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError> {
         let file = self.settings_file(places);
         edit_settings(places, &file, |text| {
             switched(places, &file, text, skill, on)
@@ -98,11 +102,11 @@ fn switched(
     text: &str,
     skill: &Skill,
     on: bool,
-) -> Result<String, SwitchError> {
+) -> Result<String, ChangeError> {
     let (root, manifest) = editable_json(places, file, text, &RELAXED)?;
     let exclude = manifest
         .array_value_or_create("exclude")
-        .ok_or(SwitchError::UnexpectedShape)?;
+        .ok_or(ChangeError::UnexpectedShape)?;
     let is_this_skill = |entry: &CstNode| {
         entry
             .as_string_lit()
@@ -130,7 +134,7 @@ fn switched(
     }
 
     // Read the result like Antigravity will.
-    let result = parse_json(&new_text, &RELAXED).map_err(|_| SwitchError::UnexpectedShape)?;
+    let result = parse_json(&new_text, &RELAXED).map_err(|_| ChangeError::UnexpectedShape)?;
     let names = excluded_names(&result);
     let hidden = |path: &PathBuf| {
         names
@@ -139,8 +143,8 @@ fn switched(
     };
     match (on, skill.paths.iter().all(hidden)) {
         // A path pattern the user wrote still hides it.
-        (true, true) => Err(SwitchError::OtherRule),
-        (false, false) => Err(SwitchError::UnexpectedShape),
+        (true, true) => Err(ChangeError::OtherRule),
+        (false, false) => Err(ChangeError::UnexpectedShape),
         _ => Ok(new_text),
     }
 }

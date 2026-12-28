@@ -1,5 +1,5 @@
 use skill_switchboard_lib::adapters;
-use skill_switchboard_lib::model::{Problem, ReadOnly, SkillState, Source, SwitchError, ToolId};
+use skill_switchboard_lib::model::{ChangeError, Problem, ReadOnly, SkillState, Source, ToolId};
 
 use crate::home::FakeHome;
 
@@ -327,7 +327,7 @@ fn a_config_that_cannot_take_an_entry_is_refused() {
         home.skill(".codex/skills/a");
         home.write(".codex/config.toml", text);
         let refused = home.switch(TOOL, "a", false);
-        assert_eq!(refused, Err(SwitchError::UnexpectedShape), "{text}");
+        assert_eq!(refused, Err(ChangeError::UnexpectedShape), "{text}");
         assert_eq!(home.read(".codex/config.toml"), text);
     }
 }
