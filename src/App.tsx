@@ -1,30 +1,56 @@
 import { useEffect, useState } from "react";
-import { osLanguage, type Skill, type ToolId, type ToolReport } from "./api";
+import {
+  forgetFolder,
+  type Language,
+  osLanguage,
+  pickFolder,
+  setLanguage,
+  type Skill,
+  type ToolId,
+  type ToolReport,
+} from "./api";
+import { AllPanel } from "./components/AllPanel";
 import { BackupBar } from "./components/BackupBar";
+import { FailureNotice } from "./components/FailureNotice";
 import { ModeNotice } from "./components/ModeNotice";
 import { Notice } from "./components/Notice";
-import { PANEL_ID, tabId, ToolTabs } from "./components/ToolTabs";
+import { SettingsPanel } from "./components/SettingsPanel";
+import { PANEL_ID, tabId, Tabs } from "./components/Tabs";
 import { ToolPanel } from "./components/ToolPanel";
-import { type Language, messages, MessagesContext, pickLanguage } from "./i18n";
-import { countSkills, TOOL_NAMES } from "./tools";
+import { TopBar } from "./components/TopBar";
+import { messages, MessagesContext, pickLanguage } from "./i18n";
+import {
+  countSkills,
+  type Filter,
+  filtered,
+  groupSkills,
+  type SkillGroup,
+  TOOL_NAMES,
+  type View,
+} from "./tools";
 import { useSkills } from "./useSkills";
 
-export function App() {
-  const [language, setLanguage] = useState<Language>(() => pickLanguage(navigator.language));
+const NO_FILTER: Filter = { search: "", onlyChangeable: false };
+const itself = (skill: Skill) => [skill];
+const inGroup = (group: SkillGroup) => group.skills;
+
+export function App({ initialView = "all" }: { initialView?: View }) {
   const skills = useSkills();
   const { overview, loading, loadError, load } = skills;
-  const [selected, setSelected] = useState<ToolId>("claude-code");
-  const [onlyChangeable, setOnlyChangeable] = useState(false);
+  const [systemLanguage, setSystemLanguage] = useState(() => pickLanguage(navigator.language));
+  const [view, setView] = useState<View>(initialView);
+  const [filter, setFilter] = useState(NO_FILTER);
   const [restartCodex, setRestartCodex] = useState(false);
   /** The tool whose settings were just brought back. */
   const [restored, setRestored] = useState<ToolId | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const language = overview?.language ?? systemLanguage;
   const text = messages[language];
 
   useEffect(() => {
     void load();
     osLanguage().then(
-      (locale) => locale && setLanguage(pickLanguage(locale)),
+      (locale) => locale && setSystemLanguage(pickLanguage(locale)),
       () => {}, // Keep the language the web view reported.
     );
   }, [load]);
@@ -60,56 +86,57 @@ export function App() {
     }
   };
 
-  const report = overview?.tools.find(({ tool }) => tool === selected);
-  const count = report?.installed ? countSkills(report) : null;
-  const failure = skills.failures[selected];
+  const foldersChanged = async () => {
+    setRestored(null);
+    if (await load()) setAnnouncement(text.folderChanged);
+  };
+
+  const changeLanguage = async (next: Language | null) => {
+    await setLanguage(next);
+    await load();
+  };
+
+  const tools = overview?.tools ?? [];
+  const report = tools.find(({ tool }) => tool === view);
+  const groups = view === "all" ? groupSkills(tools) : [];
+  const foundGroups = filtered(groups, inGroup, filter);
+  const foundSkills = filtered(report?.skills ?? [], itself, filter);
+  const failures = tools.filter(({ tool }) => skills.failures[tool] && [tool, "all"].includes(view));
+
+  const nothingFound = (total: number) =>
+    total === 0 ? text.empty : filter.search.trim() ? text.noMatch : text.noneChangeable;
+
+  const list =
+    view === "all" && overview
+      ? {
+          count: countSkills(groups, inGroup, tools),
+          ofAllTools: true,
+          found: foundGroups.length,
+        }
+      : report?.installed
+        ? {
+            count: countSkills(report.skills, itself, [report]),
+            ofAllTools: false,
+            found: foundSkills.length,
+          }
+        : null;
 
   return (
     <MessagesContext value={text}>
       <div className="flex h-full flex-col">
         {overview && <ModeNotice testHome={overview.testHome} />}
         <div className="flex min-h-0 flex-1">
-          {overview && (
-            <ToolTabs tools={overview.tools} selected={selected} onSelect={setSelected} />
-          )}
+          {overview && <Tabs tools={tools} selected={view} onSelect={setView} />}
 
           <main className="flex min-w-0 flex-1 flex-col">
-            <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-6 py-3">
-              <h1 className="text-title font-semibold">{TOOL_NAMES[selected]}</h1>
-              <p className="flex flex-1 flex-wrap gap-x-3 whitespace-nowrap text-ink-soft">
-                {count && (
-                  <>
-                    <span>
-                      {count.on === null
-                        ? text.total(count.total)
-                        : text.count(count.on, count.total)}
-                    </span>
-                    <span>{text.changeable(count.changeable)}</span>
-                  </>
-                )}
-              </p>
-              <div className="flex items-center gap-4 whitespace-nowrap">
-                {count && (
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={onlyChangeable}
-                      onChange={(event) => setOnlyChangeable(event.target.checked)}
-                      className="size-4 accent-accent"
-                    />
-                    {text.onlyChangeable}
-                  </label>
-                )}
-                <button
-                  type="button"
-                  onClick={refresh}
-                  aria-disabled={loading}
-                  className="rounded-control border border-line px-3 py-1.5 hover:bg-hover"
-                >
-                  {text.refresh}
-                </button>
-              </div>
-            </header>
+            <TopBar
+              title={view === "all" ? text.all : view === "settings" ? text.settings : TOOL_NAMES[view]}
+              list={list}
+              filter={filter}
+              onFilter={setFilter}
+              loading={loading}
+              onRefresh={view === "settings" ? null : refresh}
+            />
 
             {/* Notices lie on top of the lower edge of the list. They must not push it
                 around, or a second click would hit another skill. */}
@@ -117,22 +144,49 @@ export function App() {
               {!overview && !loadError && (
                 <p className="px-6 py-5 text-ink-soft">{text.loading}</p>
               )}
-              {overview && report && (
+              {overview && (
                 <div
-                  key={selected}
+                  key={view}
                   role="tabpanel"
                   id={PANEL_ID}
-                  aria-labelledby={tabId(selected)}
+                  aria-labelledby={tabId(view)}
                   // There is always space for the scroll bar, so the columns stay in
                   // place, and space to scroll the last skill out from under a notice.
-                  className="h-full overflow-y-auto pb-32 [scrollbar-gutter:stable]"
+                  // `relative` keeps text for screen readers from making the page longer.
+                  className="relative h-full overflow-y-auto pb-32 [scrollbar-gutter:stable]"
                 >
-                  <ToolPanel
-                    report={report}
-                    onlyChangeable={onlyChangeable}
-                    pending={skills.pending}
-                    onChange={(skill, on) => changeSkill(report, skill, on)}
-                  />
+                  {view === "all" && (
+                    <AllPanel
+                      tools={tools}
+                      groups={foundGroups}
+                      empty={nothingFound(groups.length)}
+                      pending={skills.pending}
+                      onChange={changeSkill}
+                    />
+                  )}
+                  {report && (
+                    <ToolPanel
+                      report={report}
+                      skills={foundSkills}
+                      empty={nothingFound(report.skills.length)}
+                      pending={skills.pending}
+                      onChange={changeSkill}
+                      onOpenSettings={() => setView("settings")}
+                    />
+                  )}
+                  {view === "settings" && (
+                    <SettingsPanel
+                      overview={overview}
+                      onPickFolder={async (tool) => {
+                        if (await pickFolder(tool)) await foldersChanged();
+                      }}
+                      onForgetFolder={async (tool) => {
+                        await forgetFolder(tool);
+                        await foldersChanged();
+                      }}
+                      onLanguage={changeLanguage}
+                    />
+                  )}
                 </div>
               )}
               <div className="absolute inset-x-6 bottom-3 flex flex-col gap-2">
@@ -142,32 +196,20 @@ export function App() {
                     <p className="mt-1 text-small">{loadError}</p>
                   </Notice>
                 )}
-                {failure && (
-                  <Notice kind="problem" onClose={() => skills.closeFailure(selected)}>
-                    <p className="font-semibold">
-                      {failure.skill === null
-                        ? text.restoreFailed
-                        : text.switchFailed(failure.skill)}
-                    </p>
-                    <p className="mt-1">
-                      {text.changeError[failure.error.kind](failure.settingsFile)}
-                    </p>
-                    {failure.error.kind === "leads-outside" && (
-                      <p className="mt-1 text-small select-text">{failure.error.target}</p>
-                    )}
-                    {failure.error.kind === "failed" && (
-                      <p className="mt-1 text-small select-text">
-                        {failure.error.file} {failure.error.message}
-                      </p>
-                    )}
-                  </Notice>
-                )}
-                {restored === selected && (
+                {failures.map(({ tool }) => (
+                  <FailureNotice
+                    key={tool}
+                    tool={view === "all" ? tool : null}
+                    failure={skills.failures[tool]!}
+                    onClose={() => skills.closeFailure(tool)}
+                  />
+                ))}
+                {restored === view && (
                   <Notice kind="info" onClose={() => setRestored(null)}>
                     <p>{text.restored}</p>
                   </Notice>
                 )}
-                {restartCodex && selected === "codex" && (
+                {restartCodex && ["codex", "all"].includes(view) && (
                   <Notice kind="info" onClose={() => setRestartCodex(false)}>
                     <p>{text.restartCodex}</p>
                   </Notice>
@@ -176,7 +218,7 @@ export function App() {
             </div>
             {report?.installed && (
               <BackupBar
-                key={selected}
+                key={view}
                 report={report}
                 busy={skills.restoring}
                 onRestore={() => restore(report)}

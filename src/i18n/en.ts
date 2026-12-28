@@ -1,7 +1,9 @@
 import type { Messages } from "./ko";
 
 export const en: Messages = {
-  tools: "Tools",
+  views: "Views",
+  all: "All",
+  settings: "Settings",
   refresh: "Refresh",
   loading: "Looking for skills",
   refreshed: "List refreshed.",
@@ -49,14 +51,19 @@ export const en: Messages = {
   openBackupsFailed: "The backup folder could not be opened.",
 
   count: (on, total) => `${on} of ${total} on`,
+  countAnywhere: (on, total) => `${on} of ${total} on in at least one tool`,
   total: (total) => (total === 1 ? "1 skill" : `${total} skills`),
   changeable: (count) => `${count} changeable`,
   onlyChangeable: "Changeable only",
   noneChangeable: "There is no skill you can change here.",
+  search: "Search names and descriptions",
+  found: (count) => `${count} found`,
+  noMatch: "No skill matches.",
   empty: "No skills installed.",
   notInstalled: "Not installed",
   notInstalledHelp: (tool) =>
-    `No ${tool} settings folder was found on this computer. If it is installed, start it once and refresh.`,
+    `No ${tool} settings folder was found on this computer. If it is installed, start it once and refresh. If its folder is somewhere else, pick it in the settings.`,
+  pickInSettings: "Pick the folder in the settings",
 
   claudeProjectNote:
     "Project settings override these global ones. The /skills menu in Claude Code saves to project settings too.",
@@ -107,4 +114,32 @@ export const en: Messages = {
 
   sameName: (places) => `The same name is in ${places} places. They switch together.`,
   folder: "Folder",
+
+  skill: "Skill",
+  notInTool: "Not there",
+  differs: "Different content",
+  differsHelp: "The folder name is the same, but SKILL.md is not.",
+
+  language: "Language",
+  systemLanguage: "Same as the operating system",
+  languageFailed: "The language could not be saved.",
+  folders: "Tool folders",
+  foldersHelp:
+    "These are the folders the app reads now. If CLAUDE_CONFIG_DIR or CODEX_HOME is only set in a shell profile, an app started from its icon cannot see it, so pick the folder yourself. This does not change which folder the tool uses.",
+  folderSource: {
+    default: () => "Default location",
+    variable: (tool) =>
+      `From the environment variable ${tool === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"}`,
+    picked: () => "Picked by you",
+  },
+  folderNotFound: "The tool was not found here.",
+  pickFolder: "Pick a folder",
+  forgetFolder: "Find automatically",
+  folderChanged: "Folder changed and list refreshed.",
+  wrongFolder: (contents) =>
+    `This does not look like a folder of this tool, so nothing changed. Pick the folder that directly contains one of these: ${contents}`,
+  outsideTestHome: "In test mode you can only pick folders inside the temporary home folder.",
+  folderFailed: "The folder could not be saved.",
+  sharedFolder: "Shared skills",
+  sharedFolderHelp: "Several tools read this folder. Its location is fixed.",
 };
