@@ -19,7 +19,7 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 
 - 왼쪽: 전체 / Claude Code / Antigravity / Codex 탭
 - 상단 바: "12개 중 8개 켜짐" 같은 개수, 이름·설명 검색, 새로고침
-- 도구 탭: 한 행에 스킬 이름, 설명, 출처 배지(개인/공유/플러그인/시스템), 토글 스위치. 꺼진 행은 흐리게.
+- 도구 탭: 한 행에 스킬 이름, 설명, 출처 배지(개인/공유/계정/플러그인/시스템), 토글 스위치. "계정"은 claude.ai에서 동기화된 스킬이다. 꺼진 행은 흐리게.
 - 전체 탭: 행은 스킬, 열은 도구인 표. 칸마다 토글, 그 도구에 없는 스킬은 "-".
   - 폴더 이름이 같으면 같은 스킬로 묶는다.
   - 폴더 이름은 같은데 `SKILL.md` 내용이 다르면 "내용 다름" 표시를 붙인다.
@@ -65,7 +65,7 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 - 위치: `~/.gemini/config/skills`, `~/.agents/skills`
 - 끄기: `~/.gemini/config/skills.json`의 최상위 `exclude` 배열에 폴더 이름 추가. 켜기: 그 이름만 삭제.
 - `exclude`는 폴더 이름으로, 대소문자를 구분해서, **모든 위치에** 적용된다. frontmatter의 `name`은 맞지 않는다 (확인함).
-  - 같은 폴더 이름이 여러 위치에 있으면 한 행으로 묶고, 함께 꺼진다고 표시한다.
+  - 같은 폴더 이름이 여러 위치에 있으면 한 행으로 묶고, 함께 꺼진다고 표시한다. 그중 하나라도 `~/.agents/skills`에 있으면 "공유" 배지를 단다.
   - 같은 이름의 프로젝트 스킬도 숨겨진다. 이 점을 툴팁과 README에 적는다.
 - `exclude`가 앱과 IDE에서도 먹는지는 아직 모른다. **3단계에서 실제 설정에 쓰는 기능을 켜기 전에** 사용자가 앱과 IDE에서 직접 확인할 방법을 알려준다. 안 먹는 쪽이 있으면 화면에 "CLI에서만 적용"처럼 표시한다.
 - 레거시 및 CLI 전용 폴더는 v1에서 읽기 전용: `~/.gemini/antigravity/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/skills`
@@ -82,6 +82,7 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
   - 프로젝트별 스킬, WSL, 스킬 설치·삭제, 도구 추가 UI
   - Codex와 Antigravity의 플러그인 스킬, Codex 관리자 폴더(`/etc/codex/skills`)
   - Claude Code 동기화 스킬과 Antigravity 레거시 폴더의 켜기/끄기
+  - Antigravity의 버전별 폴더(`<패키지>/<버전>/SKILL.md`)와 `skills.json`의 `entries`, `inherits`로 불러온 스킬
 
 ## 안전 규칙
 
