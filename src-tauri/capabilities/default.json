@@ -6,7 +6,9 @@
   "permissions": [
     "allow-list-tools",
     "allow-set-enabled",
+    "allow-restore-settings",
     "allow-reveal-settings",
+    "allow-open-backups",
     "allow-os-language"
   ]
 }

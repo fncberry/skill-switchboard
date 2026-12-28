@@ -1,0 +1,97 @@
+//! Finds the backups that `safe_write.rs` makes. Nothing here writes to disk.
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+use time::OffsetDateTime;
+
+use crate::paths::{Places, real_path};
+
+/// What the name of a backup looks like, before its extension. Sorting by name
+/// is sorting by time.
+const NAME: &str = "0000-00-00T00-00-00.000000Z";
+
+pub struct Backup {
+    /// When it was made, such as `2026-01-31T09:30:00.000000Z`.
+    pub time: String,
+    pub text: String,
+}
+
+/// The backups of one file. The folders mirror where the file really is, so
+/// `~/.claude/settings.json` has them in `backups/~/.claude/settings.json/`.
+pub fn folder_for(places: &Places, file: &Path) -> PathBuf {
+    let mut folder = places.app_data.join("backups");
+    let file = real_path(file);
+    if let Ok(inside) = file.strip_prefix(real_path(&places.home)) {
+        return folder.join("~").join(inside);
+    }
+    for part in file.components() {
+        match part {
+            // `D:` is not allowed as the name of a folder.
+            Component::Prefix(drive) => folder.push(
+                drive
+                    .as_os_str()
+                    .to_string_lossy()
+                    .replace(|c: char| !c.is_alphanumeric(), ""),
+            ),
+            Component::Normal(name) => folder.push(name),
+            _ => {}
+        }
+    }
+    folder
+}
+
+/// Oldest first. Leaves out anything the app did not put there.
+pub fn list(folder: &Path) -> Vec<PathBuf> {
+    let mut backups: Vec<PathBuf> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| time_of(path).is_some())
+        .collect();
+    backups.sort();
+    backups
+}
+
+/// The newest backup that `wanted` accepts.
+pub fn newest(places: &Places, file: &Path, wanted: impl Fn(&str) -> bool) -> Option<Backup> {
+    list(&folder_for(places, file))
+        .iter()
+        .rev()
+        .find_map(|path| {
+            let text = fs::read_to_string(path).ok()?;
+            let time = time_of(path)?;
+            wanted(&text).then_some(Backup { time, text })
+        })
+}
+
+/// The name for a backup made now. It keeps the extension, so that the file opens
+/// in the right program.
+pub fn new_name(file: &Path) -> String {
+    let now = OffsetDateTime::now_utc();
+    let extension = file.extension().unwrap_or_default().to_string_lossy();
+    format!(
+        "{}T{:02}-{:02}-{:02}.{:06}Z.{extension}",
+        now.date(),
+        now.hour(),
+        now.minute(),
+        now.second(),
+        now.microsecond()
+    )
+}
+
+fn time_of(backup: &Path) -> Option<String> {
+    let name = backup.file_stem()?.to_str()?;
+    let fits = name.len() == NAME.len()
+        && name.bytes().zip(NAME.bytes()).all(|(letter, wanted)| {
+            if wanted == b'0' {
+                letter.is_ascii_digit()
+            } else {
+                letter == wanted
+            }
+        });
+    let (date, time) = name.split_once('T')?;
+    // File names cannot have colons on Windows.
+    fits.then(|| format!("{date}T{}", time.replace('-', ":")))
+}

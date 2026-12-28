@@ -9,13 +9,11 @@ interface Props {
   skill: Skill;
   /** What it is being switched to, until that is saved. */
   pending: boolean | undefined;
-  /** ID of the element that says why nothing can be switched, if so. */
-  lockedBy: string | null;
   onChange: (on: boolean) => void;
 }
 
 /** One skill. Clicking the text shows the whole description and the folders. */
-export function SkillRow({ skill, pending, lockedBy, onChange }: Props) {
+export function SkillRow({ skill, pending, onChange }: Props) {
   const text = useMessages();
   const [open, setOpen] = useState(false);
   const nameId = useId();
@@ -89,7 +87,6 @@ export function SkillRow({ skill, pending, lockedBy, onChange }: Props) {
             <Switch
               on={on}
               labelledBy={nameId}
-              lockedBy={lockedBy}
               // A second click has to wait until the first one is saved.
               onChange={(next) => pending === undefined && onChange(next)}
             />

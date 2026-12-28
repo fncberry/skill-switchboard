@@ -4,7 +4,9 @@ fn main() {
     let commands = tauri_build::AppManifest::new().commands(&[
         "list_tools",
         "set_enabled",
+        "restore_settings",
         "reveal_settings",
+        "open_backups",
         "os_language",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))

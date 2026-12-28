@@ -7,9 +7,9 @@ use jsonc_parser::json;
 use serde_json::Value;
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::{self, STRICT, editable_json, parse_json};
+use crate::config_file::{self, STRICT, SyntaxError, editable_json, parse_json};
 use crate::memory;
-use crate::model::{ConfigError, ReadOnly, Skill, SkillState, Source, SwitchError, ToolId};
+use crate::model::{ChangeError, ConfigError, ReadOnly, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
 use crate::safe_write::edit_settings;
 use crate::skill_file;
@@ -45,16 +45,15 @@ impl ToolAdapter for ClaudeCode {
         }
     }
 
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), SwitchError> {
+    fn check(&self, text: &str) -> Result<(), SyntaxError> {
+        parse_json(text, &STRICT).map(|_| ())
+    }
+
+    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError> {
         let file = self.settings_file(places);
         edit_settings(places, &file, |text| {
             switched(places, &file, text, &skill.folder, on)
-        })?;
-        if on {
-            // The switch is done. If this fails, an old value is kept for nothing.
-            let _ = memory::remember_before_off(places, &file, &skill.folder, None);
-        }
-        Ok(())
+        })
     }
 }
 
@@ -65,11 +64,11 @@ fn switched(
     text: &str,
     folder: &str,
     on: bool,
-) -> Result<String, SwitchError> {
+) -> Result<String, ChangeError> {
     let (root, settings) = editable_json(places, file, text, &STRICT)?;
     let overrides = settings
         .object_value_or_create("skillOverrides")
-        .ok_or(SwitchError::UnexpectedShape)?;
+        .ok_or(ChangeError::UnexpectedShape)?;
     let entry = overrides.get(folder);
     let value = match &entry {
         None => None,
@@ -77,7 +76,7 @@ fn switched(
             entry
                 .value()
                 .and_then(|value| value.as_string_lit()?.decoded_value().ok())
-                .ok_or(SwitchError::UnexpectedShape)?,
+                .ok_or(ChangeError::UnexpectedShape)?,
         ),
     };
     if on != (value.as_deref() == Some("off")) {
@@ -111,7 +110,7 @@ fn switched(
     let result = parse_json(&new_text, &STRICT).ok();
     let is_on = override_state(result.as_ref(), folder) != SkillState::Off;
     if result.is_none() || is_on != on {
-        return Err(SwitchError::UnexpectedShape);
+        return Err(ChangeError::UnexpectedShape);
     }
     Ok(new_text)
 }

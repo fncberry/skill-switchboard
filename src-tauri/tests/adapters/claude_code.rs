@@ -1,4 +1,4 @@
-use skill_switchboard_lib::model::{Problem, ReadOnly, SkillState, Source, SwitchError, ToolId};
+use skill_switchboard_lib::model::{ChangeError, Problem, ReadOnly, SkillState, Source, ToolId};
 
 use crate::home::FakeHome;
 
@@ -258,15 +258,16 @@ fn a_partly_on_skill_comes_back_as_it_was() {
 }
 
 #[test]
-fn an_old_value_is_not_brought_back_twice() {
+fn an_old_value_is_replaced_by_a_newer_one() {
     let home = FakeHome::new();
     home.skill(".claude/skills/a");
     let settings = |value: &str| format!(r#"{{"skillOverrides":{{"a":"{value}"}}}}"#);
     home.write(".claude/settings.json", &settings("name-only"));
     home.switch(TOOL, "a", false).unwrap();
     home.switch(TOOL, "a", true).unwrap();
-    // The user switches it off by hand later. There is nothing to bring back.
-    home.write(".claude/settings.json", &settings("off"));
+    // The user makes it fully on by hand. From now on that is the old value.
+    home.write(".claude/settings.json", "{}");
+    home.switch(TOOL, "a", false).unwrap();
     home.switch(TOOL, "a", true).unwrap();
     assert_eq!(home.find(TOOL, "a").state, SkillState::On);
 }
@@ -313,7 +314,7 @@ fn settings_with_an_unexpected_shape_are_refused() {
         home.skill(".claude/skills/a");
         home.write(".claude/settings.json", text);
         let refused = home.switch(TOOL, "a", false);
-        assert_eq!(refused, Err(SwitchError::UnexpectedShape), "{text}");
+        assert_eq!(refused, Err(ChangeError::UnexpectedShape), "{text}");
         assert_eq!(home.read(".claude/settings.json"), text);
     }
 }

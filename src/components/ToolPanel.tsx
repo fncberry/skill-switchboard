@@ -2,21 +2,18 @@ import type { Skill, ToolReport } from "../api";
 import { useMessages } from "../i18n";
 import { canChange, TOOL_NAMES } from "../tools";
 import { ConfigErrorNotice } from "./ConfigErrorNotice";
-import { MODE_NOTICE_ID } from "./ModeNotice";
 import { SkillRow } from "./SkillRow";
 
 interface Props {
   report: ToolReport;
   onlyChangeable: boolean;
-  /** The user's own settings, which this version does not change yet. */
-  realHome: boolean;
   /** Skills being switched right now, and to what. */
   pending: Record<string, boolean>;
   onChange: (skill: Skill, on: boolean) => void;
 }
 
 /** Everything below the top bar for one tool. */
-export function ToolPanel({ report, onlyChangeable, realHome, pending, onChange }: Props) {
+export function ToolPanel({ report, onlyChangeable, pending, onChange }: Props) {
   const text = useMessages();
   const skills = onlyChangeable ? report.skills.filter(canChange) : report.skills;
 
@@ -52,7 +49,6 @@ export function ToolPanel({ report, onlyChangeable, realHome, pending, onChange 
               key={skill.id}
               skill={skill}
               pending={pending[skill.id]}
-              lockedBy={realHome ? MODE_NOTICE_ID : null}
               onChange={(on) => onChange(skill, on)}
             />
           ))}

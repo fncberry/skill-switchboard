@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use toml_edit::{Document, Item, TableLike, Value};
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::{self, describe, parse_toml};
-use crate::model::{ReadOnly, Skill, SkillState, Source, SwitchError, ToolId};
-use crate::paths::Places;
+use crate::config_file::{self, SyntaxError, describe, parse_toml};
+use crate::model::{ChangeError, ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::paths::{Places, real_path};
 use crate::safe_write::edit_settings;
 use crate::skill_file::{self, FILE_NAME};
 
@@ -70,17 +70,21 @@ impl ToolAdapter for Codex {
         }
     }
 
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), SwitchError> {
+    fn check(&self, text: &str) -> Result<(), SyntaxError> {
+        parse_toml(text).map(|_| ())
+    }
+
+    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError> {
         let file = self.settings_file(places);
         let skill_md = skill
             .paths
             .first()
-            .ok_or(SwitchError::NotFound)?
+            .ok_or(ChangeError::NotFound)?
             .join(FILE_NAME);
         edit_settings(places, &file, |text| {
             parse_toml(text)
                 .map_err(|error| describe(places, &file, text, error))
-                .map_err(SwitchError::BrokenSettings)?;
+                .map_err(ChangeError::BrokenSettings)?;
             switched(text, &skill_md, &skill.name, on)
         })
     }
@@ -137,7 +141,7 @@ fn find_skills(root: &Path) -> Vec<PathBuf> {
 ///
 /// This cuts and pastes text instead of writing the parsed file back, so every
 /// other byte, comments included, stays the same.
-fn switched(text: &str, skill_md: &Path, name: &str, on: bool) -> Result<String, SwitchError> {
+fn switched(text: &str, skill_md: &Path, name: &str, on: bool) -> Result<String, ChangeError> {
     let is_on = |text: &str| {
         let rules = read_rules(&parse_again(text)?);
         Ok(is_enabled(&rules, skill_md, name))
@@ -164,19 +168,19 @@ fn switched(text: &str, skill_md: &Path, name: &str, on: bool) -> Result<String,
         text = with_new_rule(&text, skill_md, on)?;
     }
     if is_on(&text)? != on {
-        return Err(SwitchError::UnexpectedShape);
+        return Err(ChangeError::UnexpectedShape);
     }
     Ok(text)
 }
 
 /// For text that was valid before we changed it. If it no longer is, the file had
 /// a shape that our change does not fit into.
-fn parse_again(text: &str) -> Result<Document<String>, SwitchError> {
-    parse_toml(text).map_err(|_| SwitchError::UnexpectedShape)
+fn parse_again(text: &str) -> Result<Document<String>, ChangeError> {
+    parse_toml(text).map_err(|_| ChangeError::UnexpectedShape)
 }
 
 /// Adds an entry after all others, because the last one wins.
-fn with_new_rule(text: &str, skill_md: &Path, on: bool) -> Result<String, SwitchError> {
+fn with_new_rule(text: &str, skill_md: &Path, on: bool) -> Result<String, ChangeError> {
     let path = Value::from(skill_md.to_string_lossy().as_ref());
     let config = parse_again(text)?;
 
@@ -186,7 +190,7 @@ fn with_new_rule(text: &str, skill_md: &Path, on: bool) -> Result<String, Switch
             Some(last) => (last.span().map(|span| span.end), ", "),
             None => (list.span().map(|span| span.start + 1), ""),
         };
-        let at = at.ok_or(SwitchError::UnexpectedShape)?;
+        let at = at.ok_or(ChangeError::UnexpectedShape)?;
         let entry = format!("{comma}{{ path = {path}, enabled = {on} }}");
         return Ok(format!("{}{entry}{}", &text[..at], &text[at..]));
     }
@@ -312,11 +316,6 @@ fn bundled_skills_are_off(config: &Document<String>) -> bool {
         .and_then(|bundled| bundled.get("enabled"))
         .and_then(Item::as_bool)
         == Some(false)
-}
-
-/// Resolves links, and on Windows also letter case and slashes.
-fn real_path(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn with_slashes(path: &Path) -> String {

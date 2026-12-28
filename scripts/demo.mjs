@@ -5,21 +5,23 @@
 //   npm run app:demo            skills in every state
 //   npm run app:demo broken     settings files that cannot be parsed
 //   npm run app:demo empty      no tool installed
+//   npm run app:demo links      .claude is a link inside the home folder, which works,
+//                               and .codex is a link out of it, which is refused
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const scene = process.argv[2] ?? "full";
-if (!["full", "broken", "empty"].includes(scene)) {
-  console.error(`Unknown scene "${scene}". Use full, broken or empty.`);
+if (!["full", "broken", "empty", "links"].includes(scene)) {
+  console.error(`Unknown scene "${scene}". Use full, broken, empty or links.`);
   process.exit(1);
 }
 
 const home = mkdtempSync(join(tmpdir(), "skill-switchboard-demo-"));
 const at = (path) => join(home, ...path.split("/"));
 
-// The app only ever writes inside a home folder that has this file.
+// The app takes no other folder for a made-up home than one that has this file.
 write(".skill-switchboard-test-home", "Made by scripts/demo.mjs\n");
 
 function write(path, text) {
@@ -31,9 +33,17 @@ function skill(folder, description, name = folder.split("/").at(-1)) {
   write(`${folder}/SKILL.md`, `---\nname: ${name}\ndescription: ${description}\n---\nDemo\n`);
 }
 
-function link(from, to) {
+function link(from, folder) {
   mkdirSync(dirname(at(from)), { recursive: true });
-  symlinkSync(at(to), at(from), "junction");
+  symlinkSync(folder, at(from), "junction");
+}
+
+/** A second made-up folder, for links that lead out of the home folder. */
+const elsewhere = scene === "links" ? mkdtempSync(join(tmpdir(), "skill-switchboard-other-")) : null;
+if (elsewhere) {
+  mkdirSync(at("dotfiles/claude"), { recursive: true });
+  link(".claude", at("dotfiles/claude"));
+  link(".codex", elsewhere);
 }
 
 if (scene !== "empty") {
@@ -66,7 +76,7 @@ if (scene !== "empty") {
       "sentence it was unsure about at the end so that you can decide. Do not use it for contracts or law.",
   );
   skill(".agents/skills/map-folder", "Draws a quick map of an unfamiliar folder.");
-  link(".claude/skills/plain-words", ".agents/skills/plain-words");
+  link(".claude/skills/plain-words", at(".agents/skills/plain-words"));
 
   skill(".gemini/config/skills/map-folder", "Draws a quick map of an unfamiliar folder.");
   skill(".gemini/config/skills/color-names", "Suggests names for a color palette.");
@@ -79,7 +89,7 @@ if (scene !== "empty") {
   write(".codex/skills/silent/SKILL.md", "---\nname: silent\n---\n");
 }
 
-if (scene === "full") {
+if (scene === "full" || scene === "links") {
   write(
     ".claude/settings.json",
     `{
@@ -146,6 +156,8 @@ const app = spawn(process.execPath, [tauri, "dev"], {
 });
 process.on("SIGINT", () => {}); // Wait for the app to close, then clean up.
 app.on("exit", (code) => {
-  rmSync(home, { recursive: true, force: true });
+  for (const folder of [home, elsewhere]) {
+    if (folder) rmSync(folder, { recursive: true, force: true });
+  }
   process.exit(code ?? 0);
 });

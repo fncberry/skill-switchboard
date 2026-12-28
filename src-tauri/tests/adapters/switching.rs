@@ -3,12 +3,12 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use skill_switchboard_lib::adapters;
-use skill_switchboard_lib::model::{SkillState, SwitchError, ToolId};
-use skill_switchboard_lib::paths::{Places, TEST_HOME_MARKER};
-use skill_switchboard_lib::safe_write::{backup_folder, edit_settings};
+use skill_switchboard_lib::backups;
+use skill_switchboard_lib::model::{ChangeError, SkillState, ToolId};
+use skill_switchboard_lib::safe_write::edit_settings;
 
 use crate::home::FakeHome;
 
@@ -54,12 +54,7 @@ fn everything_else(home: &FakeHome, settings: &str) -> BTreeMap<PathBuf, String>
 }
 
 fn backups(home: &FakeHome, settings: &str) -> Vec<String> {
-    let file = home.path(settings).canonicalize().unwrap();
-    let mut files: Vec<_> = fs::read_dir(backup_folder(&home.places, &file))
-        .map(|entries| entries.map(|entry| entry.unwrap().path()).collect())
-        .unwrap_or_default();
-    files.sort();
-    files
+    backups::list(&backups::folder_for(&home.places, &home.path(settings)))
         .iter()
         .map(|file| fs::read_to_string(file).unwrap())
         .collect()
@@ -107,7 +102,7 @@ fn a_broken_settings_file_is_never_touched() {
             let before = home.snapshot();
             for on in [true, false] {
                 let error = home.switch(tool, "회의 정리", on).unwrap_err();
-                assert!(matches!(error, SwitchError::BrokenSettings(_)), "{error:?}");
+                assert!(matches!(error, ChangeError::BrokenSettings(_)), "{error:?}");
             }
             assert_eq!(home.snapshot(), before, "{tool:?}");
         }
@@ -231,7 +226,7 @@ fn it_gives_up_when_the_file_keeps_changing() {
         fs::write(&file, format!("a = {}\n", count.get())).unwrap();
         Ok(format!("{text}c = 3\n"))
     });
-    assert_eq!(result, Err(SwitchError::ChangedMeanwhile));
+    assert_eq!(result, Err(ChangeError::ChangedMeanwhile));
     assert_eq!(
         home.read(".codex/config.toml"),
         format!("a = {}\n", count.get())
@@ -254,62 +249,111 @@ fn a_linked_settings_folder_stays_a_link() {
     );
 }
 
-/// The protection of real settings. Each of these homes must stay read-only.
+/// The protection of everything else on the computer.
 #[test]
-fn nothing_is_written_outside_a_test_home() {
+fn only_settings_files_can_be_written() {
     let home = home_with_a_shared_skill();
     for (_, settings, text) in TOOLS {
         home.write(settings, text);
     }
-    let folder = home.places.home.clone();
-    let elsewhere = tempfile::tempdir().unwrap();
-
-    let normal_start = Places::in_home(folder.clone(), folder.join("app-data"));
-    let is_the_real_home = Places::in_test_home(folder.clone(), &folder);
-    let holds_the_real_home = Places::in_test_home(folder.clone(), &folder.join(".agents"));
-    let unknown_real_home = Places::in_test_home(folder.clone(), &folder.join("missing"));
-    fs::remove_file(folder.join(TEST_HOME_MARKER)).unwrap();
-    let without_marker = Places::in_test_home(folder.clone(), elsewhere.path());
-
+    home.write(".claude.json", "{}");
+    home.write("../outside.json", "{}");
     let before = home.snapshot();
-    for places in [
-        normal_start,
-        is_the_real_home,
-        holds_the_real_home,
-        unknown_real_home,
-        without_marker,
+    for file in [
+        ".claude.json",
+        ".claude/settings.local.json",
+        ".claude/skills/회의 정리/SKILL.md",
+        ".claude/../.claude.json",
+        ".claude/skills/../settings.json",
+        ".agents/skills/회의 정리/SKILL.md",
+        ".codex/auth.json",
+        ".gemini/config/../settings.json",
+        "app-data/state.json",
+        "../outside.json",
     ] {
-        assert!(!places.test_home);
-        assert_eq!(adapters::overview(&places).test_home, None);
-        for (tool, settings, _) in TOOLS {
-            let id = home.find(tool, "회의 정리").id;
-            for on in [true, false] {
-                let refused = adapters::switch(&places, &id, on);
-                assert_eq!(refused, Err(SwitchError::TestOnly));
-            }
-            // The writing code refuses on its own, too.
-            let refused = edit_settings(&places, &home.path(settings), |_| Ok("gone".into()));
-            assert_eq!(refused, Err(SwitchError::TestOnly));
-        }
+        let refused = edit_settings(&home.places, &home.path(file), |_| Ok("gone".into()));
+        assert_eq!(refused, Err(ChangeError::NotAllowed), "{file}");
     }
+    let relative = Path::new(".claude/settings.json");
+    let refused = edit_settings(&home.places, relative, |_| Ok("gone".into()));
+    assert_eq!(refused, Err(ChangeError::NotAllowed));
     assert_eq!(home.snapshot(), before);
+    assert_eq!(home.read("../outside.json"), "{}");
 }
 
 #[test]
-fn a_link_out_of_the_test_home_is_refused() {
+fn a_link_out_of_the_home_folder_is_refused_with_its_target() {
     let home = FakeHome::new();
-    // Next to the fake home, like a real `.claude` folder would be.
+    // Next to the fake home, so outside of it.
     home.skill("../outside/skills/a");
     home.write("../outside/settings.json", "{}");
     home.link(".claude", "../outside");
-    let refused = home.switch(ToolId::ClaudeCode, "a", false);
-    assert_eq!(refused, Err(SwitchError::TestOnly));
+    let refused = home.switch(ToolId::ClaudeCode, "a", false).unwrap_err();
+    let ChangeError::LeadsOutside { target } = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(target.ends_with("settings.json") && target.contains("outside"));
+    assert!(!target.starts_with(r"\\?\"), "{target}");
+    assert_eq!(home.read("../outside/settings.json"), "{}");
 
     // Also when the file itself does not exist yet.
     fs::remove_file(home.path("../outside/settings.json")).unwrap();
     let refused = home.switch(ToolId::ClaudeCode, "a", false);
-    assert_eq!(refused, Err(SwitchError::TestOnly));
+    assert!(matches!(refused, Err(ChangeError::LeadsOutside { .. })));
     assert_eq!(fs::read_dir(home.path("../outside")).unwrap().count(), 1);
+    assert!(!home.path("app-data").exists());
+}
+
+#[test]
+fn a_link_out_of_the_app_folder_is_refused() {
+    let home = home_with_a_shared_skill();
+    home.write(".codex/config.toml", "a = 1\n");
+    home.folder("../outside");
+    home.link("app-data", "../outside");
+    // The backup of the settings would end up somewhere else.
+    home.link("app-data/backups", ".agents");
+    let refused = home.switch(ToolId::Codex, "회의 정리", false);
+    assert_eq!(refused, Err(ChangeError::NotAllowed));
+    assert_eq!(home.read(".codex/config.toml"), "a = 1\n");
+}
+
+/// Making a link to a file needs special rights on Windows. Without them only the
+/// links to folders above are tested there.
+#[test]
+fn a_linked_settings_file_stays_a_link() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/a");
+    home.write("dotfiles/settings.json", "{}\n");
+    home.write("../outside.json", "{}");
+    let link = home.path(".claude/settings.json");
+    if !link_file(&home.path("dotfiles/settings.json"), &link) {
+        return;
+    }
+    home.switch(ToolId::ClaudeCode, "a", false).unwrap();
+    assert!(link.is_symlink());
+    assert!(home.read("dotfiles/settings.json").contains("\"off\""));
+
+    fs::remove_file(&link).unwrap();
+    link_file(&home.path("../outside.json"), &link);
+    let refused = home.switch(ToolId::ClaudeCode, "a", false);
+    assert!(matches!(refused, Err(ChangeError::LeadsOutside { .. })));
+    assert_eq!(home.read("../outside.json"), "{}");
+
+    // A link to nothing is not replaced by a file.
+    fs::remove_file(home.path("../outside.json")).unwrap();
+    let refused = home.switch(ToolId::ClaudeCode, "a", false);
+    assert!(
+        matches!(refused, Err(ChangeError::Failed { .. })),
+        "{refused:?}"
+    );
+    assert!(link.is_symlink());
+}
+
+fn link_file(target: &Path, link: &Path) -> bool {
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link).is_ok();
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link).is_ok();
 }
 
 #[test]
@@ -329,7 +373,7 @@ fn read_only_and_unknown_skills_are_refused() {
         (ToolId::Antigravity, "old"),
     ] {
         let refused = home.switch(tool, folder, false);
-        assert_eq!(refused, Err(SwitchError::ReadOnly), "{folder}");
+        assert_eq!(refused, Err(ChangeError::ReadOnly), "{folder}");
     }
     let shared = home.path(".agents/skills/회의 정리");
     for id in [
@@ -339,7 +383,7 @@ fn read_only_and_unknown_skills_are_refused() {
         shared.to_str().unwrap(),
     ] {
         let refused = adapters::switch(&home.places, id, false);
-        assert_eq!(refused, Err(SwitchError::NotFound), "{id}");
+        assert_eq!(refused, Err(ChangeError::NotFound), "{id}");
     }
     assert_eq!(home.snapshot(), before);
 }

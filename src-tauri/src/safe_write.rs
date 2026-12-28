@@ -8,43 +8,68 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
-use time::OffsetDateTime;
 
-use crate::model::SwitchError;
-use crate::paths::Places;
+use crate::adapters;
+use crate::backups;
+use crate::config_file::without_bom;
+use crate::model::ChangeError;
+use crate::paths::{Places, real_path};
 
 const BACKUPS_PER_FILE: usize = 10;
 const ATTEMPTS: usize = 3;
-const BOM: char = '\u{feff}';
 
 /// Changes one settings file. `edit` gets the current text and returns the new
 /// one. It must fail, and so leave the file alone, when it cannot parse the text.
 pub fn edit_settings(
     places: &Places,
     file: &Path,
-    edit: impl Fn(&str) -> Result<String, SwitchError>,
-) -> Result<(), SwitchError> {
+    edit: impl Fn(&str) -> Result<String, ChangeError>,
+) -> Result<(), ChangeError> {
+    change(places, file, |old| {
+        let text = without_bom(old);
+        let bom = &old[..old.len() - text.len()];
+        Ok(format!("{bom}{}", edit(text)?))
+    })
+}
+
+/// Puts an older version of a settings file back, exactly as it was. `check` must
+/// fail, and so leave the file alone, when the current text cannot be parsed.
+pub fn restore_settings(
+    places: &Places,
+    file: &Path,
+    older: &str,
+    check: impl Fn(&str) -> Result<(), ChangeError>,
+) -> Result<(), ChangeError> {
+    change(places, file, |old| {
+        check(without_bom(old))?;
+        Ok(older.to_string())
+    })
+}
+
+fn change(
+    places: &Places,
+    file: &Path,
+    new_version: impl Fn(&str) -> Result<String, ChangeError>,
+) -> Result<(), ChangeError> {
     let shown = places.display(file);
-    let failed = |error: io::Error| SwitchError::Failed {
+    let failed = |error: io::Error| ChangeError::Failed {
         file: shown.clone(),
         message: error.to_string(),
     };
-    let target = allowed_target(places, file)?;
+    let target = settings_target(places, file)?;
 
     for _ in 0..ATTEMPTS {
         let before = read_if_there(&target).map_err(failed)?;
         let old = before.as_deref().unwrap_or_default();
-        let old_text = old.trim_start_matches(BOM);
-        let new_text = edit(old_text)?;
-        if new_text == old_text {
+        let new = new_version(old)?;
+        if new == old {
             return Ok(());
         }
-        let bom = &old[..old.len() - old_text.len()];
 
         if before.is_some() {
-            back_up(places, &target, old).map_err(failed)?;
+            back_up(places, &target, old)?;
         }
-        let draft = write_draft(&target, &format!("{bom}{new_text}")).map_err(failed)?;
+        let draft = write_draft(&target, &new).map_err(failed)?;
 
         // Another program may have saved the file while we worked. Start over
         // from its version instead of overwriting it.
@@ -62,34 +87,61 @@ pub fn edit_settings(
             Err(error) => return Err(failed(error.error)),
         }
     }
-    Err(SwitchError::ChangedMeanwhile)
+    Err(ChangeError::ChangedMeanwhile)
 }
 
 /// Saves one of the app's own files. These are not backed up.
-pub fn save_own_file(places: &Places, name: &str, text: &str) -> Result<(), SwitchError> {
+pub fn save_own_file(places: &Places, name: &str, text: &str) -> Result<(), ChangeError> {
     let file = places.app_data.join(name);
-    let target = allowed_target(places, &file)?;
-    write_draft(&target, text)
-        .and_then(|draft| draft.persist(&target).map_err(|error| error.error))
-        .map(|_| ())
-        .map_err(|error| SwitchError::Failed {
-            file: places.display(&file),
-            message: error.to_string(),
-        })
+    let target = own_target(places, &file)?;
+    write_file(&target, text).map_err(|error| ChangeError::Failed {
+        file: places.display(&file),
+        message: error.to_string(),
+    })
 }
 
-/// Refuses everything outside a test home, also when a link leads out of it.
-/// Returns the real file, so that a linked settings file stays a link.
-fn allowed_target(places: &Places, file: &Path) -> Result<PathBuf, SwitchError> {
-    if !places.test_home {
-        return Err(SwitchError::TestOnly);
+/// Only the settings file of a tool may be changed, and only where the user would
+/// expect it. Returns the real file, so that a linked settings file stays a link.
+fn settings_target(places: &Places, file: &Path) -> Result<PathBuf, ChangeError> {
+    let is_settings_file = adapters::all()
+        .iter()
+        .any(|adapter| adapter.settings_file(places) == file);
+    let folder = match file.parent() {
+        Some(folder) if is_settings_file && file.is_absolute() => folder,
+        _ => return Err(ChangeError::NotAllowed),
+    };
+
+    let target = real_path(file);
+    if target.is_symlink() {
+        return Err(ChangeError::Failed {
+            file: places.display(file),
+            message: "This link leads to a file that does not exist.".into(),
+        });
     }
-    let target = file.canonicalize().unwrap_or_else(|_| file.to_path_buf());
-    // The file or its folder may not exist yet, so check the closest one that does.
-    let existing = target.ancestors().find_map(|path| path.canonicalize().ok());
-    match (existing, places.home.canonicalize()) {
-        (Some(existing), Ok(home)) if existing.starts_with(&home) => Ok(target),
-        _ => Err(SwitchError::TestOnly),
+    let home = real_path(&places.home);
+    // `CLAUDE_CONFIG_DIR` and `CODEX_HOME` can name a folder outside the home
+    // folder. That is fine as long as the path does not lead through the home
+    // folder, because then it is a link that leads out of it.
+    let is_outside = !folder
+        .ancestors()
+        .any(|path| real_path(path).starts_with(&home));
+    if target.starts_with(&home) || is_outside && target.starts_with(real_path(folder)) {
+        Ok(target)
+    } else {
+        Err(ChangeError::LeadsOutside {
+            // Without the mark Windows puts in front of a resolved path.
+            target: target.to_string_lossy().trim_start_matches(r"\\?\").into(),
+        })
+    }
+}
+
+/// The app's own files have to stay in its own folder.
+fn own_target(places: &Places, file: &Path) -> Result<PathBuf, ChangeError> {
+    let target = real_path(file);
+    if target.starts_with(real_path(&places.app_data)) {
+        Ok(target)
+    } else {
+        Err(ChangeError::NotAllowed)
     }
 }
 
@@ -99,6 +151,13 @@ fn read_if_there(file: &Path) -> io::Result<Option<String>> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// Replaces a file in one step, without looking at what is in it.
+fn write_file(target: &Path, text: &str) -> io::Result<()> {
+    let draft = write_draft(target, text)?;
+    draft.persist(target).map_err(|error| error.error)?;
+    Ok(())
 }
 
 /// The draft is in the same folder, because only then is the swap a single step.
@@ -117,15 +176,11 @@ fn write_draft(target: &Path, text: &str) -> io::Result<NamedTempFile> {
     Ok(draft)
 }
 
-/// Keeps the newest copies of each file in `<app data>/backups/<file>/`.
-fn back_up(places: &Places, target: &Path, text: &str) -> io::Result<()> {
-    let folder = backup_folder(places, target);
-    fs::create_dir_all(&folder)?;
-    let mut copies: Vec<PathBuf> = fs::read_dir(&folder)?
-        .flatten()
-        .map(|entry| entry.path())
-        .collect();
-    copies.sort();
+/// Keeps the newest copies of each file. See `backups.rs` for where.
+fn back_up(places: &Places, file: &Path, text: &str) -> Result<(), ChangeError> {
+    let shown = places.display(&backups::folder_for(places, file));
+    let folder = own_target(places, &backups::folder_for(places, file))?;
+    let copies = backups::list(&folder);
     // Failed attempts must not push the useful copies out.
     if let Some(newest) = copies.last()
         && fs::read_to_string(newest).is_ok_and(|copy| copy == text)
@@ -133,43 +188,17 @@ fn back_up(places: &Places, target: &Path, text: &str) -> io::Result<()> {
         return Ok(());
     }
 
-    let now = OffsetDateTime::now_utc();
-    let (date, time) = (now.date(), now.time());
-    // Sorting by name is sorting by time.
-    let name = format!(
-        "{date}T{:02}-{:02}-{:02}.{:06}Z",
-        time.hour(),
-        time.minute(),
-        time.second(),
-        time.microsecond()
-    );
-    let copy = folder.join(name);
     // A draft can only be read by its owner, and so can the backup made from it.
-    write_draft(&copy, text)?
-        .persist(&copy)
-        .map_err(|error| error.error)?;
-    copies.push(copy);
-
-    let extra = copies.len().saturating_sub(BACKUPS_PER_FILE);
+    write_file(&folder.join(backups::new_name(file)), text).map_err(|error| {
+        ChangeError::Failed {
+            file: shown,
+            message: error.to_string(),
+        }
+    })?;
+    let extra = (copies.len() + 1).saturating_sub(BACKUPS_PER_FILE);
     for old in &copies[..extra] {
-        fs::remove_file(old)?;
+        // One too many is better than a skill that cannot be switched.
+        let _ = fs::remove_file(old);
     }
     Ok(())
-}
-
-/// `~/.claude/settings.json` becomes `backups/~_.claude_settings.json`.
-pub fn backup_folder(places: &Places, target: &Path) -> PathBuf {
-    let home = places.home.canonicalize();
-    let inside = home.ok().and_then(|home| {
-        let rest = target.strip_prefix(home).ok()?;
-        Some(Path::new("~").join(rest))
-    });
-    let name: String = inside
-        .as_deref()
-        .unwrap_or(target)
-        .to_string_lossy()
-        .chars()
-        .map(|c| if "\\/:?*\"<>|".contains(c) { '_' } else { c })
-        .collect();
-    places.app_data.join("backups").join(name)
 }

@@ -1,4 +1,4 @@
-use skill_switchboard_lib::model::{ReadOnly, SkillState, Source, SwitchError, ToolId};
+use skill_switchboard_lib::model::{ChangeError, ReadOnly, SkillState, Source, ToolId};
 
 use crate::home::FakeHome;
 
@@ -130,7 +130,7 @@ fn a_path_pattern_of_the_user_is_reported_and_kept() {
     home.write(".gemini/config/skills.json", text);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
     let refused = home.switch(TOOL, "a", true);
-    assert_eq!(refused, Err(SwitchError::OtherRule));
+    assert_eq!(refused, Err(ChangeError::OtherRule));
     assert_eq!(home.read(".gemini/config/skills.json"), text);
 }
 
@@ -145,7 +145,7 @@ fn a_manifest_with_an_unexpected_shape_is_refused() {
         home.skill(".gemini/config/skills/a");
         home.write(".gemini/config/skills.json", text);
         let refused = home.switch(TOOL, "a", false);
-        assert_eq!(refused, Err(SwitchError::UnexpectedShape), "{text}");
+        assert_eq!(refused, Err(ChangeError::UnexpectedShape), "{text}");
         assert_eq!(home.read(".gemini/config/skills.json"), text);
     }
 }

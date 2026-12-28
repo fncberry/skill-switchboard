@@ -3,8 +3,8 @@
 use std::ffi::OsString;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
-/// Only a home folder that holds this file may be changed. `scripts/demo.mjs`
-/// and the tests create it in the made-up homes they build.
+/// A development run only accepts a made-up home that holds this file. It is
+/// created by `scripts/demo.mjs` and by the tests.
 pub const TEST_HOME_MARKER: &str = ".skill-switchboard-test-home";
 
 #[derive(Debug, Clone)]
@@ -20,24 +20,26 @@ pub struct Places {
     pub shared_skills: PathBuf,
     /// The app's own folder, for backups and `state.json`.
     pub app_data: PathBuf,
-    /// True for a made-up home. Settings are never written anywhere else.
+    /// True for a made-up home. The window says so.
     pub test_home: bool,
 }
 
 impl Places {
-    /// A made-up home. It stays read-only without the marker file, and when
-    /// someone points us at their real home by mistake.
-    pub fn in_test_home(home: PathBuf, real_home: &Path) -> Self {
+    /// A made-up home. `None` without the marker file, and when someone points us
+    /// at their real home by mistake, because that must not be called a test.
+    pub fn in_test_home(home: PathBuf, real_home: &Path) -> Option<Self> {
         let is_real = match (home.canonicalize(), real_home.canonicalize()) {
             (Ok(home), Ok(real)) => real.starts_with(home),
             _ => true,
         };
-        let marked = home.join(TEST_HOME_MARKER).is_file();
-        let app_data = home.join("app-data");
-        Places {
-            test_home: marked && !is_real,
-            ..Places::in_home(home, app_data)
+        if is_real || !home.join(TEST_HOME_MARKER).is_file() {
+            return None;
         }
+        let app_data = home.join("app-data");
+        Some(Places {
+            test_home: true,
+            ..Places::in_home(home, app_data)
+        })
     }
 
     /// The default folders inside `home`.
@@ -89,4 +91,14 @@ impl Places {
             _ => false,
         }
     }
+}
+
+/// Where a path really is, with links resolved. On Windows this also evens out
+/// letter case and slashes. The end of the path does not have to exist.
+pub fn real_path(path: &Path) -> PathBuf {
+    path.canonicalize()
+        .unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+            (Some(parent), Some(name)) => real_path(parent).join(name),
+            _ => path.to_path_buf(),
+        })
 }
