@@ -1,4 +1,4 @@
-import type { ToolId } from "../api";
+import type { Theme, ToolId } from "../api";
 
 export const ko = {
   views: "화면",
@@ -138,6 +138,18 @@ export const ko = {
   language: "언어",
   systemLanguage: "운영체제 언어 따르기",
   languageFailed: "언어를 저장하지 못했어요.",
+  theme: "테마",
+  themes: {
+    modern: "모던",
+    ink: "잉크 블루",
+    solarized: "솔라라이즈드",
+    monokai: "모노카이",
+    nord: "노르드",
+    dracula: "드라큘라",
+    gruvbox: "그루브박스",
+  } satisfies Record<Theme, string>,
+  themeHelp: "밝은 색과 어두운 색 중 무엇을 쓸지는 운영체제 설정을 따라요.",
+  themeFailed: "테마를 저장하지 못했어요.",
   foldersHelp:
     "앱이 지금 읽는 폴더예요. CLAUDE_CONFIG_DIR이나 CODEX_HOME을 셸 설정 파일에만 적었다면 아이콘으로 실행한 앱에는 보이지 않으니 폴더를 직접 고르세요. 여기서 골라도 도구가 쓰는 폴더는 바뀌지 않아요.",
   folderSource: {

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import {
   forgetFolder,
   type Language,
@@ -61,6 +61,13 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  // The default theme until Rust has answered. Before the browser paints, so that
+  // the colors of another theme do not flash.
+  const theme = overview?.theme;
+  useLayoutEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const refresh = async () => {
     setAnnouncement("");
@@ -166,6 +173,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           await foldersChanged();
         }}
         onLanguage={changeLanguage}
+        onTheme={skills.changeTheme}
       />
     );
   } else if (report && !report.installed) {

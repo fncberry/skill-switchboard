@@ -23,6 +23,7 @@ pub fn run() {
             commands::pick_folder,
             commands::forget_folder,
             commands::set_language,
+            commands::set_theme,
             commands::os_language
         ])
         .run(tauri::generate_context!())

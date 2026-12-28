@@ -3,7 +3,7 @@
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::model::{ChangeError, FolderError, Language, Overview, ToolId};
+use crate::model::{ChangeError, FolderError, Language, Overview, Theme, ToolId};
 use crate::paths::Places;
 use crate::{adapters, backups, folders, memory};
 
@@ -85,6 +85,13 @@ pub fn set_language(app: AppHandle, language: Option<Language>) -> Result<(), Ch
     let places = find_places(&app).map_err(no_places)?;
     let _turn = adapters::wait_for_turn();
     memory::change(&places, |memory| memory.language = language)
+}
+
+#[tauri::command(async)]
+pub fn set_theme(app: AppHandle, theme: Theme) -> Result<(), ChangeError> {
+    let places = find_places(&app).map_err(no_places)?;
+    let _turn = adapters::wait_for_turn();
+    memory::change(&places, |memory| memory.theme = theme)
 }
 
 /// The language of the operating system, such as "ko-KR".

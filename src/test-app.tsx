@@ -45,6 +45,7 @@ export const TEST_HOME = "/tmp/made-up";
 export const overview = (tools: ToolReport[], changes: Partial<Overview> = {}): Overview => ({
   testHome: TEST_HOME,
   language: null,
+  theme: "modern",
   sharedFolder: "~/.agents/skills",
   tools,
   ...changes,

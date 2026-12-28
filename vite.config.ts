@@ -16,5 +16,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["src/test-setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Otherwise imported styles are empty, and tokens.test.ts reads them.
+    css: { include: /tokens\.css/ },
   },
 });

@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 
-use crate::model::{ChangeError, Language, ToolId};
+use crate::model::{ChangeError, Language, Theme, ToolId};
 use crate::paths::Places;
 use crate::safe_write::save_own_file;
 
@@ -22,7 +24,22 @@ pub struct Memory {
     /// Tool folders picked in the settings screen.
     pub folders: BTreeMap<ToolId, String>,
     /// Picked in the settings screen. `None` follows the operating system.
+    #[serde(deserialize_with = "known_or_default")]
     pub language: Option<Language>,
+    /// Picked in the settings screen.
+    #[serde(deserialize_with = "known_or_default")]
+    pub theme: Theme,
+}
+
+/// Another version of the app can know other themes and languages. Without this,
+/// one of those would make the whole file unreadable.
+fn known_or_default<'de, D, T>(file: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = Value::deserialize(file)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// A lost or damaged file means that the choices made in the settings screen are

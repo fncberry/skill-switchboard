@@ -1,10 +1,12 @@
-//! Choices made in the settings screen: tool folders and the language.
+//! Choices made in the settings screen: tool folders, the language and the theme.
+
+use std::fs;
 
 use skill_switchboard_lib::adapters;
 use skill_switchboard_lib::folders;
 use skill_switchboard_lib::memory;
 use skill_switchboard_lib::model::{
-    ChangeError, FolderError, FolderSource, Language, SkillState, ToolId,
+    ChangeError, FolderError, FolderSource, Language, SkillState, Theme, ToolId,
 };
 
 use crate::home::FakeHome;
@@ -185,6 +187,60 @@ fn the_language_is_remembered_next_to_everything_else() {
 }
 
 #[test]
+fn the_theme_is_remembered_next_to_everything_else() {
+    let home = FakeHome::new();
+    let state = home.path("app-data/state.json");
+    let theme = || adapters::overview(&home.places).theme;
+    let choose = |theme| memory::change(&home.places, |memory| memory.theme = theme);
+    assert_eq!(theme(), Theme::Modern);
+
+    // Written before there were themes.
+    home.write("app-data/state.json", r#"{"language":"en"}"#);
+    assert_eq!(theme(), Theme::Modern);
+    choose(Theme::Nord).unwrap();
+    assert_eq!(theme(), Theme::Nord);
+    let text = fs::read_to_string(&state).unwrap();
+    assert!(text.contains(r#""theme": "nord""#), "{text}");
+    assert_eq!(memory::load(&home.places).language, Some(Language::En));
+
+    choose(Theme::Modern).unwrap();
+    assert_eq!(theme(), Theme::Modern);
+    assert_eq!(memory::load(&home.places).language, Some(Language::En));
+}
+
+#[test]
+fn every_theme_of_the_settings_screen_can_be_saved() {
+    let window = include_str!("../../../src/api.ts");
+    let (_, rest) = window.split_once("THEMES = [").unwrap();
+    let (list, _) = rest.split_once(']').unwrap();
+    let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+    assert_eq!(names.len(), 7);
+    for name in names {
+        // This is also how the command `set_theme` reads it.
+        let theme: Theme = serde_json::from_value(name.into()).unwrap();
+        assert_eq!(serde_json::to_value(theme).unwrap(), name);
+    }
+}
+
+#[test]
+fn a_choice_from_another_version_does_not_forget_the_other_choices() {
+    let home = FakeHome::new();
+    for theme in [r#""sunset""#, "null", "5", r#"{"light":"ink"}"#] {
+        let text = r#"{"language":"ko","theme":THEME,"folders":{"codex":"/moved"}}"#;
+        home.write("app-data/state.json", &text.replace("THEME", theme));
+        let memory = memory::load(&home.places);
+        assert!(memory.theme == Theme::Modern, "{theme}");
+        assert!(memory.language == Some(Language::Ko), "{theme}");
+        assert_eq!(memory.folders.len(), 1, "{theme}");
+    }
+    let text = r#"{"language":"fr","theme":"nord","folders":{"codex":"/moved"}}"#;
+    home.write("app-data/state.json", text);
+    let memory = memory::load(&home.places);
+    assert!(memory.language.is_none() && memory.theme == Theme::Nord);
+    assert_eq!(memory.folders.len(), 1);
+}
+
+#[test]
 fn a_damaged_state_file_only_forgets_the_choices() {
     let home = FakeHome::new();
     home.skill(".claude/skills/a");
@@ -192,5 +248,6 @@ fn a_damaged_state_file_only_forgets_the_choices() {
     let places = folders::with_picked(home.places.clone());
     assert_eq!(places.claude, home.path(".claude"));
     assert_eq!(adapters::overview(&places).language, None);
+    assert_eq!(adapters::overview(&places).theme, Theme::Modern);
     home.switch(ToolId::ClaudeCode, "a", false).unwrap();
 }

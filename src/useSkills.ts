@@ -5,7 +5,9 @@ import {
   type Overview,
   restoreSettings,
   setEnabled,
+  setTheme,
   type Skill,
+  type Theme,
   type ToolId,
   type ToolReport,
 } from "./api";
@@ -24,6 +26,8 @@ export function useSkills() {
   const [loadError, setLoadError] = useState<string | null>(null);
   /** What the user asked for, by skill ID, until Rust has answered. */
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  /** The theme the user picked, until Rust has saved it. */
+  const [pickedTheme, setPickedTheme] = useState<Theme | null>(null);
   const [restoring, setRestoring] = useState(false);
   /** The last failed change of each tool, until it is closed or tried again. */
   const [failures, setFailures] = useState<Partial<Record<ToolId, Failure>>>({});
@@ -88,8 +92,20 @@ export function useSkills() {
     return done;
   };
 
+  /** Shows the theme at once, and the old one again when this rejects. */
+  const changeTheme = async (theme: Theme) => {
+    setPickedTheme(theme);
+    try {
+      await inOrder(() => setTheme(theme));
+      setOverview((now) => now && { ...now, theme });
+    } finally {
+      // Another one may have been picked meanwhile.
+      setPickedTheme((now) => (now === theme ? null : now));
+    }
+  };
+
   return {
-    overview,
+    overview: overview && { ...overview, theme: pickedTheme ?? overview.theme },
     loading,
     loadError,
     pending,
@@ -98,6 +114,7 @@ export function useSkills() {
     load,
     change,
     restore,
+    changeTheme,
     closeFailure,
   };
 }

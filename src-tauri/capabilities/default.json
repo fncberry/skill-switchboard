@@ -12,6 +12,7 @@
     "allow-pick-folder",
     "allow-forget-folder",
     "allow-set-language",
+    "allow-set-theme",
     "allow-os-language"
   ]
 }

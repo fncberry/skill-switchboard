@@ -137,6 +137,18 @@ export const en: Messages = {
   language: "Language",
   systemLanguage: "Same as the operating system",
   languageFailed: "The language could not be saved.",
+  theme: "Theme",
+  themes: {
+    modern: "Modern",
+    ink: "Ink Blue",
+    solarized: "Solarized",
+    monokai: "Monokai",
+    nord: "Nord",
+    dracula: "Dracula",
+    gruvbox: "Gruvbox",
+  },
+  themeHelp: "Light or dark follows the setting of your operating system.",
+  themeFailed: "The theme could not be saved.",
   foldersHelp:
     "These are the folders the app reads now. If CLAUDE_CONFIG_DIR or CODEX_HOME is only set in a shell profile, an app started from its icon cannot see it, so pick the folder yourself. This does not change which folder the tool uses.",
   folderSource: {
