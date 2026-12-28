@@ -7,6 +7,9 @@ fn main() {
         "restore_settings",
         "reveal_settings",
         "open_backups",
+        "pick_folder",
+        "forget_folder",
+        "set_language",
         "os_language",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))

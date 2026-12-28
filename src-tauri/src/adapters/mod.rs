@@ -11,6 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::backups::{self, Backup};
 use crate::config_file::{self, SyntaxError, without_bom};
+use crate::memory;
 use crate::model::{
     ChangeError, ConfigError, Overview, Problem, ReadOnly, Skill, SkillState, Source, ToolId,
     ToolReport,
@@ -24,6 +25,10 @@ pub trait ToolAdapter {
 
     /// Is the tool set up on this computer?
     fn detect(&self, places: &Places) -> bool;
+
+    /// Files and folders that only a folder of this tool would have. They tell a
+    /// folder picked by the user from a wrong one.
+    fn folder_contents(&self) -> &'static [&'static str];
 
     /// The file that says which skills are off. It may not exist yet. The app
     /// writes to no other file of the tool.
@@ -60,6 +65,8 @@ pub fn overview(places: &Places) -> Overview {
         test_home: places
             .test_home
             .then(|| places.home.to_string_lossy().into_owned()),
+        language: memory::load(places).language,
+        shared_folder: places.display(&places.shared_skills),
         tools: all()
             .iter()
             .map(|adapter| report(adapter.as_ref(), places))
@@ -87,9 +94,12 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
     listing
         .skills
         .sort_by_cached_key(|skill| (skill.name.to_lowercase(), skill.id.clone()));
+    let (folder, folder_source) = places.folder(adapter.id());
     ToolReport {
         tool: adapter.id(),
         installed,
+        folder: places.display(folder),
+        folder_source,
         skills: listing.skills,
         settings_file: places.display(&adapter.settings_file(places)),
         config_error: listing.config_error,
@@ -123,7 +133,7 @@ pub fn restore(places: &Places, tool: ToolId) -> Result<(), ChangeError> {
 }
 
 /// Two quick clicks must not change the same file at the same time.
-fn wait_for_turn() -> MutexGuard<'static, ()> {
+pub fn wait_for_turn() -> MutexGuard<'static, ()> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -150,6 +160,10 @@ pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), ChangeError> {
 /// The settings file of one tool.
 pub fn settings_file(places: &Places, tool: ToolId) -> PathBuf {
     find(tool).settings_file(places)
+}
+
+pub fn folder_contents(tool: ToolId) -> Vec<&'static str> {
+    find(tool).folder_contents().to_vec()
 }
 
 fn find(tool: ToolId) -> Box<dyn ToolAdapter> {
@@ -181,6 +195,7 @@ fn read_skill(places: &Places, id: String, folder: &str, path: &Path) -> Skill {
         read_only: None,
         problem: details.problem,
         locations: vec![places.display(path)],
+        versions: details.fingerprint.into_iter().collect(),
         paths: vec![path.to_path_buf()],
     }
 }

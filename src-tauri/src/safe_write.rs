@@ -127,12 +127,13 @@ fn settings_target(places: &Places, file: &Path) -> Result<PathBuf, ChangeError>
         });
     }
     let home = real_path(&places.home);
-    // `CLAUDE_CONFIG_DIR` and `CODEX_HOME` can name a folder outside the home
+    // An environment variable or the user can name a folder outside the home
     // folder. That is fine as long as the path does not lead through the home
-    // folder, because then it is a link that leads out of it.
-    let is_outside = !folder
-        .ancestors()
-        .any(|path| real_path(path).starts_with(&home));
+    // folder, because then it is a link that leads out of it. A test never may.
+    let is_outside = !places.test_home
+        && !folder
+            .ancestors()
+            .any(|path| real_path(path).starts_with(&home));
     if target.starts_with(&home) || is_outside && target.starts_with(real_path(folder)) {
         Ok(target)
     } else {

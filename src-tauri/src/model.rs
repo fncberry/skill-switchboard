@@ -4,12 +4,20 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ToolId {
     ClaudeCode,
     Antigravity,
     Codex,
+}
+
+/// The languages the window can be shown in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Language {
+    Ko,
+    En,
 }
 
 /// Where a skill came from. Shown as the badge.
@@ -79,6 +87,9 @@ pub struct Skill {
     pub problem: Option<Problem>,
     /// Folders to show to the user, shortened with `~`.
     pub locations: Vec<String>,
+    /// One fingerprint for each different SKILL.md in those folders. Skills with
+    /// the same folder name are only the same if these are.
+    pub versions: Vec<String>,
     /// The folders the switch is about. For our own use, never sent to the window.
     #[serde(skip)]
     pub paths: Vec<PathBuf>,
@@ -100,11 +111,25 @@ pub struct Position {
     pub column: usize,
 }
 
+/// How the app found the folder of a tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FolderSource {
+    Default,
+    /// `CLAUDE_CONFIG_DIR` or `CODEX_HOME`
+    Variable,
+    /// Picked by the user in the settings screen.
+    Picked,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolReport {
     pub tool: ToolId,
     pub installed: bool,
+    /// The folder of the tool, to show to the user.
+    pub folder: String,
+    pub folder_source: FolderSource,
     pub skills: Vec<Skill>,
     /// The file that says which skills are off, to show to the user.
     pub settings_file: String,
@@ -119,6 +144,10 @@ pub struct ToolReport {
 pub struct Overview {
     /// The made-up home of a development run. `None` for the user's own settings.
     pub test_home: Option<String>,
+    /// The language picked by the user. `None` follows the operating system.
+    pub language: Option<Language>,
+    /// The folder with the skills several tools read, to show to the user.
+    pub shared_folder: String,
     pub tools: Vec<ToolReport>,
 }
 
@@ -146,6 +175,21 @@ pub enum ChangeError {
     NoBackup,
     Failed {
         file: String,
+        message: String,
+    },
+}
+
+/// Why a picked folder is not used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum FolderError {
+    /// It has none of these, which a folder of this tool would have.
+    WrongFolder {
+        contents: Vec<&'static str>,
+    },
+    /// The made-up home of a development run must not lead to real settings.
+    OutsideTestHome,
+    Failed {
         message: String,
     },
 }

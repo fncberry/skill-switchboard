@@ -107,3 +107,29 @@ fn locations_are_shortened_to_the_home_folder() {
     let shown = skill.locations[0].replace('\\', "/");
     assert_eq!(shown, "~/.claude/skills/한글 스킬");
 }
+
+/// The window compares these to find skills that only share their folder name.
+#[test]
+fn skills_with_the_same_text_have_the_same_version() {
+    let home = FakeHome::new();
+    home.folder(".gemini/config");
+    let text = "---\nname: a\ndescription: One\n---\nBody\n";
+    let versions = |tool| home.find(tool, "a").versions;
+    home.write(".agents/skills/a/SKILL.md", text);
+    home.link(".claude/skills/linked", ".agents/skills/a");
+    home.write(".codex/skills/copy/SKILL.md", &text.replace('\n', "\r\n"));
+    let same = versions(ToolId::Antigravity);
+    assert_eq!(same.len(), 1);
+    assert_eq!(home.find(ToolId::ClaudeCode, "linked").versions, same);
+    assert_eq!(home.find(ToolId::Codex, "copy").versions, same);
+
+    // One row of Antigravity can stand for two folders.
+    home.write(".gemini/config/skills/a/SKILL.md", text);
+    assert_eq!(versions(ToolId::Antigravity), same);
+    home.write(
+        ".gemini/config/skills/a/SKILL.md",
+        &text.replace("Body", "Other"),
+    );
+    assert_eq!(versions(ToolId::Antigravity).len(), 2);
+    assert!(versions(ToolId::Antigravity).contains(&same[0]));
+}
