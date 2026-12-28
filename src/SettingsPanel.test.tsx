@@ -45,8 +45,12 @@ function show({
   return sent;
 }
 
-const folderOf = async (tool: string) =>
-  within((await screen.findByRole("heading", { name: tool })).closest("li")!);
+/** Opens the page of a tool. */
+const folderOf = async (tool: string) => {
+  const items = within(await screen.findByRole("region", { name: "목록" }));
+  await userEvent.click(items.getByRole("button", { name: new RegExp(`^${tool}`) }));
+  return within(screen.getByRole("region", { name: tool }));
+};
 const pickButton = async () =>
   (await folderOf("Codex")).getByRole("button", { name: "폴더 고르기" });
 
@@ -55,6 +59,8 @@ test("shows the folder of each tool and how it was found", async () => {
   const claude = await folderOf("Claude Code");
   expect(claude.getByText("/moved/claude")).toBeVisible();
   expect(claude.getByText("환경 변수 CLAUDE_CONFIG_DIR에서 찾음")).toBeVisible();
+  // The folders start with a dot, and the dialogs hide those.
+  expect(claude.getByText(/macOS는 Cmd\+Shift\+마침표, 리눅스는 Ctrl\+H/)).toBeVisible();
   const codex = await folderOf("Codex");
   expect(codex.getByText("~/.codex")).toBeVisible();
   expect(codex.getByText("기본 위치")).toBeVisible();
@@ -136,8 +142,10 @@ test("a tool that was not found leads to the settings", async () => {
   show({ view: "codex" });
   await userEvent.click(await screen.findByRole("button", { name: "설정에서 폴더 고르기" }));
   expect(screen.getByRole("tab", { name: "설정" })).toHaveAttribute("aria-selected", "true");
-  await userEvent.click(await pickButton());
-  await (await folderOf("Codex")).findByText("~/work/codex");
+  // Right at the page of that tool.
+  const codex = within(screen.getByRole("region", { name: "Codex" }));
+  await userEvent.click(codex.getByRole("button", { name: "폴더 고르기" }));
+  await codex.findByText("~/work/codex");
   await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
-  expect(screen.getByText("tidy")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "tidy" })).toBeVisible();
 });

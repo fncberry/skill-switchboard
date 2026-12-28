@@ -1,9 +1,21 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { App } from "./App";
-import { overview, report, row, show, showSwitchable, skill, switchOf, TEST_HOME } from "./test-app";
+import {
+  list,
+  overview,
+  page,
+  report,
+  row,
+  select,
+  show,
+  showSwitchable,
+  skill,
+  switchOf,
+  TEST_HOME,
+} from "./test-app";
 
 test("counts partly-on skills as on", async () => {
   show({
@@ -17,6 +29,7 @@ test("counts partly-on skills as on", async () => {
   expect(await screen.findByText("4개 중 2개 켜짐")).toBeVisible();
   expect(await switchOf("b")).toBeChecked();
   expect(within(await row("b")).getByText("부분 켜짐")).toBeVisible();
+  expect(await switchOf("b")).toHaveAccessibleDescription("부분 켜짐");
   expect(await switchOf("c")).not.toBeChecked();
 });
 
@@ -24,12 +37,14 @@ test("only skills that can be changed have a switch instead of words", async () 
   show({ skills: [skill("mine"), skill("pdf", { source: "account", readOnly: "account" })] });
   const mine = within(await row("mine"));
   expect(mine.getByRole("switch")).toBeChecked();
-  expect(mine.queryByText("켜짐")).toBeNull();
-  expect(mine.queryByRole("button", { name: "읽기 전용" })).toBeNull();
+  expect(mine.queryByText("읽기 전용")).toBeNull();
   const pdf = within(await row("pdf"));
   expect(pdf.queryByRole("switch")).toBeNull();
   expect(pdf.getByText("켜짐")).toBeVisible();
-  expect(pdf.getByRole("button", { name: "읽기 전용" })).toBeVisible();
+  expect(pdf.getByText("읽기 전용")).toBeInTheDocument();
+  await select("pdf");
+  expect(page().queryByRole("switch")).toBeNull();
+  expect(page().getByText("읽기 전용")).toBeVisible();
 });
 
 test("a switch sends the skill ID and shows the new state at once", async () => {
@@ -111,11 +126,15 @@ test("a made-up home is marked as test mode", async () => {
   showSwitchable([report({ skills: [skill("a")] })]);
   expect(await screen.findByText("테스트 모드")).toBeVisible();
   expect(screen.getByText(TEST_HOME)).toBeVisible();
+  expect(screen.queryByText("실제 설정")).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "설정" }));
+  expect(screen.getByText("테스트 모드")).toBeVisible();
 });
 
 test("the real home says that switches change the real settings", async () => {
   const sent = showSwitchable([report({ skills: [skill("a")] })], { testHome: null });
-  expect(await screen.findByText(/실제 설정 파일이 바로 바뀌어요/)).toBeVisible();
+  expect(await screen.findByText("실제 설정")).toBeVisible();
+  expect(screen.getByText(/실제 설정 파일이 바로 바뀌어요/)).toBeVisible();
   expect(screen.queryByText("테스트 모드")).toBeNull();
   await userEvent.click(await switchOf("a"));
   expect(await screen.findByText("1개 중 0개 켜짐")).toBeVisible();
@@ -197,7 +216,7 @@ test("without a backup, or with broken settings, there is nothing to restore", a
   expect(screen.queryByRole("button", { name: "백업 폴더 열기" })).toBeNull();
 });
 
-test("Antigravity says above the list what its switches do", async () => {
+test("Antigravity says what its switches do", async () => {
   show({});
   await userEvent.click(await screen.findByRole("tab", { name: "Antigravity" }));
   const note = screen.getByText(/CLI와 앱에서 꺼지는 것을 확인했고, VS Code 확장은 아직/);
@@ -205,62 +224,63 @@ test("Antigravity says above the list what its switches do", async () => {
   expect(note).toHaveTextContent("이름이 같은 프로젝트 스킬도 함께 숨겨져요");
 });
 
-test("a switch has no tooltip that could cover the next switch", async () => {
-  show({});
-  await userEvent.click(await screen.findByRole("tab", { name: "Antigravity" }));
-  await userEvent.hover(await switchOf("paint"));
-  (await switchOf("paint")).focus();
-  expect(document.querySelector("[role=tooltip]")).toBeNull();
-});
-
-test("the explanation of a lock stays left of all switches", async () => {
-  // jsdom has no layout, so the state column gets its place here.
-  const place = vi.spyOn(Element.prototype, "getBoundingClientRect");
-  place.mockImplementation(function (this: Element) {
-    return new DOMRect(this.matches("[data-state-column]") ? 700 : 850, 100, 24, 24);
-  });
-  show({ skills: [skill("pdf", { source: "account", readOnly: "account" }), skill("next")] });
-  await userEvent.hover(await screen.findByRole("button", { name: "읽기 전용" }));
-  const tip = await screen.findByRole("tooltip");
-  expect(window.innerWidth - parseFloat(tip.style.right)).toBeLessThan(700);
-  place.mockRestore();
-});
-
-/** Everything around and above the list that could push it down. */
-const layout = () => {
-  const panel = screen.getByRole("tabpanel");
-  const above = [];
-  for (let node: Element = panel; node !== document.body; node = node.parentElement!) {
-    for (let next = node.previousElementSibling; next; next = next.previousElementSibling) {
-      above.push(next.tagName);
+/** Everything that could push the lines of the list or the switches of the page around. */
+const layout = async () => {
+  const before = (node: Element) => {
+    const tags = [];
+    for (let at = node; at !== document.body; at = at.parentElement!) {
+      for (let next = at.previousElementSibling; next; next = next.previousElementSibling) {
+        tags.push(next.tagName);
+      }
     }
-  }
-  return { above, inside: panel.childElementCount, rows: within(panel).getAllByRole("listitem") };
+    return tags.join();
+  };
+  const pageSwitch = page().getAllByRole("switch")[0];
+  return [...(await list()).getAllByRole("listitem"), pageSwitch].map(before);
 };
 
-test("notices never move the list", async () => {
+test("notices never move the list or the page", async () => {
   const refuse = { kind: "read-only" } as const;
   showSwitchable([report({ skills: [skill("a"), skill("b")] })], { refuse });
   await switchOf("a");
-  const before = layout();
+  const before = await layout();
   await userEvent.click(await switchOf("a"));
   const alert = await screen.findByRole("alert");
-  expect(layout()).toEqual(before);
-  // It lies on top of the list instead of taking up space.
+  expect(await layout()).toEqual(before);
+  // It lies on top of the page instead of taking up space.
   expect(alert.parentElement).toHaveClass("absolute", "bottom-3");
   await userEvent.click(within(alert).getByRole("button", { name: "닫기" }));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(layout()).toEqual(before);
+  expect(await layout()).toEqual(before);
 });
 
-test("the restart notice does not move the list either", async () => {
+test("the restart notice does not move them either", async () => {
   showSwitchable([report({}), report({ tool: "codex", skills: [skill("a"), skill("b")] })]);
   await userEvent.click(await screen.findByRole("tab", { name: "Codex" }));
-  const before = layout();
+  const before = await layout();
   await userEvent.click(await switchOf("a"));
   const close = await screen.findByRole("button", { name: "닫기" });
-  expect(layout()).toEqual(before);
+  expect(await layout()).toEqual(before);
   expect(close.closest(".absolute")).toHaveClass("bottom-3");
+});
+
+test("a settings file that turns out to be broken is reported below the page", async () => {
+  const configError = { file: "~/settings", position: null, message: "broken" };
+  let tools = [report({ skills: [skill("a"), skill("b")] })];
+  mockIPC((command) => {
+    if (command === "os_language") return "ko-KR";
+    if (command === "set_enabled") {
+      tools = [{ ...tools[0], configError }];
+      throw { kind: "broken-settings", ...configError };
+    }
+    return overview(tools);
+  });
+  render(<App initialView="claude-code" />);
+  await switchOf("a");
+  const before = await layout();
+  await userEvent.click(await switchOf("a"));
+  expect(await screen.findByText(/켜짐 여부를 알 수 없어요/)).toBeVisible();
+  expect(await layout()).toEqual(before);
 });
 
 test("a failure is shown only with its own tool, until it is closed", async () => {
@@ -302,7 +322,9 @@ test("does not guess a count when the settings are broken", async () => {
   expect(alert).toHaveTextContent("1번째 줄 45번째 글자 근처");
   // The English original is there, but folded.
   expect(within(alert).getByText("expected `,` at line 1")).not.toBeVisible();
-  expect(screen.getByText("스킬 1개")).toBeVisible();
+  // In the list and in the tabs.
+  expect(screen.getAllByText("스킬 1개")).not.toHaveLength(0);
+  expect(screen.getByRole("tab", { name: "전체" })).toHaveAccessibleDescription("스킬 2개");
   expect(screen.queryByText(/개 켜짐/)).toBeNull();
 });
 
@@ -311,6 +333,8 @@ test("a missing tool is shown as not installed, not as an error", async () => {
   await userEvent.click(await screen.findByRole("tab", { name: /Codex/ }));
   expect(screen.getByRole("tabpanel")).toHaveTextContent("설치되지 않음");
   expect(screen.queryByRole("alert")).toBeNull();
+  // The text says to refresh, so that has to be possible.
+  expect(screen.getByRole("button", { name: "새로고침" })).toBeVisible();
 });
 
 test("only Claude Code shows the note about project settings", async () => {
@@ -327,41 +351,123 @@ test("arrow keys move between the tabs", async () => {
   const antigravity = screen.getByRole("tab", { name: "Antigravity" });
   expect(antigravity).toHaveFocus();
   expect(antigravity).toHaveAttribute("aria-selected", "true");
-  expect(await screen.findByText("paint")).toBeVisible();
+  expect(await row("paint")).toBeVisible();
   await userEvent.keyboard("{Home}{ArrowUp}");
   expect(screen.getByRole("tab", { name: "설정" })).toHaveFocus();
-  await userEvent.keyboard("{ArrowUp}");
-  expect(screen.getByRole("tab", { name: /Codex/ })).toHaveFocus();
+  // In a narrow window the tabs lie side by side.
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(screen.getByRole("tab", { name: "Codex" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(screen.getByRole("tab", { name: "설정" })).toHaveFocus();
 });
 
-test("a read-only skill explains why to mouse, keyboard and screen reader", async () => {
+test("a read-only skill says why in words", async () => {
   show({ skills: [skill("pdf", { source: "plugin", plugin: "tools", readOnly: "plugin" })] });
-  const lock = within(await row("pdf")).getByRole("button", { name: "읽기 전용" });
-  expect(lock).toHaveAccessibleDescription(/\/plugin을 열고 tools 플러그인을/);
-  expect(within(await row("pdf")).getByText("플러그인 · tools")).toBeVisible();
-
-  const tip = screen.getByText(/\/plugin을 열고 tools 플러그인을/);
-  expect(tip).not.toBeVisible();
-  lock.focus();
-  expect(await screen.findByRole("tooltip")).toBeVisible();
-  await userEvent.keyboard("{Escape}");
-  expect(tip).not.toBeVisible();
+  await select("pdf");
+  expect(page().getByText(/\/plugin을 열고 tools 플러그인을/)).toBeVisible();
+  expect(page().getByText("플러그인 · tools")).toBeVisible();
 });
 
-test("the same name in several places is explained, and folders can be opened", async () => {
+test("the same name in several places is explained, with all folders", async () => {
   show({ skills: [skill("both", { locations: ["~/one/both", "~/two/both"] })] });
-  expect(await screen.findByText("같은 이름이 2곳에 있어요. 함께 켜지고 꺼져요.")).toBeVisible();
-  const folder = screen.getByText("~/two/both");
-  expect(folder).not.toBeVisible();
-  await userEvent.click(screen.getByRole("button", { expanded: false }));
-  expect(folder).toBeVisible();
+  await select("both");
+  expect(page().getByText("같은 이름이 2곳에 있어요. 함께 켜지고 꺼져요.")).toBeVisible();
+  expect(page().getByText("~/one/both")).toBeVisible();
+  expect(page().getByText("~/two/both")).toBeVisible();
+});
+
+test("a skill that is not loaded says what is wrong with it", async () => {
+  const changes = { description: null, problem: "missing-description" } as const;
+  show({ skills: [skill("silent", { ...changes, state: "not-loaded", readOnly: "not-loaded" })] });
+  const silent = within(await row("silent"));
+  expect(silent.getByText("SKILL.md에 설명이 없어요.")).toBeVisible();
+  expect(silent.getByText("불러오지 않음")).toBeVisible();
+  await select("silent");
+  expect(page().getByText("SKILL.md에 설명이 없어요.")).toBeVisible();
+  // Not said twice.
+  expect(page().queryByText("설명이 없어요.")).toBeNull();
+});
+
+test("the first skill is open at the start, and a click opens another one", async () => {
+  show({ skills: [skill("a"), skill("b")] });
+  expect(await screen.findByRole("heading", { name: "a" })).toBeVisible();
+  await select("b");
+  expect(screen.getByRole("heading", { name: "b" })).toBeVisible();
+  expect(within(await row("b")).getByRole("button")).toHaveAttribute("aria-current", "true");
+  expect(within(await row("a")).getByRole("button")).not.toHaveAttribute("aria-current");
+  expect(page().getByRole("switch", { name: "b Claude Code" })).toBeChecked();
+});
+
+test("both switches of a skill are the same one", async () => {
+  const sent = showSwitchable([report({ skills: [skill("a")] })]);
+  await switchOf("a");
+  await userEvent.click(page().getByRole("switch", { name: "a Claude Code" }));
+  expect(await switchOf("a")).not.toBeChecked();
+  await userEvent.click(await switchOf("a"));
+  expect(page().getByRole("switch", { name: "a Claude Code" })).toBeChecked();
+  expect(sent).toHaveLength(2);
+});
+
+test("arrow keys go through the list, and Tab goes from a line to its switches", async () => {
+  show({
+    skills: [skill("a"), skill("b"), skill("pdf", { source: "account", readOnly: "account" })],
+  });
+  await select("a");
+  await userEvent.keyboard("{ArrowDown}");
+  expect(within(await row("b")).getByRole("button")).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "b" })).toBeVisible();
+  await userEvent.tab();
+  expect(await switchOf("b")).toHaveFocus();
+  await userEvent.tab();
+  // The heading of the next category, and then the page.
+  expect(screen.getByRole("button", { name: /claude.ai 계정 스킬/ })).toHaveFocus();
+  await userEvent.tab();
+  expect(page().getByRole("switch", { name: "b Claude Code" })).toHaveFocus();
+
+  await select("b");
+  await userEvent.keyboard("{End}");
+  expect(screen.getByRole("heading", { name: "pdf" })).toBeVisible();
+  // Headings are on the way, but reaching one does not fold it.
+  await userEvent.keyboard("{Home}");
+  const own = screen.getByRole("button", { name: /직접 추가한 스킬/ });
+  expect(own).toHaveFocus();
+  expect(own).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("heading", { name: "pdf" })).toBeVisible();
+});
+
+test("categories can be folded, and a search looks into them", async () => {
+  show({ skills: [skill("mine"), skill("slides", { source: "anthropic", readOnly: "account" })] });
+  const heading = await screen.findByRole("button", { name: /Anthropic 제공 스킬 *1개/ });
+  await userEvent.click(heading);
+  expect(heading).toHaveAttribute("aria-expanded", "false");
+  expect((await list()).queryByText("slides")).toBeNull();
+  // Still counted, and folded in the other tabs as well.
+  expect(screen.getByText("2개 중 2개 켜짐")).toBeVisible();
+  await userEvent.click(screen.getByRole("tab", { name: "전체" }));
+  expect((await list()).queryByText("slides")).toBeNull();
+
+  await userEvent.type(screen.getByRole("searchbox"), "slides");
+  expect(await row("slides")).toBeVisible();
+  expect((await list()).queryByText("mine")).toBeNull();
+  await userEvent.clear(screen.getByRole("searchbox"));
+  expect((await list()).queryByText("slides")).toBeNull();
+});
+
+test("switching a skill leaves it where it is", async () => {
+  showSwitchable([report({ skills: ["a", "b", "c"].map((name) => skill(name)) })]);
+  await userEvent.click(await switchOf("b"));
+  await waitFor(async () => expect(await switchOf("b")).not.toBeChecked());
+  const names = (await list())
+    .getAllByRole("switch")
+    .map((item) => item.closest("li")!.textContent);
+  expect(names.map((name) => name![0]).join("")).toBe("abc");
 });
 
 test("text from a skill is never treated as markup", async () => {
   const description = "<img src=x onerror=alert(1)>";
   show({ skills: [skill("<b>bold</b>", { description })] });
-  expect(await screen.findByText("<b>bold</b>")).toBeVisible();
-  expect(screen.getByText(description)).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "<b>bold</b>" })).toBeVisible();
+  expect(page().getByText(description)).toBeVisible();
   expect(document.querySelector("img, b")).toBeNull();
 });
 
@@ -411,10 +517,9 @@ test("the file buttons name the tool and never send a path", async () => {
 
 test("the filter keeps only the skills that can be changed", async () => {
   show({ skills: [skill("mine"), skill("pdf", { source: "account", readOnly: "account" })] });
-  expect(await screen.findByText("변경 가능 1개")).toBeVisible();
-  await userEvent.click(screen.getByRole("checkbox", { name: "변경 가능한 것만" }));
-  expect(screen.getByText("mine")).toBeVisible();
-  expect(screen.queryByText("pdf")).toBeNull();
+  await userEvent.click(await screen.findByRole("checkbox", { name: "변경 가능한 것만 (1)" }));
+  expect(await row("mine")).toBeVisible();
+  expect((await list()).queryByText("pdf")).toBeNull();
   // The counts still describe the whole tool.
   expect(screen.getByText("2개 중 2개 켜짐")).toBeVisible();
 });

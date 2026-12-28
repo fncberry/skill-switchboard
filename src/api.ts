@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type ToolId = "claude-code" | "antigravity" | "codex";
 export type Language = "ko" | "en";
-export type Source = "personal" | "shared" | "account" | "plugin" | "system";
+export type Source = "personal" | "shared" | "account" | "anthropic" | "plugin" | "system";
 export type SkillState = "on" | "partial" | "off" | "not-loaded" | "unknown";
 export type ReadOnly =
   | "plugin"

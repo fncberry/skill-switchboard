@@ -9,7 +9,7 @@
   }
 
   body {
-    @apply bg-surface text-body text-ink;
+    @apply bg-page text-body text-ink;
     /* Break Korean between words, and long paths anywhere. */
     word-break: keep-all;
     overflow-wrap: anywhere;
@@ -20,7 +20,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--on);
     outline-offset: 2px;
   }
 }

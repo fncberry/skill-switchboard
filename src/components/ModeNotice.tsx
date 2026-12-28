@@ -4,20 +4,25 @@ import { useMessages } from "../i18n";
 export function ModeNotice({ testHome }: { testHome: string | null }) {
   const text = useMessages();
   return (
-    <p
-      className={`border-b border-line px-6 py-2 text-small ${
-        testHome ? "bg-accent-soft text-accent" : "bg-side text-ink-soft"
+    <div
+      className={`m-2.5 mt-auto shrink-0 rounded-control border p-3 text-note max-wide:mt-2 max-wide:px-2.5 max-wide:py-1.5 ${
+        testHome ? "border-line bg-test text-soft" : "border-real bg-real text-real-ink"
       }`}
     >
+      <strong
+        className={`mb-0.5 block text-body font-semibold max-wide:mr-2 max-wide:mb-0 max-wide:inline max-wide:text-small ${
+          testHome ? "text-test-ink" : ""
+        }`}
+      >
+        {testHome ? text.testMode : text.realMode}
+      </strong>
       {testHome ? (
         <>
-          <strong className="mr-2 font-semibold">{text.testMode}</strong>
-          {text.testModeHelp}{" "}
-          <span className="select-text">{testHome}</span>
+          {text.testModeHelp} <span className="block select-text max-wide:inline">{testHome}</span>
         </>
       ) : (
         text.realHome
       )}
-    </p>
+    </div>
   );
 }

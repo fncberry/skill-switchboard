@@ -2,9 +2,9 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { openBackups, type ToolReport } from "../api";
 import { useMessages } from "../i18n";
+import { Button } from "./Button";
 
 const QUESTION_ID = "restore-question";
-const BUTTON = "shrink-0 rounded-control border border-line px-3 py-1 hover:bg-hover";
 
 interface Props {
   report: ToolReport;
@@ -12,7 +12,7 @@ interface Props {
   onRestore: () => void;
 }
 
-/** The line below the list: the last backup, how to go back to it, and where it is. */
+/** The line below the page of a skill: the last backup, how to go back to it, and where it is. */
 export function BackupBar({ report, busy, onRestore }: Props) {
   const text = useMessages();
   const [asking, setAsking] = useState(false);
@@ -30,30 +30,22 @@ export function BackupBar({ report, busy, onRestore }: Props) {
   if (asking && time) {
     return (
       <Bar key="question" onKeyDown={(event) => event.key === "Escape" && close()}>
-        <p id={QUESTION_ID} className="min-w-48 flex-1 text-ink">
+        <p id={QUESTION_ID} className="min-w-56 flex-1 text-ink">
           {text.restoreQuestion(settingsFile, time)}
         </p>
-        <div className="ml-auto flex gap-3">
+        <div className="flex flex-wrap gap-2">
           {/* This order, so that a double click on the button before cannot hit "restore". */}
-          <button
-            type="button"
-            autoFocus
-            aria-describedby={QUESTION_ID}
-            onClick={close}
-            className={BUTTON}
-          >
+          <Button autoFocus aria-describedby={QUESTION_ID} onClick={close}>
             {text.cancel}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             onClick={() => {
               close();
               onRestore();
             }}
-            className={BUTTON}
           >
             {text.restore}
-          </button>
+          </Button>
         </div>
       </Bar>
     );
@@ -61,40 +53,32 @@ export function BackupBar({ report, busy, onRestore }: Props) {
 
   return (
     <Bar key="backup">
-      <p className="min-w-48 flex-1">
+      <p className="min-w-36 flex-1">
         {configError ? text.restoreByHand : time ? text.lastBackup(time) : text.noBackup}
         {openFailed && <span role="alert"> {text.openBackupsFailed}</span>}
       </p>
-      <div className="ml-auto flex gap-3">
+      <div className="flex flex-wrap gap-2">
         {time && (
-          <button
-            ref={askButton}
-            type="button"
-            onClick={() => !busy && setAsking(true)}
-            aria-disabled={busy}
-            className={BUTTON}
-          >
+          <Button ref={askButton} onClick={() => !busy && setAsking(true)} aria-disabled={busy}>
             {text.restoreLast}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
           onClick={() =>
             openBackups(report.tool).then(
               () => setOpenFailed(false),
               () => setOpenFailed(true),
             )
           }
-          className={BUTTON}
         >
           {text.openBackups}
-        </button>
+        </Button>
       </div>
     </Bar>
   );
 }
 
-/** High enough from the start, so that the first backup does not resize the list. */
+/** High enough from the start, so that the first backup does not resize the page. */
 function Bar({
   children,
   onKeyDown,
@@ -105,7 +89,7 @@ function Bar({
   return (
     <div
       onKeyDown={onKeyDown}
-      className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-6 py-2 text-small text-ink-soft max-md:min-h-19"
+      className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line py-2.5 pr-5 pl-7 text-note text-soft max-wide:min-h-20.5 max-wide:pl-5"
     >
       {children}
     </div>

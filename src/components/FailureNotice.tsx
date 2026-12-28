@@ -27,8 +27,8 @@ export function FailureNotice({ tool, failure, onClose }: Props) {
         {tool && `${TOOL_NAMES[tool]}: `}
         {skill === null ? text.restoreFailed : text.switchFailed(skill)}
       </p>
-      <p className="mt-1">{text.changeError[error.kind](settingsFile)}</p>
-      {detail && <p className="mt-1 text-small select-text">{detail}</p>}
+      <p>{text.changeError[error.kind](settingsFile)}</p>
+      {detail && <p className="mt-1 select-text">{detail}</p>}
     </Notice>
   );
 }

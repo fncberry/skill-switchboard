@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import type { SkillState, Source } from "./api";
 import { report, skill } from "./test-app";
-import { countSkills, filtered, groupSkills } from "./tools";
+import { categorized, countSkills, filtered, groupSkills, shownState, toolEntries } from "./tools";
 
 const none = { search: "", onlyChangeable: false };
 
@@ -42,16 +43,20 @@ test("the same Korean name in one or several parts is the same folder", () => {
   const groups = groupSkills(tools);
   expect(groups).toHaveLength(1);
   const search = "회의".normalize("NFD");
-  expect(filtered(groups, ({ skills }) => skills, { ...none, search })).toHaveLength(1);
+  expect(filtered(groups, { ...none, search })).toHaveLength(1);
 });
 
 test("the search looks for every word in the name, folder and description", () => {
-  const skills = [
-    skill("release-draft", { name: "Release", description: "Drafts notes from merged work" }),
-    skill("quiet", { description: null }),
-  ];
+  const entries = toolEntries(
+    report({
+      skills: [
+        skill("release-draft", { name: "Release", description: "Drafts notes from merged work" }),
+        skill("quiet", { description: null }),
+      ],
+    }),
+  );
   const find = (search: string) =>
-    filtered(skills, (skill) => [skill], { ...none, search }).map(({ folder }) => folder);
+    filtered(entries, { ...none, search }).map(({ folder }) => folder);
   expect(find("RELEASE")).toEqual(["release-draft"]);
   expect(find("  work   notes ")).toEqual(["release-draft"]);
   expect(find("release-dr")).toEqual(["release-draft"]);
@@ -67,12 +72,57 @@ test("a row counts as on or changeable if that is so in any tool", () => {
     report({ tool: "codex", skills: [skill("a"), skill("c", { readOnly: "system" })] }),
   ];
   const groups = groupSkills(tools);
-  const count = countSkills(groups, ({ skills }) => skills, tools);
+  const count = countSkills(groups, tools);
   expect(count).toEqual({ on: 2, total: 3, changeable: 2 });
   const changeable = { ...none, onlyChangeable: true };
-  expect(filtered(groups, ({ skills }) => skills, changeable)).toHaveLength(2);
+  expect(filtered(groups, changeable)).toHaveLength(2);
 
   const configError = { file: "~/x", position: null, message: "broken" };
   const broken = [tools[0], { ...tools[1], configError }];
-  expect(countSkills(groups, ({ skills }) => skills, broken).on).toBeNull();
+  expect(countSkills(groups, broken).on).toBeNull();
+});
+
+test("skills are sorted by where they come from, and stay there when switched", () => {
+  const from = (folder: string, source: Source, plugin: string | null = null) =>
+    skill(folder, { source, plugin });
+  const skills = [
+    from("a", "system"),
+    from("b", "plugin", "writing"),
+    from("c", "plugin", "Tools"),
+    from("d", "account"),
+    from("e", "anthropic"),
+    from("f", "shared"),
+    from("g", "personal"),
+  ];
+  const sorted = (state: SkillState) =>
+    categorized(toolEntries(report({ skills: skills.map((skill) => ({ ...skill, state })) }))).map(
+      ({ kind, plugin, entries }) => [kind, plugin, entries.map(({ title }) => title).join()],
+    );
+  expect(sorted("on")).toEqual([
+    ["own", "", "f,g"],
+    ["anthropic", "", "e"],
+    ["account", "", "d"],
+    ["plugin", "Tools", "c"],
+    ["plugin", "writing", "b"],
+    ["system", "", "a"],
+  ]);
+  expect(sorted("off")).toEqual(sorted("on"));
+});
+
+test("a skill from several places is listed once, with the ones the user added", () => {
+  const groups = groupSkills([
+    report({ skills: [skill("tidy", { source: "plugin", plugin: "tools" }), skill("tidy")] }),
+    report({ tool: "codex", skills: [skill("tidy", { source: "system" })] }),
+  ]);
+  const categories = categorized(groups);
+  expect(categories).toHaveLength(1);
+  expect(categories[0]).toMatchObject({ kind: "own", plugin: "", entries: [{ title: "tidy" }] });
+});
+
+test("a switch shows what was asked for until it is saved", () => {
+  const partial = skill("a", { state: "partial" });
+  expect(shownState(partial, {})).toBe("partial");
+  expect(shownState(partial, { [partial.id]: false })).toBe("off");
+  expect(shownState({ ...partial, state: "off" }, { [partial.id]: true })).toBe("on");
+  expect(shownState(partial, { other: false })).toBe("partial");
 });
