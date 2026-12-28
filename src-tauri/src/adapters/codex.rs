@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, TableLike};
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::read_toml;
+use crate::config_file::{self, parse_toml};
 use crate::model::{ReadOnly, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
 use crate::skill_file::{self, FILE_NAME};
@@ -27,8 +27,12 @@ impl ToolAdapter for Codex {
         places.codex.is_dir()
     }
 
+    fn settings_file(&self, places: &Places) -> PathBuf {
+        places.codex.join("config.toml")
+    }
+
     fn list(&self, places: &Places) -> Listing {
-        let config = read_toml(places, &places.codex.join("config.toml"));
+        let config = config_file::read(places, &self.settings_file(places), parse_toml);
         let known = config.as_ref().ok();
         let rules = known.map(read_rules);
 

@@ -5,9 +5,9 @@ mod antigravity;
 mod claude_code;
 mod codex;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::model::{ConfigError, Problem, Skill, SkillState, Source, ToolId, ToolReport};
+use crate::model::{ConfigError, Problem, ReadOnly, Skill, SkillState, Source, ToolId, ToolReport};
 use crate::paths::Places;
 use crate::skill_file;
 
@@ -16,6 +16,9 @@ pub trait ToolAdapter {
 
     /// Is the tool set up on this computer?
     fn detect(&self, places: &Places) -> bool;
+
+    /// The file that says which skills are off. It may not exist yet.
+    fn settings_file(&self, places: &Places) -> PathBuf;
 
     /// Every global skill of the tool, with its current state.
     fn list(&self, places: &Places) -> Listing;
@@ -49,6 +52,13 @@ pub fn report(places: &Places) -> Vec<ToolReport> {
                     config_error: None,
                 }
             };
+            for skill in &mut listing.skills {
+                skill.read_only = skill.read_only.or(match skill.state {
+                    SkillState::NotLoaded => Some(ReadOnly::NotLoaded),
+                    SkillState::Unknown => Some(ReadOnly::BrokenSettings),
+                    _ => None,
+                });
+            }
             listing
                 .skills
                 .sort_by_cached_key(|skill| (skill.name.to_lowercase(), skill.id.clone()));
@@ -60,6 +70,14 @@ pub fn report(places: &Places) -> Vec<ToolReport> {
             }
         })
         .collect()
+}
+
+/// The settings file of one tool, to show it in the file manager.
+pub fn settings_file(places: &Places, tool: ToolId) -> Option<PathBuf> {
+    all()
+        .iter()
+        .find(|adapter| adapter.id() == tool)
+        .map(|adapter| adapter.settings_file(places))
 }
 
 /// Reads one skill folder. The adapter then fills in what only it knows.

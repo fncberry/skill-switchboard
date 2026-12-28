@@ -145,6 +145,7 @@ fn skills_that_codex_refuses_are_shown_as_not_loaded() {
     let plain = home.find(TOOL, "plain");
     assert_eq!(plain.state, SkillState::NotLoaded);
     assert_eq!(plain.problem, Some(Problem::MissingFrontmatter));
+    assert_eq!(plain.read_only, Some(ReadOnly::NotLoaded));
     let silent = home.find(TOOL, "silent");
     assert_eq!(silent.state, SkillState::NotLoaded);
     assert_eq!(silent.problem, Some(Problem::MissingDescription));
@@ -168,6 +169,7 @@ fn a_broken_config_is_reported_and_no_state_is_guessed() {
     let home = FakeHome::new();
     home.skill(".codex/skills/a");
     home.write(".codex/config.toml", "model = \n");
-    assert!(home.report(TOOL).config_error.is_some());
+    let error = home.report(TOOL).config_error.unwrap();
+    assert_eq!(error.position.unwrap().line, 1);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }

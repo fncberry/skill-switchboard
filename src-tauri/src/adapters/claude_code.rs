@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::read_json;
-use crate::model::{ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::config_file::{self, STRICT, parse_json};
+use crate::model::{ConfigError, ReadOnly, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
 use crate::skill_file;
 
@@ -25,18 +25,26 @@ impl ToolAdapter for ClaudeCode {
         places.claude.is_dir()
     }
 
+    fn settings_file(&self, places: &Places) -> PathBuf {
+        places.claude.join("settings.json")
+    }
+
     fn list(&self, places: &Places) -> Listing {
-        let settings = read_json(places, &places.claude.join("settings.json"));
+        let settings = read_json(places, &self.settings_file(places));
         let known = settings.as_ref().ok();
 
         let mut skills = personal_skills(places, known);
-        skills.extend(account_skills(places));
+        skills.extend(account_skills(places, known));
         skills.extend(plugin_skills(places, known));
         Listing {
             skills,
             config_error: settings.err(),
         }
     }
+}
+
+fn read_json(places: &Places, path: &Path) -> Result<Value, ConfigError> {
+    config_file::read(places, path, |text| parse_json(text, &STRICT))
 }
 
 fn personal_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
@@ -65,7 +73,7 @@ fn override_state(settings: Option<&Value>, folder: &str) -> SkillState {
 }
 
 /// `skills/synced/<account>/<skill>/SKILL.md`
-fn account_skills(places: &Places) -> Vec<Skill> {
+fn account_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
     let mut skills: Vec<Skill> = Vec::new();
     for (_, account) in folders(&places.claude.join("skills").join(SYNCED)) {
         for (folder, path) in skill_file::folders_in(&account) {
@@ -76,11 +84,30 @@ fn account_skills(places: &Places) -> Vec<Skill> {
             let id = format!("claude-code/account/{folder}");
             let mut skill = read_skill(places, id, &folder, &path);
             skill.source = Source::Account;
+            skill.state = account_state(settings, &folder);
             skill.read_only = Some(ReadOnly::Account);
             skills.push(skill);
         }
     }
     skills
+}
+
+fn account_state(settings: Option<&Value>, folder: &str) -> SkillState {
+    let Some(settings) = settings else {
+        return SkillState::Unknown;
+    };
+    // Claude Code stops syncing and clears out what it already downloaded.
+    if settings["syncClaudeAiSkills"] == false {
+        return SkillState::Off;
+    }
+    // The docs do not say whether an override reaches these skills, so when
+    // there is one we do not guess.
+    let overrides = &settings["skillOverrides"];
+    let full_name = format!("anthropic-skills:{folder}");
+    if overrides.get(folder).or(overrides.get(full_name)).is_some() {
+        return SkillState::Unknown;
+    }
+    SkillState::On
 }
 
 fn plugin_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
@@ -89,12 +116,14 @@ fn plugin_skills(places: &Places, settings: Option<&Value>) -> Vec<Skill> {
         .into_iter()
         .chain(synced_plugins(places))
     {
+        let sync_is_off = settings.is_some_and(|all| all["syncClaudeAiPlugins"] == false);
         let state = match settings.map(|settings| &settings["enabledPlugins"][&plugin.key]) {
             None => SkillState::Unknown,
+            Some(_) if plugin.synced && sync_is_off => SkillState::Off,
             Some(Value::Bool(true)) => SkillState::On,
             Some(Value::Bool(false)) => SkillState::Off,
             // A marketplace plugin without an entry is off, a synced one is on.
-            Some(_) if plugin.on_by_default => SkillState::On,
+            Some(_) if plugin.synced => SkillState::On,
             Some(_) => SkillState::Off,
         };
         for (folder, path) in skills_of_plugin(&plugin.root) {
@@ -115,7 +144,8 @@ struct Plugin {
     key: String,
     name: String,
     root: PathBuf,
-    on_by_default: bool,
+    /// Downloaded from the user's claude.ai account.
+    synced: bool,
 }
 
 /// Plugins recorded in `installed_plugins.json` for the user, not for a project.
@@ -138,7 +168,7 @@ fn marketplace_plugins(places: &Places) -> Vec<Plugin> {
                 key: key.clone(),
                 name: key.split('@').next().unwrap_or(key).to_string(),
                 root: PathBuf::from(install["installPath"].as_str()?),
-                on_by_default: false,
+                synced: false,
             })
         })
         .collect()
@@ -157,7 +187,7 @@ fn synced_plugins(places: &Places) -> Vec<Plugin> {
                 key,
                 name,
                 root,
-                on_by_default: true,
+                synced: true,
             });
         }
     }

@@ -11,6 +11,7 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             commands::list_tools,
+            commands::reveal_settings,
             commands::os_language
         ])
         .run(tauri::generate_context!())

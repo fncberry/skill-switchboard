@@ -3,13 +3,21 @@
 use tauri::{AppHandle, Manager};
 
 use crate::adapters;
-use crate::model::ToolReport;
+use crate::model::{ToolId, ToolReport};
 use crate::paths::Places;
 
 /// `async` runs this off the main thread, so a slow disk cannot freeze the window.
 #[tauri::command(async)]
 pub fn list_tools(app: AppHandle) -> Result<Vec<ToolReport>, String> {
     Ok(adapters::report(&find_places(&app)?))
+}
+
+/// Opens the folder of a tool's settings file with the file selected.
+/// The window names the tool, never a path.
+#[tauri::command(async)]
+pub fn reveal_settings(app: AppHandle, tool: ToolId) -> Result<(), String> {
+    let file = adapters::settings_file(&find_places(&app)?, tool).ok_or("unknown tool")?;
+    tauri_plugin_opener::reveal_item_in_dir(file).map_err(|error| error.to_string())
 }
 
 /// The language of the operating system, such as "ko-KR".

@@ -83,3 +83,13 @@ fn a_broken_manifest_is_reported_and_no_state_is_guessed() {
     assert!(home.report(TOOL).config_error.is_some());
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }
+
+/// Antigravity ignores such a file, so showing the skill as off would be wrong.
+#[test]
+fn a_missing_comma_is_an_error() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/a");
+    home.write(MANIFEST, r#"{"entries": [] "exclude": ["a"]}"#);
+    assert!(home.report(TOOL).config_error.is_some());
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
+}

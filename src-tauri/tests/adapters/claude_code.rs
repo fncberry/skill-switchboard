@@ -44,7 +44,9 @@ fn a_broken_settings_file_is_reported_and_no_state_is_guessed() {
 
     let error = home.report(TOOL).config_error.unwrap();
     assert_eq!(error.file.replace('\\', "/"), "~/.claude/settings.json");
-    assert!(error.message.contains("line 1"), "{}", error.message);
+    let position = error.position.unwrap();
+    // The file ends too early, right after its 30th letter.
+    assert_eq!((position.line, position.column), (1, 31));
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }
 
@@ -177,4 +179,63 @@ fn synced_plugins_are_on_unless_switched_off() {
         r#"{"enabledPlugins": {"helper@synced": false}}"#,
     );
     assert_eq!(home.find(TOOL, "draft").state, SkillState::Off);
+}
+
+#[test]
+fn account_skills_follow_the_settings() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/synced/account-1/slides");
+    let cases = [
+        ("", SkillState::On),
+        (r#"{"syncClaudeAiSkills": true}"#, SkillState::On),
+        (r#"{"syncClaudeAiSkills": false}"#, SkillState::Off),
+        // It is not documented whether overrides reach these skills.
+        (
+            r#"{"skillOverrides": {"slides": "off"}}"#,
+            SkillState::Unknown,
+        ),
+        (
+            r#"{"skillOverrides": {"anthropic-skills:slides": "off"}}"#,
+            SkillState::Unknown,
+        ),
+        ("{ broken", SkillState::Unknown),
+    ];
+    for (settings, expected) in cases {
+        home.write(".claude/settings.json", settings);
+        let skill = home.find(TOOL, "slides");
+        assert_eq!(skill.state, expected, "{settings}");
+        assert_eq!(skill.read_only, Some(ReadOnly::Account));
+    }
+}
+
+#[test]
+fn synced_plugins_are_off_when_plugin_sync_is_off() {
+    let home = FakeHome::new();
+    home.skill(".claude/plugins/synced/account-1/helper/skills/draft");
+    home.write(
+        ".claude/settings.json",
+        r#"{"syncClaudeAiPlugins": false, "enabledPlugins": {"helper@synced": true}}"#,
+    );
+    assert_eq!(home.find(TOOL, "draft").state, SkillState::Off);
+}
+
+#[test]
+fn an_error_position_counts_letters_not_bytes() {
+    let home = FakeHome::new();
+    home.folder(".claude");
+    home.write(".claude/settings.json", "{\n  \"한글\": oops\n}");
+    let position = home.report(TOOL).config_error.unwrap().position.unwrap();
+    assert_eq!((position.line, position.column), (2, 9));
+}
+
+#[test]
+fn comments_are_an_error_like_in_claude_code() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/a");
+    for settings in ["{ // note\n}", r#"{"skillOverrides": {"a": "off",}}"#] {
+        home.write(".claude/settings.json", settings);
+        assert!(home.report(TOOL).config_error.is_some(), "{settings}");
+        let skill = home.find(TOOL, "a");
+        assert_eq!(skill.read_only, Some(ReadOnly::BrokenSettings));
+    }
 }

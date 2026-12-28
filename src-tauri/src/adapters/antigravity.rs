@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::read_relaxed_json;
+use crate::config_file::{self, RELAXED, parse_json};
 use crate::model::{ReadOnly, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
 use crate::skill_file;
@@ -31,8 +31,14 @@ impl ToolAdapter for Antigravity {
             .any(|folder| places.gemini.join(folder).is_dir())
     }
 
+    fn settings_file(&self, places: &Places) -> PathBuf {
+        places.gemini.join("config").join("skills.json")
+    }
+
     fn list(&self, places: &Places) -> Listing {
-        let manifest = read_relaxed_json(places, &places.gemini.join("config").join("skills.json"));
+        let manifest = config_file::read(places, &self.settings_file(places), |text| {
+            parse_json(text, &RELAXED)
+        });
         let excluded = manifest.as_ref().ok().map(excluded_names);
 
         let mut skills: Vec<Skill> = Vec::new();
