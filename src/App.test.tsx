@@ -1,8 +1,8 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test } from "vitest";
-import type { Skill, ToolReport } from "./api";
+import type { Overview, Skill, SwitchError, ToolReport } from "./api";
 import { App } from "./App";
 
 afterEach(clearMocks);
@@ -24,8 +24,17 @@ function skill(folder: string, changes: Partial<Skill> = {}): Skill {
 }
 
 function report(changes: Partial<ToolReport>): ToolReport {
-  return { tool: "claude-code", installed: true, skills: [], configError: null, ...changes };
+  return {
+    tool: "claude-code",
+    installed: true,
+    skills: [],
+    settingsFile: "~/settings",
+    configError: null,
+    ...changes,
+  };
 }
+
+const TEST_HOME = "/tmp/made-up";
 
 const otherTools = [
   report({ tool: "antigravity", skills: [skill("paint")] }),
@@ -38,11 +47,49 @@ function show(claude: Partial<ToolReport>, locale = "ko-KR") {
   mockIPC((command) => {
     calls.push(command);
     if (command === "os_language") return locale;
-    return [report(claude), ...otherTools];
+    return { testHome: TEST_HOME, tools: [report(claude), ...otherTools] };
   });
   render(<App />);
   return calls;
 }
+
+/**
+ * Like `show`, but skills can be switched. `refuse` makes Rust say no, and
+ * `until` makes it wait with its answer.
+ */
+function showSwitchable(
+  tools: ToolReport[],
+  {
+    testHome = TEST_HOME as string | null,
+    refuse = null as SwitchError | null,
+    until = Promise.resolve(),
+  } = {},
+) {
+  const sent: unknown[] = [];
+  let overview: Overview = { testHome, tools };
+  mockIPC(async (command, payload) => {
+    if (command === "os_language") return "ko-KR";
+    if (command === "set_enabled") {
+      sent.push(payload);
+      await until;
+      if (refuse) throw refuse;
+      const { id, on } = payload as { id: string; on: boolean };
+      const state = on ? "on" : "off";
+      overview = {
+        testHome,
+        tools: overview.tools.map((tool) => ({
+          ...tool,
+          skills: tool.skills.map((skill) => (skill.id === id ? { ...skill, state } : skill)),
+        })),
+      };
+    }
+    return overview;
+  });
+  render(<App />);
+  return sent;
+}
+
+const switchOf = (name: string) => screen.findByRole("switch", { name });
 
 const row = async (name: string) => (await screen.findByText(name)).closest("li")!;
 
@@ -52,13 +99,126 @@ test("counts partly-on skills as on", async () => {
       skill("a"),
       skill("b", { state: "partial" }),
       skill("c", { state: "off" }),
-      skill("d", { state: "not-loaded" }),
+      skill("d", { state: "not-loaded", readOnly: "not-loaded" }),
     ],
   });
   expect(await screen.findByText("4개 중 2개 켜짐")).toBeVisible();
+  expect(await switchOf("b")).toBeChecked();
   expect(within(await row("b")).getByText("부분 켜짐")).toBeVisible();
-  expect(within(await row("c")).getByText("꺼짐")).toBeVisible();
-  expect(within(await row("d")).getByText("불러오지 않음")).toBeVisible();
+  expect(await switchOf("c")).not.toBeChecked();
+});
+
+test("only skills that can be changed have a switch instead of words", async () => {
+  show({ skills: [skill("mine"), skill("pdf", { source: "account", readOnly: "account" })] });
+  const mine = within(await row("mine"));
+  expect(mine.getByRole("switch")).toBeChecked();
+  expect(mine.queryByText("켜짐")).toBeNull();
+  expect(mine.queryByRole("button", { name: "읽기 전용" })).toBeNull();
+  const pdf = within(await row("pdf"));
+  expect(pdf.queryByRole("switch")).toBeNull();
+  expect(pdf.getByText("켜짐")).toBeVisible();
+  expect(pdf.getByRole("button", { name: "읽기 전용" })).toBeVisible();
+});
+
+test("a switch sends the skill ID and shows the new state at once", async () => {
+  const sent = showSwitchable([report({ skills: [skill("a"), skill("b")] })]);
+  expect(await screen.findByText("2개 중 2개 켜짐")).toBeVisible();
+  await userEvent.click(await switchOf("a"));
+  expect(await switchOf("a")).not.toBeChecked();
+  expect(await screen.findByText("2개 중 1개 켜짐")).toBeVisible();
+  expect(sent).toEqual([{ id: "test/a", on: false }]);
+
+  await userEvent.keyboard(" ");
+  expect(await screen.findByText("2개 중 2개 켜짐")).toBeVisible();
+  expect(sent[1]).toEqual({ id: "test/a", on: true });
+  expect(screen.queryByText(/재시작/)).toBeNull();
+});
+
+test("two quick clicks on one switch are one change, other switches still work", async () => {
+  let answer = () => {};
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  const sent = showSwitchable([report({ skills: [skill("a"), skill("b")] })], { until });
+  await userEvent.dblClick(await switchOf("a"));
+  await userEvent.click(await switchOf("b"));
+  expect(await switchOf("a")).not.toBeChecked();
+  expect(await switchOf("b")).not.toBeChecked();
+  answer();
+  expect(await screen.findByText("2개 중 0개 켜짐")).toBeVisible();
+  expect(sent).toEqual([
+    { id: "test/a", on: false },
+    { id: "test/b", on: false },
+  ]);
+});
+
+test("a failed change goes back and says why", async () => {
+  let answer = () => {};
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  const refuse = { kind: "other-rule" } as const;
+  showSwitchable([report({ skills: [skill("a")] })], { refuse, until });
+  await userEvent.click(await switchOf("a"));
+  expect(await switchOf("a")).not.toBeChecked();
+  answer();
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("a 스킬을 바꾸지 못해서 원래대로 되돌렸어요.");
+  expect(alert).toHaveTextContent("직접 적은 다른 규칙");
+  expect(alert).toHaveTextContent("~/settings");
+  await waitFor(async () => expect(await switchOf("a")).toBeChecked());
+
+  // The reason goes away with the next attempt or a refresh.
+  await userEvent.click(screen.getByRole("button", { name: "새로고침" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a disk problem is shown with its original words", async () => {
+  const refuse = { kind: "failed", file: "~/app-data", message: "disk full" } as const;
+  showSwitchable([report({ skills: [skill("a")] })], { refuse });
+  await userEvent.click(await switchOf("a"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("~/app-data disk full");
+});
+
+test("only a change in Codex asks to restart Codex", async () => {
+  showSwitchable([
+    report({ skills: [skill("a")] }),
+    report({ tool: "codex", skills: [skill("test-first")] }),
+  ]);
+  const notice = "Codex를 재시작해야 적용돼요.";
+  await userEvent.click(await screen.findByRole("tab", { name: "Codex" }));
+  expect(screen.queryByText(notice)).toBeNull();
+  await userEvent.click(await switchOf("test-first"));
+  expect(await screen.findByRole("button", { name: "닫기" })).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent(notice);
+
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  await userEvent.click(screen.getByRole("button", { name: "닫기" }));
+  expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
+});
+
+test("a made-up home is marked as test mode", async () => {
+  showSwitchable([report({ skills: [skill("a")] })]);
+  expect(await screen.findByText("테스트 모드")).toBeVisible();
+  expect(screen.getByText(TEST_HOME)).toBeVisible();
+});
+
+test("the real home is only shown, with the reason", async () => {
+  const sent = showSwitchable([report({ skills: [skill("a")] })], { testHome: null });
+  const locked = await switchOf("a");
+  expect(locked).toHaveAttribute("aria-disabled", "true");
+  expect(locked).toBeChecked();
+  expect(locked).toHaveAccessibleDescription(/아직 테스트 중이라 실제 설정에서는/);
+  expect(screen.queryByText("테스트 모드")).toBeNull();
+  await userEvent.click(locked);
+  await userEvent.keyboard(" {Enter}");
+  expect(locked).toBeChecked();
+  expect(sent).toEqual([]);
+});
+
+test("Antigravity explains what a switch does to project skills", async () => {
+  show({});
+  await userEvent.click(await screen.findByRole("tab", { name: "Antigravity" }));
+  expect(screen.getByText(/앱과 IDE에도 적용되는지는 아직 확인하지 않았어요/)).toBeVisible();
+  expect(await switchOf("paint")).toHaveAccessibleDescription(/이름이 같은 프로젝트 스킬도/);
 });
 
 test("does not guess a count when the settings are broken", async () => {
@@ -169,7 +329,7 @@ test("the file button names the tool and never sends a path", async () => {
     }
     if (command === "os_language") return "ko-KR";
     const configError = { file: "~/.claude/settings.json", position: null, message: "denied" };
-    return [report({ configError }), ...otherTools];
+    return { testHome: null, tools: [report({ configError }), ...otherTools] };
   });
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "파일 위치 열기" }));

@@ -5,6 +5,28 @@ export const ko = {
   refreshed: "목록을 새로 읽었어요.",
   loadFailed: "스킬 목록을 불러오지 못했어요.",
 
+  testMode: "테스트 모드",
+  testModeHelp: "이 임시 홈 폴더의 설정만 바뀌어요:",
+  realHome: "켜기와 끄기는 아직 테스트 중이라 실제 설정에서는 쓸 수 없어요. 지금은 보기만 할 수 있어요.",
+  restartCodex: "Codex를 재시작해야 적용돼요.",
+  close: "닫기",
+
+  switchFailed: (skill: string) => `${skill} 스킬을 바꾸지 못해서 원래대로 되돌렸어요.`,
+  switchError: {
+    "test-only": () => "아직 테스트 중이라 임시 홈 폴더 밖의 설정은 바꾸지 않아요.",
+    "not-found": () => "이 스킬을 더 이상 찾을 수 없어요.",
+    "read-only": () => "읽기 전용 스킬이에요.",
+    "broken-settings": (file: string) =>
+      `설정 파일(${file})을 읽을 수 없어서 쓰지 않았어요. 파일을 고친 뒤 새로고침하세요.`,
+    "unexpected-shape": (file: string) =>
+      `설정 파일(${file})의 형식이 예상과 달라서 쓰지 않았어요.`,
+    "other-rule": (file: string) =>
+      `직접 적은 다른 규칙이 이 스킬을 끄고 있어요. 설정 파일(${file})에서 그 규칙을 고치세요.`,
+    "changed-meanwhile": (file: string) =>
+      `다른 프로그램이 설정 파일(${file})을 계속 바꾸고 있어서 쓰지 않았어요. 잠시 뒤 다시 해보세요.`,
+    failed: () => "파일을 저장하지 못했어요.",
+  },
+
   count: (on: number, total: number) => `${total}개 중 ${on}개 켜짐`,
   total: (total: number) => `스킬 ${total}개`,
   changeable: (count: number) => `변경 가능 ${count}개`,
@@ -17,6 +39,9 @@ export const ko = {
 
   claudeProjectNote:
     "프로젝트 설정이 이 전역 설정보다 우선해요. Claude Code의 /skills 메뉴도 프로젝트 설정에 저장돼요.",
+  antigravityNote:
+    "Antigravity CLI에서는 꺼지는 것을 확인했어요. Antigravity 앱과 IDE에도 적용되는지는 아직 확인하지 않았어요.",
+  antigravityHint: "폴더 이름으로 끄기 때문에, 이름이 같은 프로젝트 스킬도 함께 숨겨져요.",
   configError: (file: string) => `${file} 파일을 읽을 수 없어서 켜짐 여부를 알 수 없어요.`,
   configErrorNear: (line: number, column: number) =>
     `${line}번째 줄 ${column}번째 글자 근처에 문제가 있어요.`,
