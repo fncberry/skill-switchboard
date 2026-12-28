@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { ToolReport } from "../api";
 import { useMessages } from "../i18n";
 import { countSkills, type Entry, toolEntries, TOOL_NAMES, type View } from "../tools";
@@ -10,10 +10,15 @@ interface Props {
   groups: Entry[];
   selected: View;
   onSelect: (view: View) => void;
+  /** Lies above the settings, which are at the very bottom. */
+  children: ReactNode;
 }
 
-/** A tab list with counts. Arrow keys, Home and End move between the tabs. */
-export function Tabs({ tools, groups, selected, onSelect }: Props) {
+/**
+ * The column on the left: tabs with counts, and the one for the settings at the
+ * bottom. Arrow keys, Home and End move between all of them.
+ */
+export function Tabs({ tools, groups, selected, onSelect, children }: Props) {
   const text = useMessages();
   const counted = (entries: Entry[], reports: ToolReport[]) => {
     const { on, total } = countSkills(entries, reports);
@@ -49,43 +54,54 @@ export function Tabs({ tools, groups, selected, onSelect }: Props) {
     document.getElementById(tabId(tabs[to].view))?.focus();
   };
 
+  const buttons = tabs.map(({ view, label, note }) => {
+    const active = view === selected;
+    return (
+      <button
+        key={view}
+        type="button"
+        role="tab"
+        id={tabId(view)}
+        aria-selected={active}
+        aria-controls={PANEL_ID}
+        aria-labelledby={`${tabId(view)}-name`}
+        aria-describedby={note ? `${tabId(view)}-note` : undefined}
+        tabIndex={active ? 0 : -1}
+        onClick={() => onSelect(view)}
+        className={`flex flex-col justify-center rounded-control border px-3 py-1.75 text-left max-wide:px-2.5 max-wide:py-1 ${
+          active ? `border-line bg-page text-on ${MARK}` : "border-transparent hover:bg-hover"
+        }`}
+      >
+        <span id={`${tabId(view)}-name`} className="font-semibold">
+          {label}
+        </span>
+        {note && (
+          <span id={`${tabId(view)}-note`} className="text-note text-soft">
+            {note}
+          </span>
+        )}
+      </button>
+    );
+  });
+
   return (
     <div
-      role="tablist"
-      aria-label={text.views}
-      aria-orientation="vertical"
       onKeyDown={move}
-      className="flex min-h-0 flex-col gap-0.5 overflow-y-auto p-2.5 max-wide:flex-row max-wide:pb-0"
+      className="flex min-h-0 flex-1 flex-col gap-2.5 p-2.5 max-wide:grid max-wide:grid-cols-[minmax(0,1fr)_auto] max-wide:gap-y-2"
     >
-      {tabs.map(({ view, label, note }) => {
-        const active = view === selected;
-        return (
-          <button
-            key={view}
-            type="button"
-            role="tab"
-            id={tabId(view)}
-            aria-selected={active}
-            aria-controls={PANEL_ID}
-            aria-labelledby={`${tabId(view)}-name`}
-            aria-describedby={note ? `${tabId(view)}-note` : undefined}
-            tabIndex={active ? 0 : -1}
-            onClick={() => onSelect(view)}
-            className={`flex flex-col justify-center rounded-control border px-3 py-1.75 text-left max-wide:px-2.5 max-wide:py-1 ${
-              view === "settings" ? "mt-3 max-wide:mt-0 max-wide:ml-auto" : ""
-            } ${active ? `border-line bg-page text-on ${MARK}` : "border-transparent hover:bg-hover"}`}
-          >
-            <span id={`${tabId(view)}-name`} className="font-semibold">
-              {label}
-            </span>
-            {note && (
-              <span id={`${tabId(view)}-note`} className="text-note text-soft">
-                {note}
-              </span>
-            )}
-          </button>
-        );
-      })}
+      <div
+        role="tablist"
+        aria-label={text.views}
+        aria-orientation="vertical"
+        // It lies somewhere else, but it is one of these tabs.
+        aria-owns={tabId("settings")}
+        // The padding is room for the outline of what has the focus.
+        className="-m-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1 max-wide:flex-row"
+      >
+        {buttons.slice(0, -1)}
+      </div>
+      <div className="shrink-0 max-wide:order-last max-wide:col-span-full">{children}</div>
+      {buttons.slice(-1)}
     </div>
   );
 }

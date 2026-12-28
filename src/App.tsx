@@ -330,8 +330,9 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   return inFrame(
     <div className="grid h-full grid-cols-[var(--container-side)_minmax(0,1fr)] max-wide:grid-cols-1 max-wide:grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col border-r border-line bg-side max-wide:border-r-0 max-wide:border-b">
-        <Tabs tools={tools} groups={groups} selected={view} onSelect={openView} />
-        <ModeNotice testHome={overview.testHome} />
+        <Tabs tools={tools} groups={groups} selected={view} onSelect={openView}>
+          <ModeNotice testHome={overview.testHome} />
+        </Tabs>
       </div>
       <main className="relative min-h-0">
         <div

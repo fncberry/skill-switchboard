@@ -376,6 +376,16 @@ test("only Claude Code shows the note about project settings", async () => {
   expect(screen.queryByText(/프로젝트 설정이/)).toBeNull();
 });
 
+test("the settings lie below everything else on the left, but are one of the tabs", async () => {
+  show({});
+  const settings = await screen.findByRole("tab", { name: "설정" });
+  const before = (element: HTMLElement) =>
+    element.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(before(screen.getByRole("tab", { name: "Codex" }))).toBeTruthy();
+  expect(before(screen.getByText("테스트 모드"))).toBeTruthy();
+  expect(screen.getByRole("tablist")).toHaveAttribute("aria-owns", settings.id);
+});
+
 test("arrow keys move between the tabs", async () => {
   show({});
   await userEvent.click(await screen.findByRole("tab", { name: "Claude Code" }));
