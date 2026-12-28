@@ -26,6 +26,7 @@ export function SkillRow({ skill }: { skill: Skill }) {
               className={`rounded-control border border-line px-1.5 text-small ${dimmed ? "" : "text-ink-soft"}`}
             >
               {text.source[skill.source]}
+              {skill.plugin && ` · ${skill.plugin}`}
             </span>
           </span>
           {skill.description && (
@@ -52,12 +53,6 @@ export function SkillRow({ skill }: { skill: Skill }) {
           hidden={!open}
           className="mb-3 grid max-w-text grid-cols-[auto_1fr] gap-x-3 text-small"
         >
-          {skill.plugin && (
-            <>
-              <dt className="text-ink-soft">{text.fromPlugin}</dt>
-              <dd>{skill.plugin}</dd>
-            </>
-          )}
           <dt className="text-ink-soft">{text.folder}</dt>
           <dd className="select-text">
             {skill.locations.map((location) => (
@@ -69,12 +64,17 @@ export function SkillRow({ skill }: { skill: Skill }) {
         </dl>
       </div>
 
-      <div className="flex w-state shrink-0 items-center gap-2 py-3">
+      {/* Both columns keep their width, so states and locks line up in every row. */}
+      <div className="flex w-state shrink-0 items-center gap-2 py-3 whitespace-nowrap">
         <StateLamp state={skill.state} />
         <span className={skill.state === "on" ? "" : "text-ink-soft"}>
           {text.state[skill.state]}
         </span>
-        {skill.readOnly && <LockTip reason={text.readOnlyReason[skill.readOnly]} />}
+      </div>
+      <div className="w-lock shrink-0 py-3">
+        {skill.readOnly && (
+          <LockTip reason={text.readOnlyReason[skill.readOnly](skill.plugin ?? "")} />
+        )}
       </div>
     </li>
   );

@@ -64,11 +64,17 @@ test("counts partly-on skills as on", async () => {
 test("does not guess a count when the settings are broken", async () => {
   show({
     skills: [skill("a", { state: "unknown" })],
-    configError: { file: "~/.claude/settings.json", message: "expected `,` at line 3" },
+    configError: {
+      file: "~/.claude/settings.json",
+      position: { line: 1, column: 45 },
+      message: "expected `,` at line 1",
+    },
   });
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("~/.claude/settings.json");
-  expect(alert).toHaveTextContent("expected `,` at line 3");
+  expect(alert).toHaveTextContent("1번째 줄 45번째 글자 근처");
+  // The English original is there, but folded.
+  expect(within(alert).getByText("expected `,` at line 1")).not.toBeVisible();
   expect(screen.getByText("스킬 1개")).toBeVisible();
   expect(screen.queryByText(/개 켜짐/)).toBeNull();
 });
@@ -102,9 +108,10 @@ test("arrow keys move between the tabs", async () => {
 test("a read-only skill explains why to mouse, keyboard and screen reader", async () => {
   show({ skills: [skill("pdf", { source: "plugin", plugin: "tools", readOnly: "plugin" })] });
   const lock = within(await row("pdf")).getByRole("button", { name: "읽기 전용" });
-  expect(lock).toHaveAccessibleDescription(/플러그인 전체를 켜고 끄세요/);
+  expect(lock).toHaveAccessibleDescription(/\/plugin을 열고 tools 플러그인을/);
+  expect(within(await row("pdf")).getByText("플러그인 · tools")).toBeVisible();
 
-  const tip = screen.getByText(/플러그인 전체를 켜고 끄세요/);
+  const tip = screen.getByText(/\/plugin을 열고 tools 플러그인을/);
   expect(tip).not.toBeVisible();
   lock.focus();
   expect(await screen.findByRole("tooltip")).toBeVisible();
@@ -151,4 +158,31 @@ test("a failed load is shown instead of an empty window", async () => {
   });
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("no home folder");
+});
+
+test("the file button names the tool and never sends a path", async () => {
+  const sent: unknown[] = [];
+  mockIPC((command, payload) => {
+    if (command === "reveal_settings") {
+      sent.push(payload);
+      throw new Error("no file manager");
+    }
+    if (command === "os_language") return "ko-KR";
+    const configError = { file: "~/.claude/settings.json", position: null, message: "denied" };
+    return [report({ configError }), ...otherTools];
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "파일 위치 열기" }));
+  expect(sent).toEqual([{ tool: "claude-code" }]);
+  expect(await screen.findByText("파일 위치를 열지 못했어요.")).toBeVisible();
+});
+
+test("the filter keeps only the skills that can be changed", async () => {
+  show({ skills: [skill("mine"), skill("pdf", { source: "account", readOnly: "account" })] });
+  expect(await screen.findByText("변경 가능 1개")).toBeVisible();
+  await userEvent.click(screen.getByRole("checkbox", { name: "변경 가능한 것만" }));
+  expect(screen.getByText("mine")).toBeVisible();
+  expect(screen.queryByText("pdf")).toBeNull();
+  // The counts still describe the whole tool.
+  expect(screen.getByText("2개 중 2개 켜짐")).toBeVisible();
 });

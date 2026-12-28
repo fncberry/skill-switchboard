@@ -9,6 +9,7 @@ export function App() {
   const [language, setLanguage] = useState<Language>(() => pickLanguage(navigator.language));
   const [tools, setTools] = useState<ToolReport[] | null>(null);
   const [selected, setSelected] = useState<ToolId>("claude-code");
+  const [onlyChangeable, setOnlyChangeable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -46,7 +47,7 @@ export function App() {
   };
 
   const report = tools?.find(({ tool }) => tool === selected);
-  const count = report?.installed ? countSkills(report.skills) : null;
+  const count = report?.installed ? countSkills(report) : null;
 
   return (
     <MessagesContext value={text}>
@@ -54,20 +55,41 @@ export function App() {
         {tools && <ToolTabs tools={tools} selected={selected} onSelect={setSelected} />}
 
         <main className="flex min-w-0 flex-1 flex-col">
-          <header className="flex items-center gap-4 border-b border-line px-6 py-3">
+          <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-6 py-3">
             <h1 className="text-title font-semibold">{TOOL_NAMES[selected]}</h1>
-            <p className="flex-1 text-ink-soft">
-              {count &&
-                (count.on === null ? text.total(count.total) : text.count(count.on, count.total))}
+            <p className="flex flex-1 flex-wrap gap-x-3 whitespace-nowrap text-ink-soft">
+              {count && (
+                <>
+                  <span>
+                    {count.on === null
+                      ? text.total(count.total)
+                      : text.count(count.on, count.total)}
+                  </span>
+                  <span>{text.changeable(count.changeable)}</span>
+                </>
+              )}
             </p>
-            <button
-              type="button"
-              onClick={refresh}
-              aria-disabled={loading}
-              className="rounded-control border border-line px-3 py-1.5 hover:bg-hover"
-            >
-              {text.refresh}
-            </button>
+            <div className="flex items-center gap-4 whitespace-nowrap">
+              {count && (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={onlyChangeable}
+                    onChange={(event) => setOnlyChangeable(event.target.checked)}
+                    className="size-4 accent-accent"
+                  />
+                  {text.onlyChangeable}
+                </label>
+              )}
+              <button
+                type="button"
+                onClick={refresh}
+                aria-disabled={loading}
+                className="rounded-control border border-line px-3 py-1.5 hover:bg-hover"
+              >
+                {text.refresh}
+              </button>
+            </div>
           </header>
 
           {failure && (
@@ -85,7 +107,7 @@ export function App() {
               aria-labelledby={tabId(selected)}
               className="min-h-0 flex-1 overflow-y-auto"
             >
-              <ToolPanel report={report} />
+              <ToolPanel report={report} onlyChangeable={onlyChangeable} />
             </div>
           )}
           <p role="status" className="sr-only">

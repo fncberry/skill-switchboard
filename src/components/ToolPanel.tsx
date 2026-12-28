@@ -1,11 +1,18 @@
 import type { ToolReport } from "../api";
 import { useMessages } from "../i18n";
-import { TOOL_NAMES } from "../tools";
+import { canChange, TOOL_NAMES } from "../tools";
+import { ConfigErrorNotice } from "./ConfigErrorNotice";
 import { SkillRow } from "./SkillRow";
 
+interface Props {
+  report: ToolReport;
+  onlyChangeable: boolean;
+}
+
 /** Everything below the top bar for one tool. */
-export function ToolPanel({ report }: { report: ToolReport }) {
+export function ToolPanel({ report, onlyChangeable }: Props) {
   const text = useMessages();
+  const skills = onlyChangeable ? report.skills.filter(canChange) : report.skills;
 
   if (!report.installed) {
     return (
@@ -18,22 +25,19 @@ export function ToolPanel({ report }: { report: ToolReport }) {
 
   return (
     <>
-      {report.configError && (
-        <div role="alert" className="border-b border-line bg-warn-soft px-6 py-3 text-warn">
-          <p className="font-semibold">{text.configError(report.configError.file)}</p>
-          <p className="mt-1 text-small whitespace-pre-wrap">{report.configError.message}</p>
-        </div>
-      )}
+      {report.configError && <ConfigErrorNotice tool={report.tool} error={report.configError} />}
       {report.tool === "claude-code" && (
         <p className="border-b border-line px-6 py-2 text-small text-ink-soft">
           {text.claudeProjectNote}
         </p>
       )}
-      {report.skills.length === 0 ? (
-        <p className="px-6 py-5 text-ink-soft">{text.empty}</p>
+      {skills.length === 0 ? (
+        <p className="px-6 py-5 text-ink-soft">
+          {report.skills.length === 0 ? text.empty : text.noneChangeable}
+        </p>
       ) : (
         <ul className="divide-y divide-line border-b border-line">
-          {report.skills.map((skill) => (
+          {skills.map((skill) => (
             <SkillRow key={skill.id} skill={skill} />
           ))}
         </ul>
