@@ -5,7 +5,7 @@ export function ModeNotice({ testHome }: { testHome: string | null }) {
   const text = useMessages();
   return (
     <div
-      className={`m-2.5 mt-auto shrink-0 rounded-control border p-3 text-note max-wide:mt-2 max-wide:px-2.5 max-wide:py-1.5 ${
+      className={`rounded-control border p-3 text-note max-wide:px-2.5 max-wide:py-1.5 ${
         testHome ? "border-line bg-page text-soft" : "border-ink bg-ink text-page"
       }`}
     >
