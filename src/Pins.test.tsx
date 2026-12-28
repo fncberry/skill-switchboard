@@ -69,6 +69,16 @@ test("a pinned skill moves to the top of every tab and stays on the page", async
   expect(await order()).toEqual(["직접 추가한 스킬2개", "my notes", "test-first"]);
 });
 
+test("the first line, shown without a click, also stays on the page when it moves down", async () => {
+  show("all", tools(pinned));
+  await list();
+  expect(page().getByRole("heading", { level: 2, name: "my notes" })).toBeVisible();
+  await userEvent.click(pinButton());
+  await waitFor(() => expect(pinButton()).toHaveAttribute("aria-pressed", "false"));
+  expect((await order()).slice(1, 4)).toEqual(["직접 추가한 스킬3개", "apple", "my notes"]);
+  expect(page().getByRole("heading", { level: 2, name: "my notes" })).toBeVisible();
+});
+
 test("a pinned skill can be switched right in the list of all tools", async () => {
   const sent = show("all", tools(pinned));
   const notes = within(await row("my notes"));
