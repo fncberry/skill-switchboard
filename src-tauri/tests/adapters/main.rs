@@ -7,3 +7,4 @@ mod codex;
 mod every_tool;
 mod home;
 mod skill_file;
+mod switching;

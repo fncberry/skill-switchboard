@@ -2,12 +2,15 @@
 
 use std::path::{Path, PathBuf};
 
+use jsonc_parser::cst::CstNode;
+use jsonc_parser::json;
 use serde_json::Value;
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::{self, RELAXED, parse_json};
-use crate::model::{ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::config_file::{self, RELAXED, editable_json, parse_json};
+use crate::model::{ReadOnly, Skill, SkillState, Source, SwitchError, ToolId};
 use crate::paths::Places;
+use crate::safe_write::edit_settings;
 use crate::skill_file;
 
 pub struct Antigravity;
@@ -58,9 +61,12 @@ impl ToolAdapter for Antigravity {
                     if places.is_shared(&path) {
                         row.source = Source::Shared;
                     }
-                    // Only a hand-written path pattern can split a row like this.
-                    if root.switchable && row.state != state {
-                        row.state = SkillState::Partial;
+                    if root.switchable {
+                        // Only a hand-written path pattern can split a row like this.
+                        if row.state != state {
+                            row.state = SkillState::Partial;
+                        }
+                        row.paths.push(path);
                     }
                     continue;
                 }
@@ -75,6 +81,67 @@ impl ToolAdapter for Antigravity {
             skills,
             config_error: manifest.err(),
         }
+    }
+
+    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), SwitchError> {
+        let file = self.settings_file(places);
+        edit_settings(places, &file, |text| {
+            switched(places, &file, text, skill, on)
+        })
+    }
+}
+
+/// The manifest with one folder name added to `exclude`, or taken out of it.
+fn switched(
+    places: &Places,
+    file: &Path,
+    text: &str,
+    skill: &Skill,
+    on: bool,
+) -> Result<String, SwitchError> {
+    let (root, manifest) = editable_json(places, file, text, &RELAXED)?;
+    let exclude = manifest
+        .array_value_or_create("exclude")
+        .ok_or(SwitchError::UnexpectedShape)?;
+    let is_this_skill = |entry: &CstNode| {
+        entry
+            .as_string_lit()
+            .is_some_and(|name| name.decoded_value().is_ok_and(|name| name == skill.folder))
+    };
+    let entries: Vec<CstNode> = exclude
+        .elements()
+        .into_iter()
+        .filter(is_this_skill)
+        .collect();
+
+    let mut new_text = text.to_string();
+    if on != entries.is_empty() {
+        if on {
+            entries.into_iter().for_each(CstNode::remove);
+        } else {
+            exclude.append(json!(skill.folder.as_str()));
+        }
+        if exclude.elements().is_empty()
+            && let Some(empty) = manifest.get("exclude")
+        {
+            empty.remove();
+        }
+        new_text = root.to_string();
+    }
+
+    // Read the result like Antigravity will.
+    let result = parse_json(&new_text, &RELAXED).map_err(|_| SwitchError::UnexpectedShape)?;
+    let names = excluded_names(&result);
+    let hidden = |path: &PathBuf| {
+        names
+            .iter()
+            .any(|name| matches(name, &skill.folder, path.as_path()))
+    };
+    match (on, skill.paths.iter().all(hidden)) {
+        // A path pattern the user wrote still hides it.
+        (true, true) => Err(SwitchError::OtherRule),
+        (false, false) => Err(SwitchError::UnexpectedShape),
+        _ => Ok(new_text),
     }
 }
 

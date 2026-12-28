@@ -40,9 +40,31 @@ export interface ToolReport {
   tool: ToolId;
   installed: boolean;
   skills: Skill[];
+  settingsFile: string;
   configError: ConfigError | null;
 }
 
-export const listTools = () => invoke<ToolReport[]>("list_tools");
+export interface Overview {
+  /** The made-up home, when there is one. Skills can only be switched there. */
+  testHome: string | null;
+  tools: ToolReport[];
+}
+
+export type SwitchError =
+  | {
+      kind:
+        | "test-only"
+        | "not-found"
+        | "read-only"
+        | "unexpected-shape"
+        | "other-rule"
+        | "changed-meanwhile";
+    }
+  | ({ kind: "broken-settings" } & ConfigError)
+  | { kind: "failed"; file: string; message: string };
+
+export const listTools = () => invoke<Overview>("list_tools");
+/** Rejects with a SwitchError. The settings file is unchanged in that case. */
+export const setEnabled = (id: string, on: boolean) => invoke<Overview>("set_enabled", { id, on });
 export const revealSettings = (tool: ToolId) => invoke<void>("reveal_settings", { tool });
 export const osLanguage = () => invoke<string | null>("os_language");

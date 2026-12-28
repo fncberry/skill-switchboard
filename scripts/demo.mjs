@@ -1,5 +1,6 @@
-// Runs the app against a made-up home folder, so you can try it without your
-// own skills and settings being read. The folder is deleted when the app closes.
+// Runs the app against a made-up home folder, so you can switch skills without
+// your own skills and settings being read or changed. Everything in the folder is
+// invented here, and it is deleted when the app closes.
 //
 //   npm run app:demo            skills in every state
 //   npm run app:demo broken     settings files that cannot be parsed
@@ -17,6 +18,9 @@ if (!["full", "broken", "empty"].includes(scene)) {
 
 const home = mkdtempSync(join(tmpdir(), "skill-switchboard-demo-"));
 const at = (path) => join(home, ...path.split("/"));
+
+// The app only ever writes inside a home folder that has this file.
+write(".skill-switchboard-test-home", "Made by scripts/demo.mjs\n");
 
 function write(path, text) {
   mkdirSync(dirname(at(path)), { recursive: true });
@@ -37,6 +41,13 @@ if (scene !== "empty") {
   skill(".claude/skills/release-draft", "Drafts release notes from merged work.");
   skill(".claude/skills/table-check", "Checks spreadsheets: totals, empty cells and odd dates.");
   skill(".claude/skills/회의록 정리", "회의 메모를 결정한 일, 할 일, 담당자로 나눠 정리합니다.");
+  skill(
+    ".claude/skills/very-long",
+    Array.from(
+      { length: 24 },
+      (_, i) => `Step ${i + 1} looks at one more part of the text and says what it would change.`,
+    ).join(" "),
+  );
   skill(".claude/skills/synced/demo-account/slides", "Builds a slide deck from an outline.");
   write(".claude/skills/no-details/SKILL.md", "This file has no details at the top.\n");
   skill("plugins/demo-tools/skills/review", "Reads a change and lists what could break.");
@@ -59,9 +70,11 @@ if (scene !== "empty") {
 
   skill(".gemini/config/skills/map-folder", "Draws a quick map of an unfamiliar folder.");
   skill(".gemini/config/skills/color-names", "Suggests names for a color palette.");
+  skill(".gemini/config/skills/kept-off", "Stays off, because skills.json also names its path.");
   skill(".gemini/antigravity/skills/old-helper", "Kept from an older version.");
 
   skill(".codex/skills/test-first", "Writes a failing test before the fix.");
+  skill(".codex/skills/quiet-notes", "Off because of a rule with its name in config.toml.");
   skill(".codex/skills/.system/skill-maker", "Helps you write a new skill.");
   write(".codex/skills/silent/SKILL.md", "---\nname: silent\n---\n");
 }
@@ -69,14 +82,48 @@ if (scene !== "empty") {
 if (scene === "full") {
   write(
     ".claude/settings.json",
-    JSON.stringify({
-      enabledPlugins: { "demo-tools@demo": true },
-      skillOverrides: { "release-draft": "off", "table-check": "name-only" },
-    }),
+    `{
+  "enabledPlugins": {
+    "demo-tools@demo": true
+  },
+  "skillOverrides": {
+    "release-draft": "off",
+    "table-check": "name-only"
+  },
+  "language": "korean"
+}
+`,
   );
-  write(".gemini/config/skills.json", JSON.stringify({ exclude: ["map-folder"] }));
-  const path = at(".agents/skills/plain-words/SKILL.md");
-  write(".codex/config.toml", `[[skills.config]]\npath = '${path}'\nenabled = false\n`);
+  write(
+    ".gemini/config/skills.json",
+    `{
+  // Not needed at the moment
+  "exclude": [
+    "map-folder", // in two places, both are hidden
+    "/.gemini/config/skills/kept-off"
+  ]
+}
+`,
+  );
+  write(
+    ".codex/config.toml",
+    `# Demo settings for Codex
+model = "demo" # any model
+
+# Written by hand. The app must never change this one.
+[[skills.config]]
+name = "quiet-notes"
+enabled = false
+
+[[skills.config]]
+path = '${at(".agents/skills/plain-words/SKILL.md")}'
+enabled = false
+
+# The window
+[tui]
+notifications = true
+`,
+  );
 }
 
 if (scene === "broken") {
@@ -85,7 +132,13 @@ if (scene === "broken") {
   write(".codex/config.toml", "[[skills.config]\n");
 }
 
-console.log(`Demo home: ${home}`);
+console.log(`
+Test home (deleted when the app closes): ${home}
+  Claude Code   ${at(".claude/settings.json")}
+  Antigravity   ${at(".gemini/config/skills.json")}
+  Codex         ${at(".codex/config.toml")}
+  Backups       ${at("app-data/backups")}
+`);
 const tauri = join("node_modules", "@tauri-apps", "cli", "tauri.js");
 const app = spawn(process.execPath, [tauri, "dev"], {
   stdio: "inherit",

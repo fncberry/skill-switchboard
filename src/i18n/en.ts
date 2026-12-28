@@ -7,6 +7,29 @@ export const en: Messages = {
   refreshed: "List refreshed.",
   loadFailed: "The skill list could not be loaded.",
 
+  testMode: "Test mode",
+  testModeHelp: "Only the settings in this temporary home folder change:",
+  realHome:
+    "Switching is still being tested, so it is off for your real settings. For now you can only look.",
+  restartCodex: "Restart Codex to apply this.",
+  close: "Close",
+
+  switchFailed: (skill) => `${skill} could not be switched and is back as it was.`,
+  switchError: {
+    "test-only": () => "This is still being tested. Settings outside a temporary home stay as they are.",
+    "not-found": () => "This skill can no longer be found.",
+    "read-only": () => "This skill is read-only.",
+    "broken-settings": (file) =>
+      `The settings file (${file}) can't be read, so nothing was written. Fix the file and refresh.`,
+    "unexpected-shape": (file) =>
+      `The settings file (${file}) has an unexpected format, so nothing was written.`,
+    "other-rule": (file) =>
+      `Another rule you wrote turns this skill off. Change that rule in the settings file (${file}).`,
+    "changed-meanwhile": (file) =>
+      `Another program keeps changing the settings file (${file}), so nothing was written. Try again in a moment.`,
+    failed: () => "The file could not be saved.",
+  },
+
   count: (on, total) => `${on} of ${total} on`,
   total: (total) => (total === 1 ? "1 skill" : `${total} skills`),
   changeable: (count) => `${count} changeable`,
@@ -19,6 +42,8 @@ export const en: Messages = {
 
   claudeProjectNote:
     "Project settings override these global ones. The /skills menu in Claude Code saves to project settings too.",
+  antigravityNote:
+    "Turning skills off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project skill with the same name is hidden as well.",
   configError: (file) => `${file} could not be read, so it is unknown which skills are on.`,
   configErrorNear: (line, column) => `The problem is near line ${line}, character ${column}.`,
   configErrorDetails: "Original error",

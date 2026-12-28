@@ -15,7 +15,7 @@ fn a_missing_tool_is_not_an_error() {
     // Shared skills and a Gemini CLI folder do not mean that a tool is installed.
     home.skill(".agents/skills/shared");
     home.folder(".gemini/tmp");
-    for report in adapters::report(&home.places) {
+    for report in adapters::overview(&home.places).tools {
         assert!(!report.installed, "{:?}", report.tool);
         assert!(report.skills.is_empty());
         assert_eq!(report.config_error, None);
@@ -28,7 +28,7 @@ fn an_installed_tool_without_skills_has_an_empty_list() {
     home.folder(".claude/skills");
     home.folder(".codex");
     home.folder(".gemini/config");
-    for report in adapters::report(&home.places) {
+    for report in adapters::overview(&home.places).tools {
         assert!(report.installed, "{:?}", report.tool);
         assert!(report.skills.is_empty());
         assert_eq!(report.config_error, None);
@@ -82,7 +82,7 @@ fn listing_changes_nothing_on_disk() {
     home.write(".gemini/config/skills.json", "{ broken");
 
     let before = home.snapshot();
-    adapters::report(&home.places);
+    adapters::overview(&home.places);
     assert_eq!(home.snapshot(), before);
 }
 
@@ -93,7 +93,7 @@ fn environment_variables_move_the_folders() {
         "CODEX_HOME" => Some(OsString::new()),
         _ => None,
     };
-    let places = Places::detect(PathBuf::from("home"), env);
+    let places = Places::detect("home".into(), "app data".into(), env);
     assert_eq!(places.claude, PathBuf::from("elsewhere/claude"));
     // An empty variable counts as not set.
     assert_eq!(places.codex, PathBuf::from("home").join(".codex"));

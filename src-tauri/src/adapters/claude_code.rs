@@ -3,12 +3,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use jsonc_parser::json;
 use serde_json::Value;
 
 use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::{self, STRICT, parse_json};
-use crate::model::{ConfigError, ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::config_file::{self, STRICT, editable_json, parse_json};
+use crate::memory;
+use crate::model::{ConfigError, ReadOnly, Skill, SkillState, Source, SwitchError, ToolId};
 use crate::paths::Places;
+use crate::safe_write::edit_settings;
 use crate::skill_file;
 
 /// Reserved by Claude Code for skills and plugins downloaded from claude.ai.
@@ -41,6 +44,76 @@ impl ToolAdapter for ClaudeCode {
             config_error: settings.err(),
         }
     }
+
+    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), SwitchError> {
+        let file = self.settings_file(places);
+        edit_settings(places, &file, |text| {
+            switched(places, &file, text, &skill.folder, on)
+        })?;
+        if on {
+            // The switch is done. If this fails, an old value is kept for nothing.
+            let _ = memory::remember_before_off(places, &file, &skill.folder, None);
+        }
+        Ok(())
+    }
+}
+
+/// The settings with one entry of `skillOverrides` changed.
+fn switched(
+    places: &Places,
+    file: &Path,
+    text: &str,
+    folder: &str,
+    on: bool,
+) -> Result<String, SwitchError> {
+    let (root, settings) = editable_json(places, file, text, &STRICT)?;
+    let overrides = settings
+        .object_value_or_create("skillOverrides")
+        .ok_or(SwitchError::UnexpectedShape)?;
+    let entry = overrides.get(folder);
+    let value = match &entry {
+        None => None,
+        Some(entry) => Some(
+            entry
+                .value()
+                .and_then(|value| value.as_string_lit()?.decoded_value().ok())
+                .ok_or(SwitchError::UnexpectedShape)?,
+        ),
+    };
+    if on != (value.as_deref() == Some("off")) {
+        return Ok(text.to_string());
+    }
+
+    let new_value = if on {
+        memory::value_before_off(places, file, folder)
+    } else {
+        // Saved before the file changes, so the old value cannot get lost.
+        memory::remember_before_off(places, file, folder, value.as_deref())?;
+        Some("off".to_string())
+    };
+    match (entry, new_value) {
+        (Some(entry), Some(value)) => entry.set_value(json!(value)),
+        (Some(entry), None) => entry.remove(),
+        (None, Some(value)) => {
+            overrides.append(folder, json!(value));
+        }
+        (None, None) => {}
+    }
+    if overrides.properties().is_empty()
+        && let Some(empty) = settings.get("skillOverrides")
+    {
+        empty.remove();
+    }
+
+    // Read the result like Claude Code will. A key that is there twice, for
+    // example, would make our change have no effect.
+    let new_text = root.to_string();
+    let result = parse_json(&new_text, &STRICT).ok();
+    let is_on = override_state(result.as_ref(), folder) != SkillState::Off;
+    if result.is_none() || is_on != on {
+        return Err(SwitchError::UnexpectedShape);
+    }
+    Ok(new_text)
 }
 
 fn read_json(places: &Places, path: &Path) -> Result<Value, ConfigError> {

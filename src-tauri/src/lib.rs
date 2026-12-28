@@ -1,16 +1,19 @@
-//! Reads the skills installed for each tool and hands them to the window.
+//! Lists the skills installed for each tool and switches them on and off.
 
 pub mod adapters;
 mod commands;
 pub mod config_file;
+mod memory;
 pub mod model;
 pub mod paths;
+pub mod safe_write;
 pub mod skill_file;
 
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             commands::list_tools,
+            commands::set_enabled,
             commands::reveal_settings,
             commands::os_language
         ])

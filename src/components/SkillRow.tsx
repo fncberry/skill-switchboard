@@ -1,14 +1,27 @@
 import { useId, useState } from "react";
 import type { Skill, SkillState } from "../api";
 import { useMessages } from "../i18n";
+import { canChange, isOn } from "../tools";
 import { LockTip } from "./LockTip";
+import { Switch } from "./Switch";
+
+interface Props {
+  skill: Skill;
+  /** What it is being switched to, until that is saved. */
+  pending: boolean | undefined;
+  /** ID of the element that says why nothing can be switched, if so. */
+  lockedBy: string | null;
+  onChange: (on: boolean) => void;
+}
 
 /** One skill. Clicking the text shows the whole description and the folders. */
-export function SkillRow({ skill }: { skill: Skill }) {
+export function SkillRow({ skill, pending, lockedBy, onChange }: Props) {
   const text = useMessages();
   const [open, setOpen] = useState(false);
+  const nameId = useId();
   const detailsId = useId();
-  const dimmed = skill.state === "off" || skill.state === "not-loaded";
+  const on = pending ?? isOn(skill);
+  const dimmed = canChange(skill) ? !on : ["off", "not-loaded"].includes(skill.state);
 
   return (
     <li className={`flex items-start gap-4 px-6 ${dimmed ? "text-ink-off" : ""}`}>
@@ -21,7 +34,9 @@ export function SkillRow({ skill }: { skill: Skill }) {
           className="block w-full py-3 text-left"
         >
           <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-semibold">{skill.name}</span>
+            <span id={nameId} className="font-semibold">
+              {skill.name}
+            </span>
             <span
               className={`rounded-control border border-line px-1.5 text-small ${dimmed ? "" : "text-ink-soft"}`}
             >
@@ -65,11 +80,31 @@ export function SkillRow({ skill }: { skill: Skill }) {
       </div>
 
       {/* Both columns keep their width, so states and locks line up in every row. */}
-      <div className="flex w-state shrink-0 items-center gap-2 py-3 whitespace-nowrap">
-        <StateLamp state={skill.state} />
-        <span className={skill.state === "on" ? "" : "text-ink-soft"}>
-          {text.state[skill.state]}
-        </span>
+      <div
+        data-state-column
+        className="flex w-state shrink-0 items-center gap-2 py-3 whitespace-nowrap"
+      >
+        {canChange(skill) ? (
+          <>
+            <Switch
+              on={on}
+              labelledBy={nameId}
+              lockedBy={lockedBy}
+              // A second click has to wait until the first one is saved.
+              onChange={(next) => pending === undefined && onChange(next)}
+            />
+            {skill.state === "partial" && on && (
+              <span className="text-ink-soft">{text.state.partial}</span>
+            )}
+          </>
+        ) : (
+          <>
+            <StateLamp state={skill.state} />
+            <span className={skill.state === "on" ? "" : "text-ink-soft"}>
+              {text.state[skill.state]}
+            </span>
+          </>
+        )}
       </div>
       <div className="w-lock shrink-0 py-3">
         {skill.readOnly && (

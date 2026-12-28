@@ -1,4 +1,4 @@
-use skill_switchboard_lib::model::{Problem, ReadOnly, SkillState, Source, ToolId};
+use skill_switchboard_lib::model::{Problem, ReadOnly, SkillState, Source, SwitchError, ToolId};
 
 use crate::home::FakeHome;
 
@@ -238,4 +238,95 @@ fn comments_are_an_error_like_in_claude_code() {
         let skill = home.find(TOOL, "a");
         assert_eq!(skill.read_only, Some(ReadOnly::BrokenSettings));
     }
+}
+
+#[test]
+fn a_partly_on_skill_comes_back_as_it_was() {
+    for value in ["name-only", "user-invocable-only", "on"] {
+        let home = FakeHome::new();
+        home.skill(".claude/skills/a");
+        let before =
+            format!("{{\n  \"skillOverrides\": {{ \"a\": \"{value}\", \"b\": \"off\" }}\n}}");
+        home.write(".claude/settings.json", &before);
+        for _ in 0..2 {
+            home.switch(TOOL, "a", false).unwrap();
+            assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+            home.switch(TOOL, "a", true).unwrap();
+            assert_eq!(home.read(".claude/settings.json"), before);
+        }
+    }
+}
+
+#[test]
+fn an_old_value_is_not_brought_back_twice() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/a");
+    let settings = |value: &str| format!(r#"{{"skillOverrides":{{"a":"{value}"}}}}"#);
+    home.write(".claude/settings.json", &settings("name-only"));
+    home.switch(TOOL, "a", false).unwrap();
+    home.switch(TOOL, "a", true).unwrap();
+    // The user switches it off by hand later. There is nothing to bring back.
+    home.write(".claude/settings.json", &settings("off"));
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+}
+
+#[test]
+fn a_damaged_memory_file_only_costs_the_old_value() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/a");
+    home.write(
+        ".claude/settings.json",
+        r#"{"skillOverrides":{"a":"name-only"}}"#,
+    );
+    home.switch(TOOL, "a", false).unwrap();
+    home.write("app-data/state.json", "{ damaged");
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+}
+
+#[test]
+fn the_folder_name_is_the_key() {
+    let home = FakeHome::new();
+    home.skill(
+        ".claude/skills/한글 \"quoted\" & co"
+            .replace('"', "'")
+            .as_str(),
+    );
+    let folder = "한글 'quoted' & co";
+    home.switch(TOOL, folder, false).unwrap();
+    let settings: serde_json::Value =
+        serde_json::from_str(&home.read(".claude/settings.json")).unwrap();
+    assert_eq!(settings["skillOverrides"][folder], "off");
+}
+
+#[test]
+fn settings_with_an_unexpected_shape_are_refused() {
+    for text in [
+        "[]",
+        r#"{"skillOverrides": []}"#,
+        r#"{"skillOverrides": {"a": true}}"#,
+        // The last one counts for Claude Code, and we would edit the first.
+        r#"{"skillOverrides": {}, "skillOverrides": {}}"#,
+    ] {
+        let home = FakeHome::new();
+        home.skill(".claude/skills/a");
+        home.write(".claude/settings.json", text);
+        let refused = home.switch(TOOL, "a", false);
+        assert_eq!(refused, Err(SwitchError::UnexpectedShape), "{text}");
+        assert_eq!(home.read(".claude/settings.json"), text);
+    }
+}
+
+/// The editor spreads a one-line object over several lines when it adds a key.
+#[test]
+fn one_line_settings_keep_their_meaning() {
+    let home = FakeHome::new();
+    home.skill(".claude/skills/a");
+    let before = r#"{"model":"fake","skillOverrides":{"b":"off"},"list":[1,2]}"#;
+    home.write(".claude/settings.json", before);
+    home.switch(TOOL, "a", false).unwrap();
+    home.switch(TOOL, "a", true).unwrap();
+    let parse = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+    assert_eq!(parse(&home.read(".claude/settings.json")), parse(before));
 }

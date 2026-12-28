@@ -3,5 +3,10 @@
   "identifier": "default",
   "description": "The main window may only call the app's own commands",
   "windows": ["main"],
-  "permissions": ["allow-list-tools", "allow-reveal-settings", "allow-os-language"]
+  "permissions": [
+    "allow-list-tools",
+    "allow-set-enabled",
+    "allow-reveal-settings",
+    "allow-os-language"
+  ]
 }

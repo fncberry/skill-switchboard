@@ -1,4 +1,4 @@
-use skill_switchboard_lib::model::{ReadOnly, SkillState, Source, ToolId};
+use skill_switchboard_lib::model::{ReadOnly, SkillState, Source, SwitchError, ToolId};
 
 use crate::home::FakeHome;
 
@@ -92,4 +92,60 @@ fn a_missing_comma_is_an_error() {
     home.write(MANIFEST, r#"{"entries": [] "exclude": ["a"]}"#);
     assert!(home.report(TOOL).config_error.is_some());
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
+}
+
+#[test]
+fn a_new_entry_follows_the_style_of_the_list() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/a");
+    let before = "{\n  \"exclude\": [\n    \"b\", // later\n    /* c */ \"c\"\n  ]\n}\n";
+    home.write(".gemini/config/skills.json", before);
+    home.switch(TOOL, "a", false).unwrap();
+    assert_eq!(
+        home.read(".gemini/config/skills.json"),
+        "{\n  \"exclude\": [\n    \"b\", // later\n    /* c */ \"c\",\n    \"a\"\n  ]\n}\n"
+    );
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(home.read(".gemini/config/skills.json"), before);
+}
+
+#[test]
+fn the_same_folder_name_is_switched_in_every_place() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/a");
+    home.skill(".agents/skills/a");
+    home.skill(".agents/skills/A2");
+    home.switch(TOOL, "a", false).unwrap();
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+    assert_eq!(home.find(TOOL, "A2").state, SkillState::On);
+    home.switch(TOOL, "a", true).unwrap();
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+}
+
+#[test]
+fn a_path_pattern_of_the_user_is_reported_and_kept() {
+    let home = FakeHome::new();
+    home.skill(".agents/skills/a");
+    let text = r#"{"exclude": ["/.agents/skills/a"]}"#;
+    home.write(".gemini/config/skills.json", text);
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+    let refused = home.switch(TOOL, "a", true);
+    assert_eq!(refused, Err(SwitchError::OtherRule));
+    assert_eq!(home.read(".gemini/config/skills.json"), text);
+}
+
+#[test]
+fn a_manifest_with_an_unexpected_shape_is_refused() {
+    for text in [
+        "[]",
+        r#"{"exclude": "a"}"#,
+        r#"{"exclude": [], "exclude": []}"#,
+    ] {
+        let home = FakeHome::new();
+        home.skill(".gemini/config/skills/a");
+        home.write(".gemini/config/skills.json", text);
+        let refused = home.switch(TOOL, "a", false);
+        assert_eq!(refused, Err(SwitchError::UnexpectedShape), "{text}");
+        assert_eq!(home.read(".gemini/config/skills.json"), text);
+    }
 }

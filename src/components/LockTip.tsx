@@ -1,22 +1,21 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMessages } from "../i18n";
 
 /** A lock that explains why a skill is read-only, on hover, focus or click. */
 export function LockTip({ reason }: { reason: string }) {
   const text = useMessages();
-  const tipId = useId();
-  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
   // Fixed to the window, so the scrolling list cannot cut it off.
   const [place, setPlace] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
 
-  const show = () => {
-    const box = button.current!.getBoundingClientRect();
-    const right = window.innerWidth - box.right;
-    const lowOnScreen = box.bottom > window.innerHeight * 0.75;
+  const show = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+    const lock = currentTarget.getBoundingClientRect();
+    // Left of the state column, so that it never covers the switch of another row.
+    const column = currentTarget.closest("li")!.querySelector("[data-state-column]")!;
+    const right = window.innerWidth - column.getBoundingClientRect().left + 8;
+    const lowOnScreen = lock.bottom > window.innerHeight * 0.75;
     setPlace(
-      lowOnScreen
-        ? { bottom: window.innerHeight - box.top + 6, right }
-        : { top: box.bottom + 6, right },
+      lowOnScreen ? { bottom: window.innerHeight - lock.bottom, right } : { top: lock.top, right },
     );
   };
   const hide = () => setPlace(null);
@@ -31,10 +30,9 @@ export function LockTip({ reason }: { reason: string }) {
   return (
     <>
       <button
-        ref={button}
         type="button"
         aria-label={text.readOnly}
-        aria-describedby={tipId}
+        aria-describedby={id}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocus={show}
@@ -48,7 +46,7 @@ export function LockTip({ reason }: { reason: string }) {
         </svg>
       </button>
       <span
-        id={tipId}
+        id={id}
         role="tooltip"
         hidden={!place}
         style={place ?? undefined}
