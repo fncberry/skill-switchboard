@@ -18,18 +18,18 @@ use crate::skill_file;
 pub fn list(places: &Places, settings: Option<&Value>) -> (Vec<Plugin>, Vec<Skill>) {
     let mut installed = marketplace_plugins(places);
     installed.extend(synced_plugins(places));
-    let loaded = loaded(&installed, settings);
-    let is_missing = |key: &&String| settings.is_some() && !loaded.contains(*key);
-    let name_of = |key: &String| {
-        let plugin = installed.iter().find(|plugin| plugin.key == *key);
-        plugin.map_or(key.clone(), |plugin| plugin.name(&installed))
+    let name_of = |key: String| match installed.iter().find(|plugin| plugin.key == key) {
+        Some(plugin) => plugin.name(&installed),
+        None => key,
     };
 
     let mut plugins = Vec::new();
     let mut skills = Vec::new();
     for found in &installed {
         let state = found.state(settings);
-        let missing = found.needs.iter().filter(is_missing);
+        let missing = missing(found, &installed, settings)
+            .into_iter()
+            .map(name_of);
         let needed_by = installed.iter().filter(|other| {
             other.state(settings) == SkillState::On && other.needs.contains(&found.key)
         });
@@ -41,7 +41,7 @@ pub fn list(places: &Places, settings: Option<&Value>) -> (Vec<Plugin>, Vec<Skil
             read_only: found.synced.then_some(ReadOnly::Account),
             pinned: false,
             parts: found.parts(),
-            missing: missing.map(name_of).collect(),
+            missing: without_repeats(missing.collect()),
             needed_by: needed_by.map(|other| other.name(&installed)).collect(),
             location: places.display(&found.root),
             key: found.key.clone(),
@@ -155,10 +155,7 @@ fn marketplace_plugins(places: &Places) -> Vec<Installed> {
             let entry = install["entryDeclarations"].clone();
             let in_market = folder_in_market(&markets, key, &entry);
             let (root, limit) = in_market.unwrap_or((copy.clone(), copy));
-            Some(Installed {
-                limit,
-                ..Installed::new(key.clone(), root, entry)
-            })
+            Some(Installed::new(key.clone(), root, limit, entry))
         })
         .collect()
 }
@@ -191,47 +188,56 @@ fn synced_plugins(places: &Places) -> Vec<Installed> {
                 synced: true,
                 // Those can come from claude.ai too, which we cannot tell.
                 needs: Vec::new(),
-                ..Installed::new(key, root, Value::Null)
+                ..Installed::new(key, root.clone(), root, Value::Null)
             });
         }
     }
     plugins
 }
 
-/// Keys of the plugins that are on, without those that need one that is not.
-fn loaded(installed: &[Installed], settings: Option<&Value>) -> BTreeSet<String> {
-    let values = settings.and_then(|settings| settings["enabledPlugins"].as_object());
-    let on = values
-        .into_iter()
-        .flatten()
-        .filter(|(_, value)| **value == true);
-    let mut loaded: BTreeSet<_> = on.map(|(key, _)| key.clone()).collect();
-    while let Some(stuck) = installed.iter().find(|plugin| {
-        loaded.contains(&plugin.key) && plugin.needs.iter().any(|key| !loaded.contains(key))
-    }) {
-        loaded.remove(&stuck.key);
+/// What has to be switched on before Claude Code loads this plugin: what it needs, and
+/// what those plugins need in turn. Empty if we do not know what is on.
+fn missing(plugin: &Installed, installed: &[Installed], settings: Option<&Value>) -> Vec<String> {
+    let Some(settings) = settings else {
+        return Vec::new();
+    };
+    let mut to_check = plugin.needs.clone();
+    let mut checked = BTreeSet::new();
+    let mut missing = Vec::new();
+    while let Some(key) = to_check.pop() {
+        if !checked.insert(key.clone()) {
+            continue;
+        }
+        if settings["enabledPlugins"][&key] != true {
+            missing.push(key);
+        } else if let Some(needed) = installed.iter().find(|other| other.key == key) {
+            to_check.extend(needed.needs.clone());
+        }
+        // Another one that is on is no problem. It is of a kind that we do not list, or
+        // Claude Code still has to download it.
     }
-    loaded
+    missing
 }
 
 impl Installed {
-    fn new(key: String, root: PathBuf, entry: Value) -> Self {
-        let manifest = json_file(&root.join(".claude-plugin").join("plugin.json"));
-        let (own, added) = if manifest.is_object() {
-            (manifest, entry)
-        } else {
-            (entry, Value::Null)
-        };
-        let needs = dependencies(&key, &[&own, &added]);
-        Installed {
+    fn new(key: String, root: PathBuf, limit: PathBuf, entry: Value) -> Self {
+        let mut plugin = Installed {
             key,
-            limit: root.clone(),
             root,
+            limit,
             synced: false,
-            own,
-            added,
-            needs,
+            own: entry,
+            added: Value::Null,
+            needs: Vec::new(),
+        };
+        let manifest = plugin.inside(".claude-plugin/plugin.json");
+        let manifest = manifest.map(|file| json_file(&file)).unwrap_or_default();
+        if manifest.is_object() {
+            // The marketplace then only adds to it.
+            plugin.added = std::mem::replace(&mut plugin.own, manifest);
         }
+        plugin.needs = dependencies(&plugin.key, &[&plugin.own, &plugin.added]);
+        plugin
     }
 
     /// Without the marketplace, unless two marketplaces have a plugin of that name.
@@ -281,8 +287,8 @@ impl Installed {
         }
     }
 
-    /// Commands and agents are Markdown files. Their usual folder only counts when
-    /// the plugin does not say where they are.
+    /// The names of commands or agents, which are Markdown files. Their usual folder only
+    /// counts when the plugin does not say where they are.
     fn files(&self, key: &str) -> Vec<String> {
         let usual = Value::from(key);
         let own = Some(&self.own[key]).filter(|own| !own.is_null());
@@ -293,9 +299,9 @@ impl Installed {
                 paths => {
                     for path in self.paths(paths) {
                         if path.is_dir() {
-                            markdown_files(&path, "", &mut names);
+                            files_in(&path, "", key, &mut names);
                         } else {
-                            names.extend(name_of(&path).strip_suffix(".md").map(str::to_string));
+                            names.extend(file_name(&path, key));
                         }
                     }
                 }
@@ -455,30 +461,37 @@ fn json_file(path: &Path) -> Value {
     serde_json::from_str(without_bom(&text)).unwrap_or_default()
 }
 
-/// The `.md` files in a folder. As in Claude Code, those deeper in it are named
-/// `folder:file`, and links to other folders are not followed.
-fn markdown_files(path: &Path, folder: &str, names: &mut Vec<String>) {
-    let in_folder = |name: &str| match folder {
-        "" => name.to_string(),
+/// Adds the names of all commands or agents in a folder. As in Claude Code, those deeper
+/// in it are called `folder:name`, and links to other folders are not followed.
+fn files_in(path: &Path, folder: &str, key: &str, names: &mut Vec<String>) {
+    let in_folder = |name: String| match folder {
+        "" => name,
         _ => format!("{folder}:{name}"),
     };
     for entry in fs::read_dir(path).into_iter().flatten().flatten() {
         let path = entry.path();
-        let name = name_of(&path);
-        if path.is_dir() {
-            if !path.is_symlink() {
-                markdown_files(&path, &in_folder(&name), names);
-            }
-        } else if let Some(name) = name.strip_suffix(".md") {
-            // A skill among the commands is called like its folder.
-            let is_skill = name == "SKILL" && !folder.is_empty();
-            names.push(if is_skill {
-                folder.to_string()
-            } else {
-                in_folder(name)
-            });
+        if !path.is_dir() {
+            names.extend(file_name(&path, key).map(in_folder));
+        } else if path.is_symlink() {
+            continue;
+        } else if key == "commands" && path.join(skill_file::FILE_NAME).is_file() {
+            // This is a skill, whatever else is in the folder.
+            names.push(in_folder(name_of(&path)));
+        } else {
+            files_in(&path, &in_folder(name_of(&path)), key, names);
         }
     }
+}
+
+/// `None` if it is not a Markdown file. An agent can have another name in its text.
+fn file_name(path: &Path, key: &str) -> Option<String> {
+    let name = name_of(path).strip_suffix(".md")?.to_string();
+    let own_name = if key == "agents" {
+        skill_file::name_in(path)
+    } else {
+        None
+    };
+    Some(own_name.unwrap_or(name))
 }
 
 fn name_of(path: &Path) -> String {

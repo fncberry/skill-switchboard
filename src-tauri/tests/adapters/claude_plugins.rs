@@ -215,7 +215,8 @@ fn plugins_that_do_not_load_are_not_said_to_be_on() {
     values(&home, settings.clone());
 
     assert_eq!(plugin(&home, "addon").missing, names(&["base"]));
-    assert_eq!(plugin(&home, "top").missing, names(&["addon"]));
+    // "addon" is on, so naming that would not help.
+    assert_eq!(plugin(&home, "top").missing, names(&["base"]));
     let not_installed = names(&["far@away", "gone@market"]);
     assert_eq!(plugin(&home, "lost").missing, not_installed);
     assert_eq!(home.find(TOOL, "last").state, SkillState::NotLoaded);
@@ -350,14 +351,21 @@ fn commands_and_agents_of_the_same_name_are_all_listed() {
         "commands/web/move.md",
         "commands/ship/SKILL.md",
         "commands/notes.txt",
+        // Belongs to the skill "ship".
+        "commands/ship/notes.md",
         "agents/check/deep/text.md",
         "agents/text.md",
     ] {
         home.write(&format!("cache/tools/{file}"), "");
     }
+    let other_name = "---\nname: reviewer\ndescription: Demo\n---\n";
+    home.write("cache/tools/agents/check/01-first.md", other_name);
     let parts = plugin(&home, "tools").parts;
     assert_eq!(parts.commands, names(&["db:move", "ship", "web:move"]));
-    assert_eq!(parts.agents, names(&["check:deep:text", "text"]));
+    assert_eq!(
+        parts.agents,
+        names(&["check:deep:text", "check:reviewer", "text"])
+    );
 }
 
 /// The name of its folder is only a version, which other plugins have too.
@@ -403,6 +411,8 @@ fn links_in_a_plugin_lead_no_further_than_in_claude_code() {
     home.link("market/tools/skills/far", "private/far");
     home.folder("cache/alone");
     home.link("cache/alone/agents", "private");
+    home.write("private/plugin.json", r#"{"description": "Far away"}"#);
+    home.link("cache/alone/.claude-plugin", "private");
 
     let parts = plugin(&home, "tools").parts;
     assert_eq!(parts.agents, names(&["near"]));
@@ -410,7 +420,9 @@ fn links_in_a_plugin_lead_no_further_than_in_claude_code() {
     let skills = home.report(TOOL).skills;
     let folders: Vec<_> = skills.iter().map(|skill| skill.folder.as_str()).collect();
     assert_eq!(folders, ["near"]);
-    assert_eq!(plugin(&home, "alone").parts.agents, names(&[]));
+    let alone = plugin(&home, "alone");
+    assert_eq!(alone.parts.agents, names(&[]));
+    assert_eq!(alone.description, None);
 }
 
 #[test]

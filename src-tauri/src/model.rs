@@ -127,8 +127,8 @@ pub struct Plugin {
     pub read_only: Option<ReadOnly>,
     pub pinned: bool,
     pub parts: PluginParts,
-    /// Plugins it needs that are off, missing or not loaded. The tool does not load
-    /// it as long as there are any.
+    /// What has to be on before the tool loads it: plugins it needs, or that those need,
+    /// which are off or not there.
     pub missing: Vec<String>,
     /// Plugins that are on and need this one.
     pub needed_by: Vec<String>,
