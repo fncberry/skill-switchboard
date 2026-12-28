@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "./App";
@@ -171,7 +171,12 @@ test("restoring asks first, then sends only the name of the tool", async () => {
   expect(sent).toEqual([]);
 
   await userEvent.click(await restoreLast());
-  await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+  const restore = screen.getByRole("button", { name: "되돌리기" });
+  // The second click of a double click that began on the button before is no answer.
+  fireEvent.click(restore, { detail: 2 });
+  fireEvent.click(screen.getByRole("button", { name: "취소" }), { detail: 2 });
+  expect(sent).toEqual([]);
+  await userEvent.click(restore);
   expect(sent).toEqual([{ tool: "claude-code" }]);
   await waitFor(async () => expect(await switchOf("a")).toBeChecked());
   expect(await restoreLast()).toHaveFocus();

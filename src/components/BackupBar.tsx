@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { openBackups, type ToolReport } from "../api";
 import { useMessages } from "../i18n";
@@ -33,13 +33,18 @@ export function BackupBar({ report, busy, onRestore }: Props) {
         <p id={QUESTION_ID} className="min-w-56 flex-1 text-ink">
           {text.restoreQuestion(settingsFile, time)}
         </p>
-        <div className="flex flex-wrap gap-2">
-          {/* This order, so that a double click on the button before cannot hit "restore". */}
-          <Button autoFocus aria-describedby={QUESTION_ID} onClick={close}>
+        {/* On the right and in this order, so that "restore" is not where the button before was. */}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button
+            autoFocus
+            aria-describedby={QUESTION_ID}
+            onClick={(event) => !isSecondClick(event) && close()}
+          >
             {text.cancel}
           </Button>
           <Button
-            onClick={() => {
+            onClick={(event) => {
+              if (isSecondClick(event)) return;
               close();
               onRestore();
             }}
@@ -57,7 +62,7 @@ export function BackupBar({ report, busy, onRestore }: Props) {
         {configError ? text.restoreByHand : time ? text.lastBackup(time) : text.noBackup}
         {openFailed && <span role="alert"> {text.openBackupsFailed}</span>}
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="ml-auto flex flex-wrap gap-2">
         {time && (
           <Button ref={askButton} onClick={() => !busy && setAsking(true)} aria-disabled={busy}>
             {text.restoreLast}
@@ -77,6 +82,9 @@ export function BackupBar({ report, busy, onRestore }: Props) {
     </Bar>
   );
 }
+
+/** The second half of a double click on the button before is not an answer. */
+const isSecondClick = (event: MouseEvent) => event.detail > 1;
 
 /** High enough from the start, so that the first backup does not resize the page. */
 function Bar({
