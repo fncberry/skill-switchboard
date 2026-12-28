@@ -1,6 +1,6 @@
 import { useId } from "react";
-import type { Skill, ToolReport } from "../api";
-import { sourceLabel, useMessages } from "../i18n";
+import type { Plugin, Skill, ToolReport } from "../api";
+import { pluginReason, sourceLabel, useMessages } from "../i18n";
 import { canChange, type Entry, isPinned, type Pending, shownState, TOOL_NAMES } from "../tools";
 import { PinButton } from "./PinButton";
 import { ReadOnlyState } from "./StateWord";
@@ -51,6 +51,7 @@ export function SkillPage({ entry, tools, report, pending, onChange, onPin }: Pr
               titleId={titleId}
               tool={TOOL_NAMES[report.tool]}
               skill={skill}
+              plugin={report.plugins.find(({ name }) => name === skill.plugin)}
               together={together}
               ownDescription={differs}
               pending={pending}
@@ -72,6 +73,8 @@ interface PartProps {
   titleId: string;
   tool: string;
   skill: Skill;
+  /** What the skill came with. */
+  plugin: Plugin | undefined;
   /** All skills with this folder name in the same tool. */
   together: Skill[];
   /** The tools do not have the same description. */
@@ -81,7 +84,7 @@ interface PartProps {
 }
 
 function ToolPart(props: PartProps) {
-  const { titleId, tool, skill, together, ownDescription, pending, onChange } = props;
+  const { titleId, tool, skill, plugin, together, ownDescription, pending, onChange } = props;
   const text = useMessages();
   const id = useId();
   const source = sourceLabel(text, skill);
@@ -120,7 +123,11 @@ function ToolPart(props: PartProps) {
       )}
       {skill.problem && <p className="mt-1 text-bad">{text.problem[skill.problem]}</p>}
       {skill.readOnly && (
-        <p className="mt-1 text-soft">{text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}</p>
+        <p className="mt-1 text-soft">
+          {/* Not all plugins can be switched here, either. */}
+          {(plugin && pluginReason(text, plugin)) ??
+            text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}
+        </p>
       )}
       {canChange(skill) && skill.locations.length > 1 && (
         <p className="mt-1 text-soft">{text.sameName(skill.locations.length)}</p>

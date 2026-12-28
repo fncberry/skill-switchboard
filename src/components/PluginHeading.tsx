@@ -6,6 +6,13 @@ import { MARK } from "./Rows";
 import { Lock, StateWord } from "./StateWord";
 import { Switch } from "./Switch";
 
+/** Several hooks can be for the same event, which is then there several times. */
+const withoutRepeats = (names: string[]) =>
+  [...new Set(names)].map((name) => {
+    const count = names.filter((other) => other === name).length;
+    return count > 1 ? `${name} (${count})` : name;
+  });
+
 /** Everything that goes on and off with a plugin, without the kinds it has none of. */
 export function partsOf(text: Messages, { skills, plugin }: PluginLine) {
   const { commands, agents, hooks, mcpServers, lspServers } = plugin.parts;
@@ -19,7 +26,10 @@ export function partsOf(text: Messages, { skills, plugin }: PluginLine) {
   };
   return (Object.keys(names) as (keyof typeof names)[])
     .filter((part) => names[part].length > 0)
-    .map((part) => ({ count: text.partCount[part](names[part].length), names: names[part] }));
+    .map((part) => ({
+      count: text.partCount[part](names[part].length),
+      names: withoutRepeats(names[part]),
+    }));
 }
 
 interface Props {
@@ -72,7 +82,12 @@ export function PluginHeading(props: Props) {
         </button>
       )}
       <h2 className="col-start-2 flex min-w-0 items-center gap-1.5 text-small text-on">
-        {plugin.pinned && <Icon name="pin" className="size-3" />}
+        {plugin.pinned && (
+          <>
+            <Icon name="pin" className="size-3" />
+            <span className="sr-only">{text.category.pinned}</span>
+          </>
+        )}
         <button
           type="button"
           data-step="line"

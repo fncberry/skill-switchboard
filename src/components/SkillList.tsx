@@ -225,6 +225,7 @@ function SkillRow({
   // Pinned skills can be switched right here in the tab for all tools, too.
   const switchable = report || isPinned(entry) ? places : [];
   const isSplit = switchable.length > 1;
+  const ownNameIds = mark ? `${nameId} ${markId}` : nameId;
   const control = ({ report, skill }: (typeof places)[number], labelledBy: string) =>
     canChange(skill) ? (
       <Switch
@@ -236,7 +237,9 @@ function SkillRow({
         onChange={(on) => pending[skill.id] === undefined && onChange(report, skill, on)}
       />
     ) : (
-      <span className="flex h-8 shrink-0 items-center gap-1.5 text-note text-soft">
+      // As wide as the longest word, so that a title never needs another line when a plugin
+      // is switched. That would move the lines below.
+      <span className="flex h-8 min-w-28 shrink-0 items-center justify-end gap-1.5 text-note text-soft">
         <StateWord state={shownState(skill, pending)} />
         <Lock />
       </span>
@@ -267,14 +270,16 @@ function SkillRow({
           <ul className="pb-1 pl-3.5 text-note text-soft">
             {switchable.map((place, index) => {
               const { report, skill } = place;
-              const isTwice = entry.byTool[report.tool]!.length > 1;
+              const label = sourceLabel(text, skill);
+              const inTool = entry.byTool[report.tool]!;
+              const alike = inTool.filter((other) => sourceLabel(text, other) === label);
               return (
                 <li key={skill.id} className="flex items-center justify-between gap-2">
                   <span id={`${nameId}-${index}`} className="min-w-0 truncate">
                     {TOOL_NAMES[report.tool]}
-                    {isTwice && ` · ${sourceLabel(text, skill)}`}
+                    {inTool.length > 1 && ` · ${alike.length > 1 ? skill.locations[0] : label}`}
                   </span>
-                  {control(place, `${nameId} ${nameId}-${index}`)}
+                  {control(place, `${ownNameIds} ${nameId}-${index}`)}
                 </li>
               );
             })}
@@ -282,7 +287,7 @@ function SkillRow({
         )
       }
     >
-      {switchable.length === 1 && control(switchable[0], mark ? `${nameId} ${markId}` : nameId)}
+      {switchable.length === 1 && control(switchable[0], ownNameIds)}
     </Row>
   );
 }

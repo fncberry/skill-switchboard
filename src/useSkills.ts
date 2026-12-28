@@ -97,7 +97,15 @@ export function useSkills() {
 
   /** Rejects when it could not be saved. */
   const pin = (ids: string[], on: boolean) =>
-    inOrder(async () => setOverview(await setPinned(ids, on)));
+    inOrder(async () => {
+      try {
+        setOverview(await setPinned(ids, on));
+      } catch (error) {
+        // It may be gone, so read the lists again.
+        await listTools().then(setOverview, () => {});
+        throw error;
+      }
+    });
 
   const restore = async (report: ToolReport) => {
     setRestoring(true);

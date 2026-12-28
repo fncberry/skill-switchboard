@@ -196,7 +196,9 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     found.find(({ key }) => key === selected.key) ??
     // The same skill, picked in another tab.
     found.find(({ folder }) => folder === selected.folder) ??
-    found.find((line) => !hasPlugin(line)) ??
+    // Not a skill of a pinned plugin, because those start folded.
+    categories.find(({ line, entries }) => entries.length > 0 && !line?.plugin.pinned)
+      ?.entries[0] ??
     found[0];
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was
@@ -391,7 +393,9 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           {unsaved && (
             <Notice kind="problem" onClose={() => setUnsaved(null)}>
               <p className="font-semibold">{text[unsaved.message]}</p>
-              <p className="mt-1 select-text">{detailOf(unsaved.error)}</p>
+              <p className="mt-1 select-text">
+                {detailOf(unsaved.error) ?? text.changeError[unsaved.error.kind]("")}
+              </p>
             </Notice>
           )}
         </div>

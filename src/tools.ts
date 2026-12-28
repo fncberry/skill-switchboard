@@ -208,6 +208,9 @@ export function countSkills(entries: Entry[], tools: ToolReport[]) {
       ? null
       : entries.filter(({ skills }) => skills.some(isOn)).length,
     total: entries.length,
-    changeable: entries.filter(({ skills }) => skills.some(canChange)).length,
+    /** Plugins too, because the filter with this number also shows those. */
+    changeable:
+      entries.filter(({ skills }) => skills.some(canChange)).length +
+      tools.flatMap(({ plugins }) => plugins).filter(canChange).length,
   };
 }

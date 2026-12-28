@@ -88,6 +88,13 @@ test("a row counts as on or changeable if that is so in any tool", () => {
   const configError = { file: "~/x", position: null, message: "broken" };
   const broken = [tools[0], { ...tools[1], configError }];
   expect(countSkills(groups, broken).on).toBeNull();
+
+  // The filter with this number shows plugins as well.
+  const plugins = [plugin("a"), plugin("b", { readOnly: "account" })];
+  expect(countSkills(groups, [{ ...tools[0], plugins }])).toMatchObject({
+    total: 3,
+    changeable: 3,
+  });
 });
 
 test("skills are sorted by where they come from, and stay there when switched", () => {

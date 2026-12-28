@@ -132,6 +132,54 @@ test("a pinned plugin comes after the pinned skills, folded, with its switch", a
   );
 });
 
+test("a plugin says that it is pinned, also to a screen reader", async () => {
+  show("claude-code", tools(pinned));
+  const heading = await screen.findByRole("heading", { level: 2, name: /플러그인 · tools/ });
+  expect(heading).toHaveTextContent("고정플러그인 · tools");
+  expect(screen.getByRole("heading", { level: 2, name: /플러그인 · kit/ })).not.toHaveTextContent(
+    "고정",
+  );
+});
+
+test("the app does not open on a skill that is folded away in a pinned plugin", async () => {
+  const review = skillOf("tools", "review");
+  const reports = [
+    report({ skills: [review, inTool("claude", "zebra")], plugins: [plugin("tools", pinned)] }),
+  ];
+  show("claude-code", reports);
+  expect((await order())[0]).toBe("플러그인 · tools");
+  expect(page().getByRole("heading", { level: 2, name: "zebra" })).toBeVisible();
+});
+
+test("pinned skills with the same folder name in one tool are told apart by their folder", async () => {
+  const at = (id: string, changes = {}) =>
+    skill("tidy", { id, locations: [`~/skills/${id}/tidy`], pinned: true, ...changes });
+  const sent = show("all", [report({ skills: [at("a"), at("b"), at("c", { source: "shared" })] })]);
+  await userEvent.click(
+    await screen.findByRole("switch", { name: "tidy Claude Code · ~/skills/b/tidy" }),
+  );
+  expect(sent).toEqual([{ id: "b", on: false }]);
+  expect(screen.getByRole("switch", { name: "tidy Claude Code · 공유" })).toBeChecked();
+});
+
+test("pinned skills with the same title are told apart by their mark", async () => {
+  const both = (folder: string) => ({ ...pinned, name: "tidy", folder });
+  show("all", [
+    report({ skills: [skill("a", both("a")), skill("b", both("b"))] }),
+    report({ tool: "codex", skills: [inTool("codex", "a", both("a"))] }),
+  ]);
+  expect(await screen.findByRole("switch", { name: "tidy a Claude Code" })).toBeVisible();
+  expect(screen.getByRole("switch", { name: "tidy a Codex" })).toBeVisible();
+  expect(screen.getByRole("switch", { name: "tidy b" })).toBeVisible();
+});
+
+test("a skill that is gone cannot be pinned, and that is said", async () => {
+  show("claude-code", tools(), { refuse: { kind: "not-found" } });
+  await select("apple");
+  await userEvent.click(pinButton());
+  expect(await screen.findByRole("alert")).toHaveTextContent(/더 이상 찾을 수 없어요/);
+});
+
 test("a pin that cannot be saved says so and changes nothing", async () => {
   const refuse = { kind: "failed", file: "~/state.json", message: "disk full" } as const;
   show("claude-code", tools(), { refuse });

@@ -2,7 +2,17 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { Plugin, ToolReport } from "./api";
-import { list, page, plugin, report, row, showSwitchable, skill, skillOf } from "./test-app";
+import {
+  list,
+  page,
+  plugin,
+  report,
+  row,
+  select,
+  showSwitchable,
+  skill,
+  skillOf,
+} from "./test-app";
 
 const PARTS = {
   commands: ["ship"],
@@ -99,6 +109,13 @@ test("a plugin that others need says so, and why it stays on", async () => {
   expect(page().queryByText(NOTICE)).toBeNull();
 });
 
+test("a plugin that is off is not said to be in use", async () => {
+  showSwitchable(withTools({ state: "off", neededBy: ["addon"] }));
+  await userEvent.click(await heading());
+  expect(page().getByRole("switch", { name: "tools Claude Code" })).not.toBeChecked();
+  expect(page().queryByText(/이 플러그인을 쓰고 있어요/)).toBeNull();
+});
+
 test("a plugin that does not load without another one is not simply on", async () => {
   showSwitchable(withTools({ missing: ["base"] }));
   expect(await screen.findByText("필요한 플러그인이 꺼짐 ·")).toBeVisible();
@@ -116,6 +133,19 @@ test("a plugin that cannot be switched says why", async () => {
   expect(screen.queryByRole("switch", { name: /tools/ })).toBeNull();
   expect(page().getByText("읽기 전용")).toBeVisible();
   expect(page().getByText(/동기화된 플러그인이에요/)).toBeVisible();
+
+  // The skills in it do not send anyone to a switch that is not there.
+  await select("review");
+  expect(page().getByText(/동기화된 플러그인이에요/)).toBeVisible();
+  expect(page().queryByText(/통째로 켜거나 끄세요/)).toBeNull();
+});
+
+test("every hook counts, also several for the same event", async () => {
+  const hooks = ["PostToolUse", "PostToolUse", "Stop"];
+  showSwitchable(withTools({ parts: { ...PARTS, hooks } }));
+  expect(await screen.findByText(/ · 훅 3 · /)).toBeVisible();
+  await userEvent.click(await heading());
+  expect(page().getByText("PostToolUse (2), Stop")).toBeVisible();
 });
 
 test("a plugin without skills is listed too, and has nothing to fold", async () => {
@@ -150,7 +180,7 @@ test("a plugin can be folded, and is found by its name", async () => {
 
 test("only what can be changed: the plugin, but not its skills", async () => {
   showSwitchable(withTools({}, [plugin("theirs", { readOnly: "account" })]));
-  await userEvent.click(await screen.findByRole("checkbox", { name: "변경 가능한 것만 (1)" }));
+  await userEvent.click(await screen.findByRole("checkbox", { name: "변경 가능한 것만 (2)" }));
   expect(await switchOfPlugin()).toBeVisible();
   expect((await list()).queryByText("review")).toBeNull();
   expect((await list()).queryByText("플러그인 · theirs")).toBeNull();

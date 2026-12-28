@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { useMessages } from "../i18n";
+import { pluginReason, useMessages } from "../i18n";
 import { canChange, isOn, type Pending, type PluginLine, shownState, TOOL_NAMES } from "../tools";
 import { PinButton } from "./PinButton";
 import { partsOf } from "./PluginHeading";
@@ -54,19 +54,13 @@ export function PluginPage({ line, pending, onChange, onPin }: Props) {
             <ReadOnlyState state={state} />
           )}
         </div>
-        {plugin.readOnly && (
-          <p className="mt-1 text-soft">
-            {plugin.readOnly === "account"
-              ? text.syncedPlugin
-              : text.readOnlyReason[plugin.readOnly](title)}
-          </p>
-        )}
+        {plugin.readOnly && <p className="mt-1 text-soft">{pluginReason(text, plugin)}</p>}
         {plugin.missing.length > 0 && (
           <p className={`mt-1 ${isOn({ state }) ? "text-bad" : "text-soft"}`}>
             {text.missing(plugin.missing.join(", "))}
           </p>
         )}
-        {plugin.neededBy.length > 0 && (
+        {isOn(plugin) && plugin.neededBy.length > 0 && (
           <p className="mt-1 text-soft">{text.neededBy(plugin.neededBy.join(", "))}</p>
         )}
 
