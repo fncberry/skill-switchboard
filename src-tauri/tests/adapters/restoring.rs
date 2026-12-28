@@ -144,7 +144,8 @@ fn files_the_user_keeps_with_the_backups_are_never_deleted() {
     for step in 0..14 {
         home.switch(tool, "a", step % 2 == 0).unwrap();
     }
-    assert_eq!(fs::read_dir(&folder).unwrap().count(), 10 + 3);
+    // The ten newest, the original, and these three.
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 10 + 1 + 3);
 }
 
 /// Restoring can switch a skill off. The app must still know what it was before.

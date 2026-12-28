@@ -1,7 +1,7 @@
 //! The only file in the app that writes to disk.
 //!
 //! A change goes: read, edit in memory, back up, write a draft next to the
-//! original, read the original once more, then swap the draft in.
+//! file, read the file once more, then swap the draft in.
 
 use std::fs;
 use std::io::{self, ErrorKind, Write};
@@ -76,6 +76,7 @@ fn change(
         if read_if_there(&target).map_err(failed)? != before {
             continue;
         }
+        let original = keep_original(places, &target, before.as_deref())?;
         let swapped = if before.is_some() {
             draft.persist(&target)
         } else {
@@ -83,8 +84,15 @@ fn change(
         };
         match swapped {
             Ok(_) => return Ok(()),
-            Err(error) if error.error.kind() == ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(failed(error.error)),
+            Err(error) => {
+                // Nothing was changed, so the first change is still to come.
+                if let Some(original) = original {
+                    let _ = fs::remove_file(original);
+                }
+                if error.error.kind() != ErrorKind::AlreadyExists {
+                    return Err(failed(error.error));
+                }
+            }
         }
     }
     Err(ChangeError::ChangedMeanwhile)
@@ -201,4 +209,32 @@ fn back_up(places: &Places, file: &Path, text: &str) -> Result<(), ChangeError> 
         let _ = fs::remove_file(old);
     }
     Ok(())
+}
+
+/// Keeps the file as it is before the app changes it for the first time. This
+/// copy is not one of the ten, and is never replaced. `text` is `None` when there
+/// is no file yet. Returns what was written, if anything was.
+fn keep_original(
+    places: &Places,
+    file: &Path,
+    text: Option<&str>,
+) -> Result<Option<PathBuf>, ChangeError> {
+    let folder = own_target(places, &backups::folder_for(places, file))?;
+    let original = folder.join(backups::original_name(file));
+    let no_original = folder.join(backups::NO_ORIGINAL);
+    if original.exists() || no_original.exists() {
+        return Ok(None);
+    }
+    let (kept, text) = match text {
+        Some(text) => (original, text),
+        None => (
+            no_original,
+            "There was no such file before Skill Switchboard first changed it.\n",
+        ),
+    };
+    write_file(&kept, text).map_err(|error| ChangeError::Failed {
+        file: places.display(&kept),
+        message: error.to_string(),
+    })?;
+    Ok(Some(kept))
 }

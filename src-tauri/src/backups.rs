@@ -11,6 +11,12 @@ use crate::paths::{Places, real_path};
 /// is sorting by time.
 const NAME: &str = "0000-00-00T00-00-00.000000Z";
 
+/// The name, before its extension, of the file as it was before the app first
+/// changed it. `list` leaves it out, so it is never deleted.
+pub const ORIGINAL: &str = "original";
+/// Kept instead when there was no file before.
+pub const NO_ORIGINAL: &str = "original-no-file.txt";
+
 pub struct Backup {
     /// When it was made, such as `2026-01-31T09:30:00.000000Z`.
     pub time: String,
@@ -70,15 +76,25 @@ pub fn newest(places: &Places, file: &Path, wanted: impl Fn(&str) -> bool) -> Op
 /// in the right program.
 pub fn new_name(file: &Path) -> String {
     let now = OffsetDateTime::now_utc();
-    let extension = file.extension().unwrap_or_default().to_string_lossy();
-    format!(
-        "{}T{:02}-{:02}-{:02}.{:06}Z.{extension}",
+    let time = format!(
+        "{}T{:02}-{:02}-{:02}.{:06}Z",
         now.date(),
         now.hour(),
         now.minute(),
         now.second(),
         now.microsecond()
-    )
+    );
+    with_extension_of(file, &time)
+}
+
+/// Such as `original.json`.
+pub fn original_name(file: &Path) -> String {
+    with_extension_of(file, ORIGINAL)
+}
+
+fn with_extension_of(file: &Path, name: &str) -> String {
+    let extension = file.extension().unwrap_or_default().to_string_lossy();
+    format!("{name}.{extension}")
 }
 
 fn time_of(backup: &Path) -> Option<String> {

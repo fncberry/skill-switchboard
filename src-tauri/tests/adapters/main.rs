@@ -6,6 +6,7 @@ mod claude_code;
 mod codex;
 mod every_tool;
 mod home;
+mod originals;
 mod real_start;
 mod restoring;
 mod skill_file;
