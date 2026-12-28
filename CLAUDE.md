@@ -17,7 +17,8 @@ Claude Code, Codex, Antigravity의 스킬을 한 화면에서 보고 켜고 끄�
 
 ## 명령
 
-- `npm run app`: 앱 실행 (개발 모드)
+- `npm run app`: 앱 실행 (개발 모드). 실제 홈이라 읽기 전용이다.
+- `npm run app:demo`: 가짜 임시 홈으로 실행. 여기서만 켜고 끌 수 있다. `broken`, `empty`를 붙이면 설정 파일이 깨진 경우와 도구가 없는 경우를 본다.
 - `npm test`: 화면 테스트
 - `npm run test:rust`: Rust 테스트
 - `npm run check`: 타입 검사, clippy, 모든 테스트
