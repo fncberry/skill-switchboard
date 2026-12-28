@@ -134,11 +134,9 @@ test("a pinned plugin comes after the pinned skills, folded, with its switch", a
 
 test("a plugin says that it is pinned, also to a screen reader", async () => {
   show("claude-code", tools(pinned));
-  const heading = await screen.findByRole("heading", { level: 2, name: /플러그인 · tools/ });
-  expect(heading).toHaveTextContent("고정플러그인 · tools");
-  expect(screen.getByRole("heading", { level: 2, name: /플러그인 · kit/ })).not.toHaveTextContent(
-    "고정",
-  );
+  const heading = (name: string) => screen.findByRole("button", { name: `플러그인 · ${name}` });
+  expect(await heading("tools")).toHaveAccessibleDescription("고정 스킬 1");
+  expect(await heading("kit")).not.toHaveAccessibleDescription(/고정/);
 });
 
 test("the app does not open on a skill that is folded away in a pinned plugin", async () => {
@@ -149,6 +147,9 @@ test("the app does not open on a skill that is folded away in a pinned plugin", 
   show("claude-code", reports);
   expect((await order())[0]).toBe("플러그인 · tools");
   expect(page().getByRole("heading", { level: 2, name: "zebra" })).toBeVisible();
+  // A search unfolds everything.
+  await userEvent.type(screen.getByRole("searchbox"), "review");
+  expect(page().getByRole("heading", { level: 2, name: "review" })).toBeVisible();
 });
 
 test("pinned skills with the same folder name in one tool are told apart by their folder", async () => {
@@ -173,11 +174,12 @@ test("pinned skills with the same title are told apart by their mark", async () 
   expect(screen.getByRole("switch", { name: "tidy b" })).toBeVisible();
 });
 
-test("a skill that is gone cannot be pinned, and that is said", async () => {
-  show("claude-code", tools(), { refuse: { kind: "not-found" } });
+test("a skill that is gone cannot be pinned, and leaves the list", async () => {
+  show("claude-code", tools(), { refuse: { kind: "not-found" }, gone: "apple" });
   await select("apple");
   await userEvent.click(pinButton());
   expect(await screen.findByRole("alert")).toHaveTextContent(/더 이상 찾을 수 없어요/);
+  await waitFor(async () => expect((await list()).queryByText("apple")).toBeNull());
 });
 
 test("a pin that cannot be saved says so and changes nothing", async () => {

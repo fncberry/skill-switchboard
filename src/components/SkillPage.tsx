@@ -1,7 +1,15 @@
 import { useId } from "react";
 import type { Plugin, Skill, ToolReport } from "../api";
 import { pluginReason, sourceLabel, useMessages } from "../i18n";
-import { canChange, type Entry, isPinned, type Pending, shownState, TOOL_NAMES } from "../tools";
+import {
+  canChange,
+  type Entry,
+  isOn,
+  isPinned,
+  type Pending,
+  shownState,
+  TOOL_NAMES,
+} from "../tools";
 import { PinButton } from "./PinButton";
 import { ReadOnlyState } from "./StateWord";
 import { WordSwitch } from "./Switch";
@@ -128,6 +136,9 @@ function ToolPart(props: PartProps) {
           {(plugin && pluginReason(text, plugin)) ??
             text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}
         </p>
+      )}
+      {plugin && isOn(plugin) && plugin.missing.length > 0 && (
+        <p className="mt-1 text-bad">{text.missing(plugin.missing.join(", "))}</p>
       )}
       {canChange(skill) && skill.locations.length > 1 && (
         <p className="mt-1 text-soft">{text.sameName(skill.locations.length)}</p>

@@ -85,7 +85,9 @@ export function PluginHeading(props: Props) {
         {plugin.pinned && (
           <>
             <Icon name="pin" className="size-3" />
-            <span className="sr-only">{text.category.pinned}</span>
+            <span id={`${id}-pinned`} className="sr-only">
+              {text.category.pinned}
+            </span>
           </>
         )}
         <button
@@ -93,7 +95,7 @@ export function PluginHeading(props: Props) {
           data-step="line"
           id={`${id}-name`}
           aria-current={current || undefined}
-          aria-describedby={`${id}-parts`}
+          aria-describedby={plugin.pinned ? `${id}-pinned ${id}-parts` : `${id}-parts`}
           tabIndex={current ? 0 : -1}
           onClick={onSelect}
           // Reaches over the whole heading, except for its other two buttons.

@@ -196,9 +196,10 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     found.find(({ key }) => key === selected.key) ??
     // The same skill, picked in another tab.
     found.find(({ folder }) => folder === selected.folder) ??
-    // Not a skill of a pinned plugin, because those start folded.
-    categories.find(({ line, entries }) => entries.length > 0 && !line?.plugin.pinned)
-      ?.entries[0] ??
+    // Not a skill of a pinned plugin, because those start folded. A search unfolds them.
+    categories.find(
+      ({ line, entries }) => entries.length > 0 && (filter.search.trim() || !line?.plugin.pinned),
+    )?.entries[0] ??
     found[0];
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was

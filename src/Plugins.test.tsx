@@ -120,7 +120,12 @@ test("a plugin that does not load without another one is not simply on", async (
   showSwitchable(withTools({ missing: ["base"] }));
   expect(await screen.findByText("필요한 플러그인이 꺼짐 ·")).toBeVisible();
   await userEvent.click(await heading());
-  expect(page().getByText(/필요한 플러그인\(base\)이 꺼져 있거나 없어요/)).toHaveClass("text-bad");
+  const reason = /필요한 플러그인\(base\)이 꺼져 있거나 없어요/;
+  expect(page().getByText(reason)).toHaveClass("text-bad");
+  // Its skills say so too, because a pinned one is not below the heading.
+  await select("review");
+  expect(page().getByText(reason)).toBeVisible();
+  await userEvent.click(await heading());
   // Once it is off that is no longer a problem, but still good to know.
   await userEvent.click(await switchOfPlugin());
   await waitFor(() => expect(screen.queryByText("필요한 플러그인이 꺼짐 ·")).toBeNull());

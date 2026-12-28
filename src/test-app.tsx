@@ -93,13 +93,15 @@ export function show(claude: Partial<ToolReport>, locale = "ko-KR") {
 
 /**
  * Like `show`, but skills can be switched and settings restored. `refuse` makes
- * Rust say no, and `until` makes it wait with its answer.
+ * Rust say no, `until` makes it wait with its answer, and `gone` is a skill that is
+ * no longer there after it said no.
  */
 export function showSwitchable(
   tools: ToolReport[],
   {
     testHome = TEST_HOME as string | null,
     refuse = null as ChangeError | null,
+    gone = "",
     until = Promise.resolve(),
     view = "claude-code" as View,
   } = {},
@@ -129,7 +131,12 @@ export function showSwitchable(
     if (command === "set_pinned") {
       sent.push(payload);
       await until;
-      if (refuse) throw refuse;
+      if (refuse) {
+        const left = ({ folder }: Skill) => folder !== gone;
+        const tools = current.tools.map((tool) => ({ ...tool, skills: tool.skills.filter(left) }));
+        current = { ...current, tools };
+        throw refuse;
+      }
       const { ids, on } = payload as { ids: string[]; on: boolean };
       const all = current.tools.flatMap(({ skills }) => skills);
       const folders = all.filter(({ id }) => ids.includes(id)).map(({ folder }) => folder);
