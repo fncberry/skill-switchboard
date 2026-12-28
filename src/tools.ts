@@ -98,7 +98,7 @@ export function filtered(entries: Entry[], filter: Filter): Entry[] {
 
 /** Where skills come from, in the order of the list. */
 const KINDS = ["own", "anthropic", "account", "plugin", "system"] as const;
-export type Kind = (typeof KINDS)[number];
+type Kind = (typeof KINDS)[number];
 
 export interface Category {
   key: string;

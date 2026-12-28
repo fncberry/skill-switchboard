@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { Skill, ToolReport } from "../api";
-import { useMessages } from "../i18n";
+import { type Messages, sourceLabel, useMessages } from "../i18n";
 import {
   canChange,
   type Category,
@@ -47,12 +47,18 @@ export function SkillList(props: Props) {
   const searching = filter.search.trim() !== "";
   const found = categories.reduce((sum, { entries }) => sum + entries.length, 0);
 
-  // Another tab keeps the selected skill, so bring it into view there.
+  // The selected skill stays selected in another tab and after a search, so bring
+  // it into view there.
   const rows = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const line = rows.current?.querySelector<HTMLElement>("[aria-current]");
+    const line = rows.current?.querySelector("[aria-current]")?.closest("li");
     if (line) rows.current!.scrollTop = line.offsetTop - rows.current!.clientHeight / 3;
-  }, []);
+  }, [searching]);
+
+  const byTitle = new Map<string, Entry[]>();
+  for (const entry of categories.flatMap(({ entries }) => entries)) {
+    byTitle.set(entry.title, [...(byTitle.get(entry.title) ?? []), entry]);
+  }
 
   return (
     <section
@@ -141,6 +147,7 @@ export function SkillList(props: Props) {
                         {...props}
                         entry={entry}
                         current={entry.key === selected?.key}
+                        mark={markOf(text, entry, byTitle.get(entry.title)!, report)}
                       />
                     ))}
                   </ul>
@@ -154,17 +161,28 @@ export function SkillList(props: Props) {
   );
 }
 
+/** Tells an entry from the others with the same title. Null if there are none. */
+function markOf(text: Messages, entry: Entry, alike: Entry[], report?: ToolReport) {
+  if (alike.length === 1) return null;
+  if (!report) return entry.folder;
+  const label = ({ skills }: Entry) => sourceLabel(text, skills[0]);
+  const sourceIsEnough = alike.filter((other) => label(other) === label(entry)).length === 1;
+  return sourceIsEnough ? label(entry) : entry.skills[0].locations[0];
+}
+
 function SkillRow({
   entry,
   current,
+  mark,
   tools,
   report,
   pending,
   onSelect,
   onChange,
-}: Props & { entry: Entry; current: boolean }) {
+}: Props & { entry: Entry; current: boolean; mark: string | null }) {
   const text = useMessages();
   const nameId = useId();
+  const markId = useId();
   const states = entry.skills.map((skill) => shownState(skill, pending));
   const [skill] = entry.skills;
 
@@ -187,23 +205,25 @@ function SkillRow({
       onSelect={() => onSelect(entry)}
       title={<span id={nameId}>{entry.title}</span>}
       note={
-        report ? (
-          <span className="block truncate">
-            {skill.problem ? text.problem[skill.problem] : skill.description}
+        // One line, so that switching a skill cannot move the lines below.
+        <span className="flex gap-2">
+          <span className="truncate">
+            {mark && (
+              <>
+                <span id={markId}>{mark}</span> ·{" "}
+              </>
+            )}
+            {!report ? summary : skill.problem ? text.problem[skill.problem] : skill.description}
           </span>
-        ) : (
-          <>
-            {summary}
-            {entry.differs && <span className="ml-2 text-on">{text.differs}</span>}
-          </>
-        )
+          {!report && entry.differs && <span className="shrink-0 text-on">{text.differs}</span>}
+        </span>
       }
     >
       {report &&
         (canChange(skill) ? (
           <Switch
             state={states[0]}
-            labelledBy={nameId}
+            labelledBy={mark ? `${nameId} ${markId}` : nameId}
             // Reached from its line, so that the page is not 70 stops away.
             tabIndex={current ? 0 : -1}
             // A second click has to wait until the first one is saved.

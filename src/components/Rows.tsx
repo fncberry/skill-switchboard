@@ -45,6 +45,7 @@ export const MARK =
 
 interface RowProps {
   current: boolean;
+  /** Only in color, because thinner letters could need fewer lines. */
   dimmed?: boolean;
   title: ReactNode;
   note: ReactNode;
@@ -69,7 +70,7 @@ export function Row({ current, dimmed = false, title, note, onSelect, children }
         className="min-w-0 flex-1 rounded-control py-1.5 pl-3.5 text-left"
       >
         <span
-          className={`block ${dimmed ? (current ? "text-soft" : "text-off") : "font-semibold"}`}
+          className={`block font-semibold ${dimmed ? (current ? "text-soft" : "text-off") : ""}`}
         >
           {title}
         </span>

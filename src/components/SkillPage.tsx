@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { Skill, ToolReport } from "../api";
-import { type Messages, useMessages } from "../i18n";
+import { sourceLabel, useMessages } from "../i18n";
 import { canChange, type Entry, type Pending, shownState, TOOL_NAMES } from "../tools";
 import { Icon } from "./Icon";
 import { StateWord } from "./StateWord";
@@ -123,7 +123,7 @@ function ToolPart(props: PartProps) {
       {skill.readOnly && (
         <p className="mt-1 text-soft">{text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}</p>
       )}
-      {skill.locations.length > 1 && (
+      {canChange(skill) && skill.locations.length > 1 && (
         <p className="mt-1 text-soft">{text.sameName(skill.locations.length)}</p>
       )}
       <p id={`${id}-folder`} className="mt-1 text-soft select-text">
@@ -136,7 +136,3 @@ function ToolPart(props: PartProps) {
     </section>
   );
 }
-
-/** Where a skill came from, such as "Plugin · tools". */
-const sourceLabel = (text: Messages, { source, plugin }: Skill) =>
-  [text.source[source], plugin].filter(Boolean).join(" · ");

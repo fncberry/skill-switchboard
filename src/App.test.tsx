@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "./App";
@@ -66,6 +66,8 @@ test("two quick clicks on one switch are one change, other switches still work",
   const until = new Promise<void>((resolve) => (answer = resolve));
   const sent = showSwitchable([report({ skills: [skill("a"), skill("b")] })], { until });
   await userEvent.dblClick(await switchOf("a"));
+  // The one on the page is the same switch.
+  await userEvent.dblClick(page().getByRole("switch", { name: "a Claude Code" }));
   await userEvent.click(await switchOf("b"));
   expect(await switchOf("a")).not.toBeChecked();
   expect(await switchOf("b")).not.toBeChecked();
@@ -127,8 +129,32 @@ test("a made-up home is marked as test mode", async () => {
   expect(await screen.findByText("테스트 모드")).toBeVisible();
   expect(screen.getByText(TEST_HOME)).toBeVisible();
   expect(screen.queryByText("실제 설정")).toBeNull();
-  await userEvent.click(screen.getByRole("tab", { name: "설정" }));
-  expect(screen.getByText("테스트 모드")).toBeVisible();
+  for (const tab of screen.getAllByRole("tab")) {
+    await userEvent.click(tab);
+    expect(screen.getByText("테스트 모드")).toBeVisible();
+  }
+});
+
+test("the two modes and what is selected do not look like the rest", async () => {
+  const skills = [skill("a"), skill("b", { state: "off" })];
+  showSwitchable([report({ skills })]);
+  // The bar, because the background alone is too faint.
+  const bar = "before:bg-on";
+  expect(await row("a")).toHaveClass(bar);
+  expect(await row("b")).not.toHaveClass(bar);
+  expect(screen.getByRole("tab", { name: "Claude Code" })).toHaveClass(bar);
+  expect(screen.getByRole("tab", { name: "전체" })).not.toHaveClass(bar);
+  // Skills that are off are paler.
+  const title = async (name: string) => (await list()).getByText(name).parentElement;
+  expect(await title("a")).not.toHaveClass("text-off");
+  expect(await title("b")).toHaveClass("text-off");
+
+  const mode = (name: string) => screen.getByText(name).parentElement!.className;
+  const test = mode("테스트 모드");
+  cleanup();
+  showSwitchable([report({ skills })], { testHome: null });
+  await switchOf("a");
+  expect(mode("실제 설정")).not.toBe(test);
 });
 
 test("the real home says that switches change the real settings", async () => {
@@ -181,6 +207,7 @@ test("restoring asks first, then sends only the name of the tool", async () => {
   await waitFor(async () => expect(await switchOf("a")).toBeChecked());
   expect(await restoreLast()).toHaveFocus();
   expect(screen.getByRole("status")).toHaveTextContent("설정 파일을 되돌렸어요");
+  expect(page().getByText(/^설정 파일을 되돌렸어요/)).toBeVisible();
   expect(screen.queryByText(/재시작/)).toBeNull();
 });
 
@@ -381,6 +408,14 @@ test("the same name in several places is explained, with all folders", async () 
   expect(page().getByText("~/two/both")).toBeVisible();
 });
 
+test("skills that cannot be switched are not said to switch together", async () => {
+  const locations = ["~/one/old", "~/two/old"];
+  show({ skills: [skill("old", { locations, readOnly: "other-folder" })] });
+  await select("old");
+  expect(page().getByText("~/two/old")).toBeVisible();
+  expect(page().queryByText(/함께 켜지고 꺼져요/)).toBeNull();
+});
+
 test("a skill that is not loaded says what is wrong with it", async () => {
   const changes = { description: null, problem: "missing-description" } as const;
   show({ skills: [skill("silent", { ...changes, state: "not-loaded", readOnly: "not-loaded" })] });
@@ -401,6 +436,24 @@ test("the first skill is open at the start, and a click opens another one", asyn
   expect(within(await row("b")).getByRole("button")).toHaveAttribute("aria-current", "true");
   expect(within(await row("a")).getByRole("button")).not.toHaveAttribute("aria-current");
   expect(page().getByRole("switch", { name: "b Claude Code" })).toBeChecked();
+});
+
+test("skills of one tool with the same name can be told apart in the list", async () => {
+  const sent = showSwitchable([
+    report({
+      skills: [
+        skill("one", { name: "review", locations: ["~/skills/one"] }),
+        skill("two", { name: "review", locations: ["~/skills/two"] }),
+        skill("three", { name: "review", source: "shared" }),
+        skill("other"),
+      ],
+    }),
+  ]);
+  await userEvent.click(await switchOf("review ~/skills/two"));
+  expect(sent).toEqual([{ id: "test/two", on: false }]);
+  expect(await switchOf("review ~/skills/one")).toBeChecked();
+  expect(await switchOf("review 공유")).toBeChecked();
+  expect(within(await row("other")).queryByText(/개인|~/)).toBeNull();
 });
 
 test("both switches of a skill are the same one", async () => {

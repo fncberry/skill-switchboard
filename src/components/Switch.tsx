@@ -23,7 +23,8 @@ export function Switch(props: Props) {
     <Base {...props} className="flex h-8 shrink-0 items-center gap-2 text-note text-soft">
       {(wordId) => (
         <>
-          <span id={wordId} className="whitespace-nowrap">
+          {/* Wide enough for "partly on", so that the name next to it does not wrap anew. */}
+          <span id={wordId} className="min-w-13 text-right whitespace-nowrap">
             {text.state[state]}
           </span>
           <span
@@ -50,7 +51,7 @@ export function WordSwitch(props: Props) {
       {(wordId) => (
         <>
           <span
-            className={`${word} ${isOn({ state }) ? "" : "bg-page font-semibold text-ink ring-1 ring-edge"}`}
+            className={`${word} ${isOn({ state }) ? "" : "bg-page font-semibold text-ink outline-1 outline-edge"}`}
           >
             {text.state.off}
           </span>
@@ -60,7 +61,7 @@ export function WordSwitch(props: Props) {
               state === "on"
                 ? "bg-on font-semibold text-on-ink"
                 : state === "partial"
-                  ? "bg-page font-semibold text-on ring-2 ring-on ring-inset"
+                  ? "bg-page font-semibold text-on outline-2 -outline-offset-2 outline-on"
                   : ""
             }`}
           >

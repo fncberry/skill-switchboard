@@ -53,6 +53,7 @@ test("a switch changes one tool and leaves the others", async () => {
   // Still on somewhere.
   expect(screen.getByText("2개 중 2개가 한 도구 이상에서 켜짐")).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("Codex를 재시작해야 적용돼요.");
+  expect(page().getByText("Codex를 재시작해야 적용돼요.")).toBeVisible();
 });
 
 test("a line says so when a skill is on nowhere, or when that is unknown", async () => {
@@ -133,6 +134,22 @@ test("one tool can have the same folder name twice", async () => {
   expect(page().getByText("읽기 전용")).toBeVisible();
   expect(page().getByRole("switch", { name: "tidy Codex ~/a/tidy" })).toBeChecked();
   expect(page().getByRole("switch", { name: "tidy Codex ~/b/tidy" })).toBeChecked();
+});
+
+test("every broken settings file is named", async () => {
+  const broken = (file: string) => ({ configError: { file, position: null, message: "broken" } });
+  show([report(broken("~/settings.json")), report({ tool: "codex", ...broken("~/config.toml") })]);
+  const alerts = await screen.findAllByRole("alert");
+  expect(alerts).toHaveLength(2);
+  expect(alerts[0]).toHaveTextContent("~/settings.json");
+  expect(alerts[1]).toHaveTextContent("~/config.toml");
+});
+
+test("different skills with the same name show their folder names", async () => {
+  const copy = inTool("claude", "review-copy", { name: "review" });
+  show([report({ skills: [inTool("claude", "review"), copy] })]);
+  expect(await names()).toEqual(["review", "review"]);
+  expect((await list()).getByText("review-copy")).toBeVisible();
 });
 
 test("a missing tool keeps its tab, a broken one says so", async () => {
