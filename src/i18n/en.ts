@@ -150,7 +150,7 @@ export const en: Messages = {
   themeHelp: "Light or dark follows the setting of your operating system.",
   themeFailed: "The theme could not be saved.",
   foldersHelp:
-    "These are the folders the app reads now. If CLAUDE_CONFIG_DIR or CODEX_HOME is only set in a shell profile, an app started from its icon cannot see it, so pick the folder yourself. This does not change which folder the tool uses.",
+    "This is the folder the app reads now. If CLAUDE_CONFIG_DIR or CODEX_HOME is only set in a shell profile, an app started from its icon cannot see it, so pick the folder yourself. This does not change which folder the tool uses.",
   folderSource: {
     default: () => "Default location",
     variable: (tool) =>

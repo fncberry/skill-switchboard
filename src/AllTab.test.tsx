@@ -79,7 +79,7 @@ test("failures say which tool they are about", async () => {
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Codex: tidy 스킬을 바꾸지 못해서");
   expect(alert).toHaveTextContent("~/config.toml");
-  expect(alert.closest(".absolute")).toHaveClass("bottom-3");
+  expect(alert.closest(".absolute")).toHaveClass("bottom-0");
   await userEvent.click(within(alert).getByRole("button", { name: "닫기" }));
   expect(screen.queryByRole("alert")).toBeNull();
 });

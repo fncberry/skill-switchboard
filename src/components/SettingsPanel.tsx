@@ -22,8 +22,8 @@ interface Props {
   /** Resolves when the lists are up to date, and rejects with a FolderError. */
   onPickFolder: (tool: ToolId) => Promise<void>;
   onForgetFolder: (tool: ToolId) => Promise<void>;
-  onLanguage: (language: Language | null) => Promise<void>;
-  onTheme: (theme: Theme) => Promise<void>;
+  onLanguage: (language: Language | null) => void;
+  onTheme: (theme: Theme) => void;
 }
 
 /** Built like the lists of skills: what can be set on the left, its page on the right. */
@@ -59,7 +59,6 @@ export function SettingsPanel(props: Props) {
           options={languages}
           selected={overview.language}
           onChoose={onLanguage}
-          failure={text.languageFailed}
         />
       ),
     },
@@ -78,7 +77,6 @@ export function SettingsPanel(props: Props) {
             }))}
             selected={overview.theme}
             onChoose={onTheme}
-            failure={text.themeFailed}
           />
           <p className="mt-4 text-small text-soft">{text.themeHelp}</p>
         </>
@@ -135,8 +133,9 @@ export function SettingsPanel(props: Props) {
           </ul>
         </Rows>
       </section>
-      <section aria-label={title} className="min-h-0 overflow-y-auto px-7.5 py-6.5 max-wide:p-5">
-        <div className="max-w-text">
+      <section aria-label={title} className="min-h-0 overflow-y-auto px-7.5 pt-6.5 max-wide:p-5">
+        {/* The space below lets the end scroll out from under a notice. */}
+        <div className="max-w-text pb-36">
           <h2 className="text-title font-semibold">{title}</h2>
           {page}
         </div>
@@ -149,40 +148,27 @@ interface ChoicesProps<T> {
   title: string;
   options: { value: T; label: string; sample?: ReactNode }[];
   selected: T;
-  onChoose: (value: T) => Promise<void>;
-  /** Said when the choice could not be saved. */
-  failure: string;
+  onChoose: (value: T) => void;
 }
 
-function Choices<T>({ title, options, selected, onChoose, failure }: ChoicesProps<T>) {
+function Choices<T>({ title, options, selected, onChoose }: ChoicesProps<T>) {
   const name = useId();
-  const [failed, setFailed] = useState(false);
   return (
     <fieldset className="mt-4">
       <legend className="sr-only">{title}</legend>
       {options.map(({ value, label, sample }) => (
-        <label key={label} className="flex items-center gap-2.5 py-2">
+        <label key={String(value)} className="flex items-center gap-2.5 py-2">
           <input
             type="radio"
             name={name}
             checked={selected === value}
-            onChange={() =>
-              onChoose(value).then(
-                () => setFailed(false),
-                () => setFailed(true),
-              )
-            }
+            onChange={() => onChoose(value)}
             className="size-4 accent-on"
           />
           {sample}
           {label}
         </label>
       ))}
-      {failed && (
-        <p role="alert" className="mt-2 text-bad">
-          {failure}
-        </p>
-      )}
     </fieldset>
   );
 }
@@ -193,7 +179,7 @@ function Swatch({ theme }: { theme: Theme }) {
     <span
       aria-hidden
       data-theme={theme}
-      className="flex h-6 overflow-hidden rounded-small border border-edge *:w-3.5"
+      className="flex h-6 overflow-hidden rounded-small border border-edge forced-color-adjust-none *:w-3.5"
     >
       <span className="bg-side" />
       <span className="bg-page" />

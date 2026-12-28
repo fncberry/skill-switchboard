@@ -280,7 +280,7 @@ test("notices never move the list or the page", async () => {
   const alert = await screen.findByRole("alert");
   expect(await layout()).toEqual(before);
   // It lies on top of the page instead of taking up space.
-  expect(alert.parentElement).toHaveClass("absolute", "bottom-3");
+  expect(alert.parentElement).toHaveClass("absolute", "bottom-0");
   await userEvent.click(within(alert).getByRole("button", { name: "닫기" }));
   expect(screen.queryByRole("alert")).toBeNull();
   expect(await layout()).toEqual(before);
@@ -293,7 +293,7 @@ test("the restart notice does not move them either", async () => {
   await userEvent.click(await switchOf("a"));
   const close = await screen.findByRole("button", { name: "닫기" });
   expect(await layout()).toEqual(before);
-  expect(close.closest(".absolute")).toHaveClass("bottom-3");
+  expect(close.closest(".absolute")).toHaveClass("bottom-0");
 });
 
 test("a settings file that turns out to be broken is reported below the page", async () => {
@@ -438,6 +438,57 @@ test("the first skill is open at the start, and a click opens another one", asyn
   expect(page().getByRole("switch", { name: "b Claude Code" })).toBeChecked();
 });
 
+test("a skill that was switched on its page stays there", async () => {
+  showSwitchable([report({ skills: [skill("a"), skill("z")] })], { view: "all" });
+  // Nobody clicked on this line, but its page is open.
+  await userEvent.type(await screen.findByRole("searchbox"), "z");
+  await userEvent.click(page().getByRole("switch", { name: "z Claude Code" }));
+  await userEvent.clear(screen.getByRole("searchbox"));
+  expect(screen.getByRole("heading", { name: "z" })).toBeVisible();
+  await waitFor(() => expect(page().getByRole("switch")).not.toBeChecked());
+});
+
+test("the open skill stays open in another tab, even if it was never clicked", async () => {
+  const codex = [skill("a", { id: "codex/a" }), skill("b", { id: "codex/b" })];
+  show({});
+  mockIPC(() =>
+    overview([report({ skills: [skill("b")] }), report({ tool: "codex", skills: codex })]),
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "새로고침" }));
+  expect(await screen.findByRole("heading", { name: "b" })).toBeVisible();
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  expect(screen.getByRole("heading", { name: "b" })).toBeVisible();
+});
+
+test("a picked skill that a search or a tab does not show stays the picked one", async () => {
+  const codex = [skill("one", { id: "codex/one" })];
+  showSwitchable([
+    report({ skills: [skill("one"), skill("two")] }),
+    report({ tool: "codex", skills: codex }),
+  ]);
+  await select("two");
+  await userEvent.type(screen.getByRole("searchbox"), "one");
+  expect(screen.getByRole("heading", { name: "one" })).toBeVisible();
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  await userEvent.clear(screen.getByRole("searchbox"));
+  expect(screen.getByRole("heading", { name: "two" })).toBeVisible();
+});
+
+test("a new skill does not take the place of the one that is being switched", async () => {
+  let skills = [skill("b"), skill("c")];
+  mockIPC((command) => {
+    if (command === "os_language") return "ko-KR";
+    if (command === "set_enabled") skills = [skill("a"), skill("b", { state: "off" }), skill("c")];
+    return overview([report({ skills })]);
+  });
+  render(<App initialView="claude-code" />);
+  await switchOf("b");
+  await userEvent.click(page().getByRole("switch", { name: "b Claude Code" }));
+  expect(await row("a")).toBeVisible();
+  expect(page().getByRole("switch", { name: "b Claude Code" })).not.toBeChecked();
+});
+
 test("skills of one tool with the same name can be told apart in the list", async () => {
   const sent = showSwitchable([
     report({
@@ -454,6 +505,45 @@ test("skills of one tool with the same name can be told apart in the list", asyn
   expect(await switchOf("review ~/skills/one")).toBeChecked();
   expect(await switchOf("review 공유")).toBeChecked();
   expect(within(await row("other")).queryByText(/개인|~/)).toBeNull();
+});
+
+test("the keyboard stays in the list when a button goes away", async () => {
+  showSwitchable([
+    report({}),
+    report({ tool: "codex", skills: [skill("a"), skill("b")] }),
+    report({ tool: "antigravity", installed: false }),
+  ]);
+  await userEvent.click(await screen.findByRole("tab", { name: "Codex" }));
+  await select("b");
+  await userEvent.click(await switchOf("b"));
+  (await screen.findByRole("button", { name: "닫기" })).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(within(await row("b")).getByRole("button")).toHaveFocus();
+
+  await userEvent.click(screen.getByRole("tab", { name: "Antigravity" }));
+  screen.getByRole("button", { name: "설정에서 폴더 고르기" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect((await list()).getByRole("button", { name: /^Antigravity/ })).toHaveFocus();
+});
+
+test("a refresh that fails says so and keeps the list, and only one runs at a time", async () => {
+  let fail = () => {};
+  let asked = 0;
+  mockIPC((command) => {
+    if (command === "os_language") return "ko-KR";
+    asked += 1;
+    if (asked === 1) return overview([report({ skills: [skill("a")] })]);
+    return new Promise((_, reject) => (fail = () => reject("no home folder")));
+  });
+  render(<App initialView="claude-code" />);
+  await switchOf("a");
+  await userEvent.dblClick(screen.getByRole("button", { name: "새로고침" }));
+  expect(asked).toBe(2);
+  fail();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /목록을 불러오지 못했어요.*no home folder/,
+  );
+  expect(await switchOf("a")).toBeChecked();
 });
 
 test("both switches of a skill are the same one", async () => {

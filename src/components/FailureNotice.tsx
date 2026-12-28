@@ -1,4 +1,4 @@
-import type { ToolId } from "../api";
+import { detailOf, type ToolId } from "../api";
 import { useMessages } from "../i18n";
 import { TOOL_NAMES } from "../tools";
 import type { Failure } from "../useSkills";
@@ -15,12 +15,7 @@ interface Props {
 export function FailureNotice({ tool, failure, onClose }: Props) {
   const text = useMessages();
   const { skill, settingsFile, error } = failure;
-  const detail =
-    error.kind === "leads-outside"
-      ? error.target
-      : error.kind === "failed"
-        ? `${error.file} ${error.message}`
-        : null;
+  const detail = detailOf(error);
   return (
     <Notice kind="problem" onClose={onClose}>
       <p className="font-semibold">

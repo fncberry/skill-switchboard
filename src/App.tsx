@@ -1,5 +1,8 @@
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import {
+  asChangeError,
+  type ChangeError,
+  detailOf,
   forgetFolder,
   type Language,
   osLanguage,
@@ -23,6 +26,7 @@ import { messages, MessagesContext, pickLanguage } from "./i18n";
 import {
   categorized,
   countSkills,
+  type Entry,
   type Filter,
   filtered,
   groupSkills,
@@ -30,6 +34,7 @@ import {
   TOOL_NAMES,
   type View,
 } from "./tools";
+import { useKeepFocus } from "./useKeepFocus";
 import { useSkills } from "./useSkills";
 
 const NO_FILTER: Filter = { search: "", onlyChangeable: false };
@@ -46,9 +51,15 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [restartCodex, setRestartCodex] = useState(false);
   /** The tool whose settings were just brought back. */
   const [restored, setRestored] = useState<ToolId | null>(null);
+  /** A choice of the settings that could not be saved. */
+  const [unsaved, setUnsaved] = useState<{
+    message: "languageFailed" | "themeFailed";
+    error: ChangeError;
+  } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const language = overview?.language ?? systemLanguage;
   const text = messages[language];
+  useKeepFocus();
 
   useEffect(() => {
     void load();
@@ -62,14 +73,14 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     document.documentElement.lang = language;
   }, [language]);
 
-  // The default theme until Rust has answered. Before the browser paints, so that
-  // the colors of another theme do not flash.
+  // Until Rust has answered, tokens.css shows the default theme.
   const theme = overview?.theme;
   useLayoutEffect(() => {
     if (theme) document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   const refresh = async () => {
+    if (loading) return;
     setAnnouncement("");
     if (await load()) setAnnouncement(text.refreshed);
   };
@@ -97,8 +108,20 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   };
 
   const foldersChanged = async () => {
+    setAnnouncement("");
     setRestored(null);
     if (await load()) setAnnouncement(text.folderChanged);
+  };
+
+  const save = async (message: "languageFailed" | "themeFailed", run: () => Promise<void>) => {
+    setUnsaved(null);
+    try {
+      await run();
+      // An earlier try that failed in the meantime no longer matters.
+      setUnsaved(null);
+    } catch (error) {
+      setUnsaved({ message, error: asChangeError(error) });
+    }
   };
 
   const changeLanguage = async (next: Language | null) => {
@@ -154,6 +177,13 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     // The same skill, picked in another tab.
     found.find(({ folder }) => folder === selected.folder) ??
     found[0];
+  const select = ({ key, folder }: Entry) => setSelected({ key, folder });
+  const openView = (next: View) => {
+    // Nobody picked the skill on the page, but it was the one to look at. One that was
+    // picked stays so, even if this tab or the search does not show it.
+    if (!selected.key && view !== "settings" && current) select(current);
+    setView(next);
+  };
   const inView = ({ tool }: ToolReport) => view === "all" || view === tool;
   const nothingFound =
     entries.length === 0 ? text.empty : filter.search.trim() ? text.noMatch : text.noneChangeable;
@@ -172,8 +202,8 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           await forgetFolder(tool);
           await foldersChanged();
         }}
-        onLanguage={changeLanguage}
-        onTheme={skills.changeTheme}
+        onLanguage={(next) => save("languageFailed", () => changeLanguage(next))}
+        onTheme={(next) => save("themeFailed", () => skills.changeTheme(next))}
       />
     );
   } else if (report && !report.installed) {
@@ -213,7 +243,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           categories={categories}
           empty={nothingFound}
           selected={current}
-          onSelect={({ key, folder }) => setSelected({ key, folder })}
+          onSelect={select}
           folded={folded}
           onFold={toggleCategory}
           filter={filter}
@@ -229,14 +259,18 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           <div className="relative min-h-0 flex-1">
             <div key={current?.key} className="h-full overflow-y-auto">
               {/* The space below lets the end scroll out from under a notice. */}
-              <div className="px-7.5 pt-6.5 pb-36 max-wide:px-5 max-wide:pt-5">
+              <div className="px-7.5 pt-6.5 pb-36 max-wide:px-5 max-wide:pt-5 max-wide:pb-56">
                 {current && (
                   <SkillPage
                     entry={current}
                     tools={tools}
                     report={report}
                     pending={skills.pending}
-                    onChange={changeSkill}
+                    onChange={(report, skill, on) => {
+                      // It has to stay on the page when the list changes.
+                      select(current);
+                      void changeSkill(report, skill, on);
+                    }}
                   />
                 )}
                 {note && (
@@ -246,7 +280,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
                 )}
               </div>
             </div>
-            <div className="absolute inset-x-5 bottom-3 flex flex-col gap-2 max-wide:inset-x-3">
+            <div className="absolute inset-x-5 bottom-0 flex max-h-full flex-col gap-2 overflow-y-auto pb-3 empty:hidden max-wide:inset-x-3">
               {tools
                 .filter(inView)
                 .map(
@@ -296,7 +330,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   return inFrame(
     <div className="grid h-full grid-cols-[var(--container-side)_minmax(0,1fr)] max-wide:grid-cols-1 max-wide:grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col border-r border-line bg-side max-wide:border-r-0 max-wide:border-b">
-        <Tabs tools={tools} groups={groups} selected={view} onSelect={setView} />
+        <Tabs tools={tools} groups={groups} selected={view} onSelect={openView} />
         <ModeNotice testHome={overview.testHome} />
       </div>
       <main className="relative min-h-0">
@@ -309,8 +343,16 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         >
           {content}
         </div>
-        {/* The list on the screen is an old one, whatever the tab. */}
-        {loadProblem && <div className="absolute inset-x-5 bottom-3">{loadProblem}</div>}
+        {/* About the whole window, whatever the tab. */}
+        <div className="absolute inset-x-5 bottom-3 flex flex-col gap-2 empty:hidden">
+          {loadProblem}
+          {unsaved && (
+            <Notice kind="problem" onClose={() => setUnsaved(null)}>
+              <p className="font-semibold">{text[unsaved.message]}</p>
+              <p className="mt-1 select-text">{detailOf(unsaved.error)}</p>
+            </Notice>
+          )}
+        </div>
       </main>
     </div>,
   );

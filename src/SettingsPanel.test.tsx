@@ -137,6 +137,8 @@ test("the language can be changed and goes back to the system's", async () => {
   expect(document.documentElement.lang).toBe("en");
   await userEvent.click(screen.getByRole("radio", { name: "Same as the operating system" }));
   expect(await screen.findByRole("heading", { name: "설정" })).toBeVisible();
+  // The names of the choices changed, but the keyboard is still on the same one.
+  expect(screen.getByRole("radio", { name: "운영체제 언어 따르기" })).toHaveFocus();
   expect(sent).toEqual([
     ["set_language", { language: "en" }],
     ["set_language", { language: null }],
@@ -157,6 +159,10 @@ test("a theme can be picked, and is shown before it is saved", async () => {
   const themes = await pageOf("테마");
   expect(shownTheme()).toBe("modern");
   expect(themes.getAllByRole("radio")).toHaveLength(THEMES.length);
+  // Each with a sample in its own colors.
+  for (const theme of THEMES) {
+    expect(document.querySelector(`label [data-theme="${theme}"]`)).toBeInTheDocument();
+  }
   expect(themes.getByRole("radio", { name: "모던" })).toBeChecked();
 
   await userEvent.click(themes.getByRole("radio", { name: "노르드" }));
@@ -182,23 +188,62 @@ test("a theme can be picked, and is shown before it is saved", async () => {
   expect(shownTheme()).toBe("dracula");
 });
 
+test("going back to a theme that is still being saved does not flicker", async () => {
+  const saves: (() => void)[] = [];
+  const seen: (string | undefined)[] = [];
+  show({ saveTheme: () => new Promise((resolve) => saves.push(resolve)) });
+  const themes = await pageOf("테마");
+  for (const name of ["드라큘라", "노르드", "드라큘라"]) {
+    await userEvent.click(themes.getByRole("radio", { name }));
+  }
+  const watch = new MutationObserver(() => seen.push(shownTheme()));
+  watch.observe(document.documentElement, { attributes: true });
+  for (const count of [1, 2, 3]) {
+    await waitFor(() => expect(saves).toHaveLength(count));
+    saves[count - 1]();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  watch.disconnect();
+  expect(seen).toEqual([]);
+  expect(shownTheme()).toBe("dracula");
+});
+
 test("a theme that could not be saved goes back to the old one", async () => {
   let refuse = true;
   show({
     theme: "gruvbox",
     saveTheme: () =>
-      refuse ? Promise.reject({ kind: "failed", file: "", message: "" }) : Promise.resolve(),
+      refuse
+        ? Promise.reject({ kind: "failed", file: "~/state.json", message: "disk full" })
+        : Promise.resolve(),
   });
   const themes = await pageOf("테마");
   expect(shownTheme()).toBe("gruvbox");
   await userEvent.click(themes.getByRole("radio", { name: "모노카이" }));
-  expect(await themes.findByRole("alert")).toHaveTextContent("테마를 저장하지 못했어요.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /테마를 저장하지 못했어요\..*~\/state\.json disk full/,
+  );
   expect(themes.getByRole("radio", { name: "그루브박스" })).toBeChecked();
   expect(shownTheme()).toBe("gruvbox");
   refuse = false;
   await userEvent.click(themes.getByRole("radio", { name: "모노카이" }));
-  await waitFor(() => expect(themes.queryByRole("alert")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   expect(shownTheme()).toBe("monokai");
+});
+
+test("a theme that fails to be saved says so in every tab until it is closed", async () => {
+  let fail = () => {};
+  show({ saveTheme: () => new Promise((_, reject) => (fail = () => reject("no answer"))) });
+  await userEvent.click((await pageOf("테마")).getByRole("radio", { name: "잉크 블루" }));
+  await userEvent.click(screen.getByRole("tab", { name: "전체" }));
+  expect(shownTheme()).toBe("ink");
+  fail();
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/테마를 저장하지 못했어요\..*no answer/);
+  expect(shownTheme()).toBe("modern");
+  await userEvent.click(screen.getByRole("tab", { name: "설정" }));
+  await userEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "닫기" }));
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("a tool that was not found leads to the settings", async () => {
