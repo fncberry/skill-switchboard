@@ -81,6 +81,27 @@ impl FakeHome {
         std::os::unix::fs::symlink(to, from).unwrap();
     }
 
+    /// Whether new files can be made in a folder. The ones in it can still be read.
+    pub fn allow_new_files(&self, folder: &str, allowed: bool) {
+        let folder = self.path(folder);
+        #[cfg(windows)]
+        {
+            let everyone: &[&str] = match allowed {
+                true => &["/remove:d", "*S-1-1-0"],
+                false => &["/deny", "*S-1-1-0:(WD)"],
+            };
+            let mut icacls = std::process::Command::new("icacls");
+            let done = icacls.arg(folder).args(everyone).output().unwrap();
+            assert!(done.status.success(), "{done:?}");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = if allowed { 0o755 } else { 0o555 };
+            fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+        }
+    }
+
     pub fn report(&self, tool: ToolId) -> ToolReport {
         adapters::overview(&self.places)
             .tools

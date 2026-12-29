@@ -1,7 +1,7 @@
 //! A settings file can hold keys. People send what the app says about a broken file to
 //! others, so none of it may repeat a piece of the file.
 
-use skill_switchboard_lib::adapters::{overview, restore};
+use skill_switchboard_lib::adapters::{all, overview, restore};
 use skill_switchboard_lib::config_file::{RELAXED, STRICT, SyntaxError, parse_json, parse_toml};
 use skill_switchboard_lib::model::{ChangeError, ToolId};
 
@@ -67,6 +67,7 @@ fn nothing_the_window_gets_repeats_a_broken_file() {
             // So that there is a backup to restore.
             home.switch(tool, "a", false).unwrap();
             home.switch(tool, "a", true).unwrap();
+            let skill = home.find(tool, "a");
 
             let broken = text.replace("KEY", KEY);
             home.write(settings, &broken);
@@ -77,7 +78,14 @@ fn nothing_the_window_gets_repeats_a_broken_file() {
             assert!(!error.message.is_empty() && error.position.is_some());
             assert_no_key(&serde_json::to_string(&lists).unwrap(), &broken);
 
-            for answer in [home.switch(tool, "a", false), restore(&home.places, tool)] {
+            // As if the file broke after the list was read, just before the change.
+            let adapter = all().into_iter().find(|one| one.id() == tool).unwrap();
+            let answers = [
+                home.switch(tool, "a", false),
+                adapter.switch(&home.places, &skill, false),
+                restore(&home.places, tool),
+            ];
+            for answer in answers {
                 let error = answer.unwrap_err();
                 assert!(matches!(error, ChangeError::BrokenSettings(_)));
                 assert_no_key(&serde_json::to_string(&error).unwrap(), &broken);
@@ -115,6 +123,14 @@ fn no_mistake_anywhere_in_a_file_shows_a_piece_of_it() {
     mistakes(&toml, &|text| parse_toml(text).map(|_| ()));
 }
 
+/// With this name serde_json reads the value in its own way, and repeats it in the error.
+#[test]
+fn an_error_from_serde_json_does_not_repeat_the_value() {
+    let broken = r#"{"$serde_json::private::RawValue": 98765432198}"#;
+    let error = parse_json(broken, &STRICT).unwrap_err();
+    assert_eq!(error.message, "Invalid value");
+}
+
 #[test]
 fn a_change_that_cannot_be_saved_does_not_show_the_file() {
     for (tool, settings, folder) in TOOLS {
@@ -126,6 +142,10 @@ fn a_change_that_cannot_be_saved_does_not_show_the_file() {
         };
         let text = text.replace("KEY", KEY);
         home.write(settings, &text);
+        assert_no_key(
+            &serde_json::to_string(&overview(&home.places)).unwrap(),
+            &text,
+        );
         // A file where the backup folder would be.
         home.write("app-data/backups", "");
 
@@ -133,5 +153,27 @@ fn a_change_that_cannot_be_saved_does_not_show_the_file() {
         assert!(matches!(error, ChangeError::Failed { .. }), "{error:?}");
         assert_no_key(&serde_json::to_string(&error).unwrap(), &text);
         assert_eq!(home.read(settings), text);
+    }
+}
+
+/// The full path has the name of the user in it.
+#[test]
+fn a_change_that_cannot_be_saved_does_not_show_the_full_path() {
+    for (tool, settings, folder) in TOOLS {
+        let home = FakeHome::new();
+        home.skill(&format!("{folder}/skills/a"));
+        home.write(settings, "");
+        home.allow_new_files(folder, false);
+        let error = home.switch(tool, "a", false).unwrap_err();
+        home.allow_new_files(folder, true);
+
+        let ChangeError::Failed { file, message } = &error else {
+            panic!("{error:?}");
+        };
+        assert!(file.starts_with('~'), "{file}");
+        assert!(message.contains("os error"), "{message}");
+        let around = home.places.home.parent().unwrap();
+        let name = around.file_name().unwrap().to_str().unwrap();
+        assert!(!message.contains(name), "{message}");
     }
 }
