@@ -1,0 +1,161 @@
+# Skill Switchboard
+
+[English](README.md) | 한국어
+
+Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 하나씩 켜고 끄는 데스크톱 앱입니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-ko-dark.png">
+  <img src="docs/images/window-ko-light.png" width="1040" alt="세 칸으로 나뉜 화면. 왼쪽은 도구, 가운데는 고정한 스킬이 맨 위에 있는 목록, 오른쪽은 고른 스킬의 상세와 Claude Code, Antigravity, Codex 스위치.">
+</picture>
+
+*그림 속 스킬은 전부 가짜입니다.*
+
+- **세 도구를 한 목록에서.** 여러 도구에 있는 스킬은 도구마다 스위치가 따로 있습니다. 한 도구에서 꺼도 다른 도구는 그대로입니다.
+- **Claude Code 플러그인.** 플러그인을 통째로 켜고 끕니다. 함께 켜지고 꺼지는 스킬, 명령, 에이전트, 훅, MCP 서버를 먼저 볼 수 있습니다.
+- **고정.** 자주 바꾸는 스킬과 플러그인을 목록 맨 위에 모아 둡니다.
+- **이유.** 여기서 바꿀 수 없는 것은 왜 안 되는지, 어디서 바꾸는지 알려줍니다.
+
+앱은 설정만 바꿉니다. 스킬을 설치하거나 옮기거나 지우지 않고, 네트워크 요청도 하지 않습니다. 화면은 한국어와 영어를 지원합니다.
+
+## 설치
+
+[Releases](https://github.com/fncberry/skill-switchboard/releases)에서 운영체제에 맞는 파일을 받으세요.
+
+| 운영체제 | 파일 이름의 끝부분 |
+|---|---|
+| Windows 10, 11 | `_x64-setup.exe` |
+| macOS 13.3 이상 (Apple Silicon, Intel 모두) | `_universal.dmg` |
+| Ubuntu 24.04 이상, Debian 13 이상 | `_amd64.deb` |
+| Fedora | `.x86_64.rpm` |
+
+**설치 파일에 서명이 없습니다.** 인증서에 해마다 비용이 들기 때문입니다. 그래서 Windows와 macOS가 경고합니다. 경고는 처음 보는 앱이라는 뜻이고, 문제를 찾았다는 뜻은 아닙니다. 위 페이지에서 받은 파일일 때만 계속하세요.
+
+### Windows
+
+1. 브라우저가 파일을 막으면 유지를 고르세요. Edge에서는 파일 옆의 **…** > **유지** > **자세히 보기** > **그래도 계속**입니다.
+2. 파일을 여세요. **Windows의 PC 보호** 창이 뜨면 **추가 정보**를 누르고 **실행**을 누르세요.
+3. 설치 화면을 따라가세요. 내 계정에만 설치되고 관리자 암호는 필요 없습니다. 화면을 그리는 WebView2가 PC에 없으면 설치 프로그램이 Microsoft에서 내려받습니다.
+
+Windows 11에서 **스마트 앱 컨트롤**이 차단했다고 나오면 "실행" 버튼이 없습니다. Microsoft는 [앱 하나만 예외로 두는 방법을 제공하지 않습니다](https://support.microsoft.com/ko-kr/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions). 스마트 앱 컨트롤을 꺼야만 실행되는데, 그러면 PC의 모든 앱에 대한 보호가 함께 꺼집니다.
+
+Microsoft 문서: [SmartScreen과 서명하지 않은 파일](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) (영어)
+
+### macOS
+
+`.dmg` 파일을 열고 Skill Switchboard를 응용 프로그램 폴더로 드래그하세요. 그다음은 macOS 버전에 따라 다릅니다.
+
+**macOS 15 이상**
+
+1. 앱을 여세요. 열지 않았다는 창이 뜨면 **휴지통으로 이동**이 아니라 **완료**를 누르세요.
+2. 시스템 설정 > **개인정보 보호 및 보안**에서 **보안**까지 내려가 앱 이름 옆의 **그래도 열기**를 누르세요. 이 버튼은 1번을 한 뒤 약 1시간 동안만 나옵니다.
+3. 한 번 더 확인하고 암호를 입력하세요.
+
+**macOS 13.3~14:** 앱을 Control-클릭하고 **열기**를 고른 다음 **열기**를 한 번 더 누르세요.
+
+처음 한 번만 하면 됩니다. Apple 문서: [알 수 없는 개발자가 만든 Mac 앱 열기](https://support.apple.com/ko-kr/guide/mac-help/mh40616/mac)
+
+### Linux
+
+받은 파일이 있는 폴더에서 자기 시스템에 맞는 줄을 실행하세요. 앱에 필요한 것도 함께 설치됩니다.
+
+```sh
+sudo apt install ./Skill.Switchboard_*_amd64.deb    # Ubuntu, Debian
+sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
+```
+
+다른 배포판용 파일은 아직 없으니 [직접 만들어](#직접-만들기) 쓰세요.
+
+### 파일 확인
+
+릴리스 페이지의 파일 옆에 SHA-256 값이 나옵니다. PowerShell에서는 `Get-FileHash <파일>`, macOS에서는 `shasum -a 256 <파일>`, Linux에서는 `sha256sum <파일>`을 실행해 비교하세요.
+
+### 앱 제거
+
+앱을 지워도 스킬 설정은 그대로입니다. 꺼 둔 스킬은 계속 꺼져 있습니다. 다시 켜고 싶다면 먼저 [되돌리세요](#되돌리기).
+
+- **Windows:** 설정 > 앱 > 설치된 앱 > Skill Switchboard 옆의 **…** > 제거. 백업을 남기려면 **애플리케이션 데이터 삭제하기**를 체크하지 마세요. 체크하면 처음 설정의 원본까지 지워집니다.
+- **macOS:** 응용 프로그램 폴더의 Skill Switchboard를 휴지통으로 옮기세요. [백업 폴더](#백업-폴더의-위치)는 남습니다.
+- **Linux:** `sudo apt remove skill-switchboard`나 `sudo dnf remove skill-switchboard`를 실행하세요. 백업 폴더는 남습니다.
+
+## 무엇을 바꾸나요
+
+스위치를 누르면 그 도구의 설정 파일 하나에서 그 스킬에 해당하는 부분만 바뀝니다. 스킬 폴더와 링크는 건드리지 않습니다.
+
+| 도구 | 바꾸는 파일 | 바꾸는 곳 |
+|---|---|---|
+| Claude Code | `~/.claude/settings.json` | 스킬은 `skillOverrides`, 플러그인은 `enabledPlugins` |
+| Codex | `~/.codex/config.toml` | `[[skills.config]]` |
+| Antigravity | `~/.gemini/config/skills.json` | `exclude` |
+
+- `CLAUDE_CONFIG_DIR`이나 `CODEX_HOME`으로 폴더를 옮겼거나 앱 설정에서 폴더를 직접 골랐다면 그곳의 파일을 바꿉니다.
+- 파일이 아직 없으면 스킬을 끄거나 플러그인을 켤 때 새로 만듭니다.
+- 파일에 문법 오류가 있으면 쓰지 않고, 어디가 잘못됐는지 보여줍니다.
+- 파일이 링크면 연결된 실제 파일을 고치고 링크는 그대로 둡니다. 홈 폴더 밖으로 이어지는 링크면 쓰지 않습니다.
+
+고정 목록, 언어, 테마, 직접 고른 폴더는 앱의 자체 폴더에만 저장합니다.
+
+**언제 적용되나요:** Codex는 재시작해야 합니다. Claude Code 플러그인은 이미 열린 세션에 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 합니다.
+
+## 되돌리기
+
+앱은 설정 파일을 바꾸기 직전에 그 파일을 이 PC의 백업 폴더에 복사해 둡니다.
+
+- **방금 전으로:** 그 도구의 탭을 열고 아래쪽의 **최근 백업으로 되돌리기**를 누르세요. 파일 전체를 되돌리므로 그 뒤에 다른 프로그램이 바꾼 내용도 함께 사라집니다. 지금 파일도 먼저 백업하니, 한 번 더 되돌리면 방금 전으로 돌아옵니다.
+- **처음으로:** **백업 폴더 열기**를 누르고 `original.json`이나 `original.toml`을 설정 파일 자리에 직접 복사하세요. 앱이 처음 바꾸기 직전의 파일입니다. 대신 `original-no-file.txt`가 있다면 원래 설정 파일이 없었다는 뜻이니 지금 있는 설정 파일을 지우면 됩니다.
+
+| 백업 폴더의 파일 | 내용 |
+|---|---|
+| `original.json`, `original.toml` | 앱이 처음 바꾸기 직전의 원본. 지우거나 덮어쓰지 않습니다. |
+| `original-no-file.txt` | 원래 설정 파일이 없어서 앱이 새로 만들었다는 표시 |
+| `2026-01-31T09-30-00.000000Z.json` | 그 시각(세계 표준시)에 바꾸기 직전의 파일. 최근 10개까지 남습니다. |
+
+> [!WARNING]
+> **백업에는 비밀 값이 들어 있을 수 있습니다.** 설정 파일을 그대로 복사한 것이라서 `settings.json`의 `env` 등에 적어 둔 키도 들어갑니다. 백업은 이 PC에만 저장되지만, PC 전체를 백업하거나 동기화하는 프로그램은 이 폴더도 복사할 수 있습니다. 문제를 신고할 때 백업 파일을 첨부하지 마세요.
+
+### 백업 폴더의 위치
+
+| 운영체제 | 위치 |
+|---|---|
+| Windows | `%LOCALAPPDATA%\io.github.fncberry.skillswitchboard\backups` |
+| macOS | `~/Library/Application Support/io.github.fncberry.skillswitchboard/backups` |
+| Linux | `~/.local/share/io.github.fncberry.skillswitchboard/backups` |
+
+## 알아둘 점
+
+- **도구를 찾지 못할 때:** 앱 설정에서 폴더를 직접 고르세요. 앱은 직접 고른 폴더, 환경 변수, 기본 위치 순서로 찾습니다. 셸 설정 파일에만 적은 환경 변수는 아이콘으로 실행한 앱에 보이지 않습니다.
+- **Claude Code에서는 프로젝트 설정이 이깁니다.** 여기서 껐는데 어떤 프로젝트에서만 켜져 있다면 그 프로젝트의 `.claude/settings.json`과 `.claude/settings.local.json`을 보세요.
+- **서로 필요한 플러그인:** 다른 플러그인이 필요로 하는 플러그인은 끄지 않습니다. 특정 프로젝트에만 설치하거나 켠 플러그인과 claude.ai에서 동기화된 플러그인이 무엇을 필요로 하는지는 앱이 알 수 없습니다.
+- **Antigravity는 폴더 이름으로 끕니다.** 폴더 이름이 같은 프로젝트 스킬도 함께 숨겨집니다. CLI와 앱에서 확인했고, VS Code 확장은 아직 확인하지 못했습니다.
+- **자물쇠가 붙은 스킬**은 볼 수만 있습니다. claude.ai에서 동기화된 스킬과 플러그인, Codex 기본 스킬, Antigravity의 예전 폴더에 있는 스킬입니다.
+
+## 개인정보
+
+네트워크 요청을 하지 않고 사용 기록을 모으지 않습니다. `SKILL.md`의 내용은 글자로만 보여주고 실행하지 않습니다.
+
+## 직접 만들기
+
+[Node.js](https://nodejs.org) 24 이상, [Rust](https://rustup.rs) 1.101 이상, 그리고 [운영체제별로 Tauri가 요구하는 것](https://v2.tauri.app/start/prerequisites/)이 필요합니다.
+
+```sh
+npm install
+npm run app:demo   # 가짜 스킬이 든 임시 홈 폴더로 실행
+npm run app        # 내 실제 스킬로 실행. 스위치를 누르면 실제 설정이 바뀝니다.
+npm run check      # 타입 검사, clippy, 모든 테스트. 임시 폴더만 씁니다.
+npx tauri build    # 설치 파일 만들기
+```
+
+직접 만든 설치 파일에는 사용자 이름 같은 이 PC의 폴더 경로가 들어 있습니다. 다른 사람에게 주지 마세요.
+
+요구사항과 도구별 동작은 [docs/SPEC.md](docs/SPEC.md)에 있습니다.
+
+## 아직 없는 것
+
+- 프로젝트별 스킬, WSL, 스킬 설치와 삭제, 다른 도구 추가
+- Codex 플러그인(다음에 만들 예정)과 Antigravity 플러그인, Codex 관리자 폴더(`/etc/codex/skills`)
+- claude.ai에서 동기화된 스킬과 플러그인, Antigravity의 예전 폴더에 있는 스킬 켜고 끄기
+- Antigravity의 버전별 폴더와 `skills.json`의 `entries`, `inherits`로 불러온 스킬
+
+## 라이선스
+
+[MIT](LICENSE)
