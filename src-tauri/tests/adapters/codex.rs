@@ -170,7 +170,7 @@ fn a_broken_config_is_reported_and_no_state_is_guessed() {
     let home = FakeHome::new();
     home.skill(".codex/skills/a");
     home.write(".codex/config.toml", "model = \n");
-    let error = home.report(TOOL).config_error.unwrap();
+    let error = home.config_error(TOOL).unwrap();
     assert_eq!(error.position.unwrap().line, 1);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }

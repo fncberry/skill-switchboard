@@ -188,11 +188,27 @@ pub struct ToolReport {
     pub folder_source: FolderSource,
     pub skills: Vec<Skill>,
     pub plugins: Vec<Plugin>,
-    /// The file that says which skills are off, to show to the user.
-    pub settings_file: String,
-    pub config_error: Option<ConfigError>,
-    /// When the version was saved that `restore` would bring back.
-    pub last_backup: Option<String>,
+    pub settings_files: SettingsFiles,
+    /// One for each settings file that cannot be read.
+    pub config_errors: Vec<ConfigError>,
+    pub last_backup: Option<LastBackup>,
+}
+
+/// The files that say which skills and which plugins are off, to show to the user.
+/// Often that is the same file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SettingsFiles {
+    pub skills: String,
+    pub plugins: String,
+}
+
+/// What `restore` would bring back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LastBackup {
+    /// When it was saved.
+    pub time: String,
+    /// The settings files that were changed together then.
+    pub files: Vec<String>,
 }
 
 /// Everything the window shows.
@@ -207,6 +223,20 @@ pub struct Overview {
     /// The folder with the skills several tools read, to show to the user.
     pub shared_folder: String,
     pub tools: Vec<ToolReport>,
+}
+
+/// Why something was not changed, and the skill or plugin that this is about. `None` if
+/// it is about the settings file as a whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Refusal {
+    pub item: Option<String>,
+    pub error: ChangeError,
+}
+
+impl From<ChangeError> for Refusal {
+    fn from(error: ChangeError) -> Self {
+        Refusal { item: None, error }
+    }
 }
 
 /// Why a settings file was not changed. It is as it was in every case.

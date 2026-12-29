@@ -89,10 +89,12 @@ export interface ToolReport {
   folderSource: FolderSource;
   skills: Skill[];
   plugins: Plugin[];
-  settingsFile: string;
-  configError: ConfigError | null;
-  /** When the version was saved that `restoreSettings` would bring back. */
-  lastBackup: string | null;
+  /** The files that say which skills and which plugins are off. Often the same one. */
+  settingsFiles: { skills: string; plugins: string };
+  /** One for each settings file that cannot be read. */
+  configErrors: ConfigError[];
+  /** What `restoreSettings` would bring back: when it was saved, and which files. */
+  lastBackup: { time: string; files: string[] } | null;
 }
 
 export interface Overview {

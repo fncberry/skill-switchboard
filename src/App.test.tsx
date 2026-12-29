@@ -177,7 +177,7 @@ test("a settings file that leads out of the home folder says where to", async ()
   expect(alert).toHaveTextContent("/elsewhere/settings");
 });
 
-const lastBackup = "2026-06-15T12:00:00.000000Z";
+const lastBackup = { time: "2026-06-15T12:00:00.000000Z", files: ["~/settings"] };
 const restoreLast = () => screen.findByRole("button", { name: "최근 백업으로 되돌리기" });
 
 test("restoring asks first, then sends only the name of the tool", async () => {
@@ -232,10 +232,10 @@ test("a failed restore says so and why", async () => {
 });
 
 test("without a backup, or with broken settings, there is nothing to restore", async () => {
-  const configError = { file: "~/config.toml", position: null, message: "broken" };
+  const configErrors = [{ file: "~/config.toml", position: null, message: "broken" }];
   showSwitchable([
     report({}),
-    report({ tool: "codex", lastBackup, configError }),
+    report({ tool: "codex", configErrors }),
     report({ tool: "antigravity", installed: false }),
   ]);
   expect(await screen.findByText(/되돌릴 백업이 아직 없어요/)).toBeVisible();
@@ -302,7 +302,7 @@ test("a settings file that turns out to be broken is reported below the page", a
   mockIPC((command) => {
     if (command === "os_language") return "ko-KR";
     if (command === "set_enabled") {
-      tools = [{ ...tools[0], configError }];
+      tools = [{ ...tools[0], configErrors: [configError] }];
       throw { kind: "broken-settings", ...configError };
     }
     return overview(tools);
@@ -318,8 +318,8 @@ test("a settings file that turns out to be broken is reported below the page", a
 test("a failure is shown only with its own tool, until it is closed", async () => {
   const refuse = { kind: "other-rule" } as const;
   const tools = [
-    report({ tool: "antigravity", settingsFile: "~/skills.json", skills: [skill("paint")] }),
-    report({ tool: "codex", settingsFile: "~/config.toml", skills: [skill("tidy")] }),
+    report({ tool: "antigravity", settingsFiles: { skills: "~/skills.json", plugins: "" }, skills: [skill("paint")] }),
+    report({ tool: "codex", settingsFiles: { skills: "~/config.toml", plugins: "" }, skills: [skill("tidy")] }),
   ];
   showSwitchable([report({}), ...tools], { refuse });
   await userEvent.click(await screen.findByRole("tab", { name: "Antigravity" }));
@@ -343,11 +343,13 @@ test("a failure is shown only with its own tool, until it is closed", async () =
 test("does not guess a count when the settings are broken", async () => {
   show({
     skills: [skill("a", { state: "unknown" })],
-    configError: {
-      file: "~/.claude/settings.json",
-      position: { line: 1, column: 45 },
-      message: "expected `,` at line 1",
-    },
+    configErrors: [
+      {
+        file: "~/.claude/settings.json",
+        position: { line: 1, column: 45 },
+        message: "expected `,` at line 1",
+      },
+    ],
   });
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("~/.claude/settings.json");
@@ -664,7 +666,7 @@ test("the file buttons name the tool and never send a path", async () => {
     }
     if (command === "os_language") return "ko-KR";
     const configError = { file: "~/.claude/settings.json", position: null, message: "denied" };
-    return overview([report({ configError })], { testHome: null });
+    return overview([report({ configErrors: [configError] })], { testHome: null });
   });
   render(<App initialView="claude-code" />);
   await userEvent.click(await screen.findByRole("button", { name: "파일 위치 열기" }));

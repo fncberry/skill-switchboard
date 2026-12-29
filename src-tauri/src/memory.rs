@@ -81,19 +81,20 @@ pub fn value_before_off(places: &Places, settings: &Path, folder: &str) -> Optio
     memory.before_off.get_mut(&key(settings))?.remove(folder)
 }
 
-/// `None` forgets the skill.
+/// Takes the folders of skills and their values. `None` forgets the skill.
 pub fn remember_before_off(
     places: &Places,
     settings: &Path,
-    folder: &str,
-    value: Option<&str>,
+    values: &[(&str, Option<&str>)],
 ) -> Result<(), ChangeError> {
     change(places, |memory| {
         let skills = memory.before_off.entry(key(settings)).or_default();
-        match value {
-            Some(value) => skills.insert(folder.to_string(), value.to_string()),
-            None => skills.remove(folder),
-        };
+        for (folder, value) in values {
+            match value {
+                Some(value) => skills.insert(folder.to_string(), value.to_string()),
+                None => skills.remove(*folder),
+            };
+        }
         memory.before_off.retain(|_, skills| !skills.is_empty());
     })
 }

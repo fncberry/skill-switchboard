@@ -203,8 +203,11 @@ export function categorized(
 /** A skill that is on in any tool counts as on. */
 export function countSkills(entries: Entry[], tools: ToolReport[]) {
   return {
-    /** Null when the settings of a tool could not be read. */
-    on: tools.some(({ configError }) => configError)
+    /** Null when it is unknown, because a settings file could not be read. */
+    on: tools.some(
+      ({ configErrors, skills }) =>
+        configErrors.length > 0 && skills.some(({ state }) => state === "unknown"),
+    )
       ? null
       : entries.filter(({ skills }) => skills.some(isOn)).length,
     total: entries.length,

@@ -69,7 +69,10 @@ export function useSkills() {
         setOverview(await run());
         return true;
       } catch (error) {
-        const { settingsFile } = report;
+        const { settingsFiles, lastBackup } = report;
+        const settingsFile = item
+          ? settingsFiles[isPlugin(item) ? "plugins" : "skills"]
+          : (lastBackup?.files.join(", ") ?? "");
         const failure = { item, settingsFile, error: asChangeError(error) };
         setFailures((now) => ({ ...now, [report.tool]: failure }));
         // The files may differ from what we showed, so read them again.

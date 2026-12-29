@@ -6,11 +6,10 @@ use jsonc_parser::cst::CstNode;
 use jsonc_parser::json;
 use serde_json::Value;
 
-use super::{Listing, ToolAdapter, read_skill};
+use super::{Kind, Listing, ToolAdapter, read_skill};
 use crate::config_file::{self, RELAXED, SyntaxError, editable_json, parse_json};
-use crate::model::{ChangeError, ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
-use crate::safe_write::edit_settings;
 use crate::skill_file;
 
 pub struct Antigravity;
@@ -38,14 +37,18 @@ impl ToolAdapter for Antigravity {
         &["config", "antigravity", "antigravity-cli"]
     }
 
-    fn settings_file(&self, places: &Places) -> PathBuf {
-        places.gemini.join("config").join("skills.json")
+    fn settings_file(&self, places: &Places, kind: Kind) -> PathBuf {
+        places.gemini.join("config").join(match kind {
+            Kind::Skills => "skills.json",
+            Kind::Plugins => "config.json",
+        })
     }
 
     fn list(&self, places: &Places) -> Listing {
-        let manifest = config_file::read(places, &self.settings_file(places), |text| {
-            parse_json(text, &RELAXED)
-        });
+        let manifest =
+            config_file::read(places, &self.settings_file(places, Kind::Skills), |text| {
+                parse_json(text, &RELAXED)
+            });
         let excluded = manifest.as_ref().ok().map(excluded_names);
 
         let mut skills: Vec<Skill> = Vec::new();
@@ -86,32 +89,38 @@ impl ToolAdapter for Antigravity {
         }
         Listing {
             skills,
-            config_error: manifest.err(),
+            config_errors: manifest.err().into_iter().collect(),
             ..Listing::default()
         }
     }
 
-    fn check(&self, text: &str) -> Result<(), SyntaxError> {
+    fn check(&self, _: Kind, text: &str) -> Result<(), SyntaxError> {
         parse_json(text, &RELAXED).map(|_| ())
     }
 
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError> {
-        let file = self.settings_file(places);
-        edit_settings(places, &file, |text| {
-            switched(places, &file, text, skill, on)
-        })
+    fn switch_skill(
+        &self,
+        _: &Places,
+        text: &str,
+        skill: &Skill,
+        on: bool,
+    ) -> Result<String, ChangeError> {
+        switched(text, skill, on)
+    }
+
+    fn switch_plugins(
+        &self,
+        _: &Places,
+        _text: &str,
+        _wanted: &[(&Plugin, bool)],
+    ) -> Result<String, Refusal> {
+        todo!()
     }
 }
 
 /// The manifest with one folder name added to `exclude`, or taken out of it.
-fn switched(
-    places: &Places,
-    file: &Path,
-    text: &str,
-    skill: &Skill,
-    on: bool,
-) -> Result<String, ChangeError> {
-    let (root, manifest) = editable_json(places, file, text, &RELAXED)?;
+fn switched(text: &str, skill: &Skill, on: bool) -> Result<String, ChangeError> {
+    let (root, manifest) = editable_json(text, &RELAXED)?;
     let exclude = manifest
         .array_value_or_create("exclude")
         .ok_or(ChangeError::UnexpectedShape)?;

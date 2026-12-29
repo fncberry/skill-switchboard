@@ -56,8 +56,8 @@ export function report(changes: Partial<ToolReport>): ToolReport {
     folderSource: "default",
     skills: [],
     plugins: [],
-    settingsFile: "~/settings",
-    configError: null,
+    settingsFiles: { skills: "~/settings", plugins: "~/settings" },
+    configErrors: [],
     lastBackup: null,
     ...changes,
   };

@@ -18,8 +18,8 @@ export function BackupBar({ report, busy, onRestore }: Props) {
   const [asking, setAsking] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
-  const { lastBackup, configError, settingsFile } = report;
-  const time = lastBackup && !configError ? text.dateTime(new Date(lastBackup)) : null;
+  const { lastBackup, configErrors } = report;
+  const time = lastBackup && text.dateTime(new Date(lastBackup.time));
 
   // The button with the focus goes away, so the focus has to go somewhere.
   const close = () => {
@@ -27,11 +27,11 @@ export function BackupBar({ report, busy, onRestore }: Props) {
     askButton.current?.focus();
   };
 
-  if (asking && time) {
+  if (asking && lastBackup && time) {
     return (
       <Bar key="question" onKeyDown={(event) => event.key === "Escape" && close()}>
         <p id={QUESTION_ID} className="min-w-56 flex-1 text-ink">
-          {text.restoreQuestion(settingsFile, time)}
+          {text.restoreQuestion(lastBackup.files.join(", "), time)}
         </p>
         {/* On the right and in this order, so that "restore" is not where the button before was. */}
         <div className="ml-auto flex flex-wrap gap-2">
@@ -59,7 +59,11 @@ export function BackupBar({ report, busy, onRestore }: Props) {
   return (
     <Bar key="backup">
       <p className="min-w-36 flex-1">
-        {configError ? text.restoreByHand : time ? text.lastBackup(time) : text.noBackup}
+        {time
+          ? text.lastBackup(time)
+          : configErrors.length > 0
+            ? text.restoreByHand
+            : text.noBackup}
         {openFailed && <span role="alert"> {text.openBackupsFailed}</span>}
       </p>
       <div className="ml-auto flex flex-wrap gap-2">

@@ -353,9 +353,10 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           <div className="max-h-1/2 shrink-0 overflow-y-auto">
             {tools
               .filter(inView)
-              .map(
-                ({ tool, configError }) =>
-                  configError && <ConfigErrorNotice key={tool} tool={tool} error={configError} />,
+              .flatMap(({ tool, configErrors }) =>
+                configErrors.map((error) => (
+                  <ConfigErrorNotice key={error.file} tool={tool} error={error} />
+                )),
               )}
           </div>
           {report && (

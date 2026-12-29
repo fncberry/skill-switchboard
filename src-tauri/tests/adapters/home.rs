@@ -3,8 +3,11 @@ use std::path::{Path, PathBuf};
 
 use skill_switchboard_lib::adapters;
 use skill_switchboard_lib::folders::with_picked;
-use skill_switchboard_lib::model::{ChangeError, Skill, ToolId, ToolReport};
+use skill_switchboard_lib::model::{
+    ChangeError, ConfigError, Plugin, Refusal, Skill, ToolId, ToolReport,
+};
 use skill_switchboard_lib::paths::{Places, TEST_HOME_MARKER};
+use skill_switchboard_lib::safe_write::{Edit, change_files};
 use tempfile::TempDir;
 
 pub struct FakeHome {
@@ -115,6 +118,42 @@ impl FakeHome {
         found.retain(|skill| skill.folder == folder);
         assert_eq!(found.len(), 1, "expected one row for {folder}");
         found.remove(0)
+    }
+
+    pub fn find_plugin(&self, tool: ToolId, name: &str) -> Plugin {
+        let mut found = self.report(tool).plugins;
+        found.retain(|plugin| plugin.name == name);
+        assert_eq!(found.len(), 1, "expected one plugin called {name}");
+        found.remove(0)
+    }
+
+    pub fn switch_plugin(&self, tool: ToolId, name: &str, on: bool) -> Result<(), ChangeError> {
+        adapters::switch(&self.places, &self.find_plugin(tool, name).id, on)
+    }
+
+    /// What is wrong with the settings file of a tool. For tools with several of them, the
+    /// first one that is broken.
+    pub fn config_error(&self, tool: ToolId) -> Option<ConfigError> {
+        self.report(tool).config_errors.into_iter().next()
+    }
+
+    /// Changes one file with this function, in the way the app does.
+    pub fn edit(
+        &self,
+        file: &Path,
+        new_text: impl Fn(&str) -> Result<String, ChangeError>,
+    ) -> Result<(), ChangeError> {
+        struct With<'a, F>(&'a Path, F);
+        impl<F: Fn(&str) -> Result<String, ChangeError>> Edit for With<'_, F> {
+            fn file(&self) -> &Path {
+                self.0
+            }
+            fn new_text(&self, old: &str) -> Result<String, Refusal> {
+                Ok(self.1(old)?)
+            }
+        }
+        change_files(&self.places, &[&With(file, new_text)])
+            .map_err(|stopped| stopped.refusal.error)
     }
 
     pub fn read(&self, inside: &str) -> String {

@@ -85,9 +85,12 @@ test("a row counts as on or changeable if that is so in any tool", () => {
   const changeable = { ...none, onlyChangeable: true };
   expect(filtered(groups, changeable)).toHaveLength(2);
 
-  const configError = { file: "~/x", position: null, message: "broken" };
-  const broken = [tools[0], { ...tools[1], configError }];
-  expect(countSkills(groups, broken).on).toBeNull();
+  const configErrors = [{ file: "~/x", position: null, message: "broken" }];
+  const unknown = [skill("a", { state: "unknown" })];
+  const broken = { ...tools[1], configErrors };
+  expect(countSkills(groups, [tools[0], { ...broken, skills: unknown }]).on).toBeNull();
+  // The broken file can be about plugins only.
+  expect(countSkills(groups, [tools[0], broken]).on).toBe(2);
 
   // The filter with this number shows plugins as well.
   const plugins = [plugin("a"), plugin("b", { readOnly: "account" })];

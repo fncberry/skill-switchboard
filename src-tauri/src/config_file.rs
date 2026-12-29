@@ -52,18 +52,12 @@ pub fn parse_json(text: &str, options: &ParseOptions) -> Result<Value, SyntaxErr
 /// The same JSON as a tree that can be edited and written back with its comments
 /// and spacing. The object is the top level of the file.
 pub fn editable_json(
-    places: &Places,
-    path: &Path,
     text: &str,
     options: &ParseOptions,
 ) -> Result<(CstRootNode, CstObject), ChangeError> {
-    let root = CstRootNode::parse(text, options)
-        .map_err(|error| describe(places, path, text, json_error(error)))
-        .map_err(ChangeError::BrokenSettings)?;
-    let object = root
-        .object_value_or_create()
-        .ok_or(ChangeError::UnexpectedShape)?;
-    Ok((root, object))
+    let root = CstRootNode::parse(text, options).map_err(|_| ChangeError::UnexpectedShape)?;
+    let object = root.object_value_or_create();
+    Ok((root, object.ok_or(ChangeError::UnexpectedShape)?))
 }
 
 fn json_error(error: ParseError) -> SyntaxError {

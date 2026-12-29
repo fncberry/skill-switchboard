@@ -38,12 +38,13 @@ pub fn restore_settings(app: AppHandle, tool: ToolId) -> Result<Overview, Change
     Ok(adapters::overview(&places))
 }
 
-/// Opens the folder of a tool's settings file with the file selected.
+/// Opens the folder of a tool's settings files with the files selected.
 /// The window names the tool, never a path.
 #[tauri::command(async)]
 pub fn reveal_settings(app: AppHandle, tool: ToolId) -> Result<(), String> {
-    let file = adapters::settings_file(&find_places(&app)?, tool);
-    tauri_plugin_opener::reveal_item_in_dir(file).map_err(|error| error.to_string())
+    let mut files = adapters::settings_files(&find_places(&app)?, tool);
+    files.retain(|file| file.exists());
+    tauri_plugin_opener::reveal_items_in_dir(files).map_err(|error| error.to_string())
 }
 
 /// Opens the folder with the backups of a tool, or the closest one there is
@@ -51,7 +52,7 @@ pub fn reveal_settings(app: AppHandle, tool: ToolId) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn open_backups(app: AppHandle, tool: ToolId) -> Result<(), String> {
     let places = find_places(&app)?;
-    let folder = backups::folder_for(&places, &adapters::settings_file(&places, tool));
+    let folder = backups::folder_for_all(&places, &adapters::settings_files(&places, tool));
     let existing = folder.ancestors().find(|path| path.is_dir());
     tauri_plugin_opener::open_path(existing.ok_or("no folder")?, None::<&str>)
         .map_err(|error| error.to_string())

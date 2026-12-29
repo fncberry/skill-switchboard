@@ -4,35 +4,26 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use jsonc_parser::cst::CstObject;
 use jsonc_parser::json;
 use serde_json::Value;
 
 use super::{SYNCED, folders, read_json};
 use crate::adapters::read_skill;
 use crate::config_file::{STRICT, editable_json, parse_json, without_bom};
-use crate::model::{ChangeError, Plugin, PluginParts, ReadOnly, Skill, SkillState, Source};
+use crate::model::{
+    ChangeError, Plugin, PluginParts, ReadOnly, Refusal, Skill, SkillState, Source,
+};
 use crate::paths::{Places, below};
 use crate::skill_file;
 
 /// The plugins of the user, and the skills in them.
 pub fn list(places: &Places, settings: Option<&Value>) -> (Vec<Plugin>, Vec<Skill>) {
-    let mut installed = marketplace_plugins(places);
-    installed.extend(synced_plugins(places));
-    let name_of = |key: String| match installed.iter().find(|plugin| plugin.key == key) {
-        Some(plugin) => plugin.name(&installed),
-        None => key,
-    };
-
+    let installed = Installed::all(places);
     let mut plugins = Vec::new();
     let mut skills = Vec::new();
     for found in &installed {
         let state = found.state(settings);
-        let missing = missing(found, &installed, settings)
-            .into_iter()
-            .map(name_of);
-        let needed_by = installed.iter().filter(|other| {
-            other.state(settings) == SkillState::On && other.needs.contains(&found.key)
-        });
         let plugin = Plugin {
             id: format!("claude-code/plugins/{}", found.key),
             name: found.name(&installed),
@@ -41,8 +32,8 @@ pub fn list(places: &Places, settings: Option<&Value>) -> (Vec<Plugin>, Vec<Skil
             read_only: found.synced.then_some(ReadOnly::Account),
             pinned: false,
             parts: found.parts(),
-            missing: without_repeats(missing.collect()),
-            needed_by: needed_by.map(|other| other.name(&installed)).collect(),
+            missing: found.missing(&installed, settings),
+            needed_by: found.needed_by(&installed, settings),
             location: places.display(&found.root),
             key: found.key.clone(),
         };
@@ -64,39 +55,64 @@ pub fn list(places: &Places, settings: Option<&Value>) -> (Vec<Plugin>, Vec<Skil
     (plugins, skills)
 }
 
-/// The settings with the value of one plugin in `enabledPlugins` changed.
+/// The settings with the values of these plugins in `enabledPlugins` changed.
 pub fn switched(
     places: &Places,
-    file: &Path,
     text: &str,
-    key: &str,
-    on: bool,
-) -> Result<String, ChangeError> {
-    let (root, settings) = editable_json(places, file, text, &STRICT)?;
+    wanted: &[(&Plugin, bool)],
+) -> Result<String, Refusal> {
     let read = |text: &str| parse_json(text, &STRICT).map_err(|_| ChangeError::UnexpectedShape);
+    let (root, settings) = editable_json(text, &STRICT)?;
+    let before = read(text)?;
+    let installed = Installed::all(places);
 
-    // From the text as it is now, because Claude Code may have saved it meanwhile.
-    let (plugins, _) = list(places, Some(&read(text)?));
-    let plugin = plugins.into_iter().find(|plugin| plugin.key == key);
-    let plugin = plugin.ok_or(ChangeError::NotFound)?;
-    if on == (plugin.state == SkillState::On) {
+    let mut changed = Vec::new();
+    for (plugin, on) in wanted {
+        let about = |error| Refusal {
+            item: Some(plugin.name.clone()),
+            error,
+        };
+        let found = installed.iter().find(|found| found.key == plugin.key);
+        let found = found.ok_or_else(|| about(ChangeError::NotFound))?;
+        // From the text as it is now, because Claude Code may have saved it meanwhile.
+        if *on != (found.state(Some(&before)) == SkillState::On) {
+            set_value(&settings, &plugin.key, *on).map_err(about)?;
+            changed.push((plugin, found, *on));
+        }
+    }
+    if changed.is_empty() {
         return Ok(text.to_string());
     }
-    // Claude Code would not load this plugin, or no longer load the others.
-    if on && !plugin.missing.is_empty() {
-        return Err(ChangeError::NeedsPlugins {
-            plugins: plugin.missing,
-        });
-    }
-    if !on && !plugin.needed_by.is_empty() {
-        return Err(ChangeError::NeededByPlugins {
-            plugins: plugin.needed_by,
-        });
-    }
 
-    let values = settings
-        .object_value_or_create("enabledPlugins")
-        .ok_or(ChangeError::UnexpectedShape)?;
+    // Read the result like Claude Code will.
+    let new_text = root.to_string();
+    let after = read(&new_text)?;
+    for (plugin, found, on) in changed {
+        let missing = found.missing(&installed, Some(&after));
+        let needed_by = found.needed_by(&installed, Some(&after));
+        let error = if after["enabledPlugins"][&plugin.key] != on {
+            // A key that is there twice, for example, makes our change have no effect.
+            ChangeError::UnexpectedShape
+        } else if on && !missing.is_empty() {
+            // Claude Code would not load this plugin.
+            ChangeError::NeedsPlugins { plugins: missing }
+        } else if !on && !needed_by.is_empty() {
+            // It would no longer load the others.
+            ChangeError::NeededByPlugins { plugins: needed_by }
+        } else {
+            continue;
+        };
+        return Err(Refusal {
+            item: Some(plugin.name.clone()),
+            error,
+        });
+    }
+    Ok(new_text)
+}
+
+fn set_value(settings: &CstObject, key: &str, on: bool) -> Result<(), ChangeError> {
+    let values = settings.object_value_or_create("enabledPlugins");
+    let values = values.ok_or(ChangeError::UnexpectedShape)?;
     match values.get(key) {
         Some(entry) => {
             let old = entry.value().and_then(|value| value.as_boolean_lit());
@@ -107,14 +123,7 @@ pub fn switched(
             values.append(key, json!(on));
         }
     }
-
-    // Read the result like Claude Code will. A key that is there twice, for
-    // example, would make our change have no effect.
-    let new_text = root.to_string();
-    if read(&new_text)?["enabledPlugins"][key] != on {
-        return Err(ChangeError::UnexpectedShape);
-    }
-    Ok(new_text)
+    Ok(())
 }
 
 struct Installed {
@@ -195,31 +204,13 @@ fn synced_plugins(places: &Places) -> Vec<Installed> {
     plugins
 }
 
-/// What has to be switched on before Claude Code loads this plugin: what it needs, and
-/// what those plugins need in turn. Empty if we do not know what is on.
-fn missing(plugin: &Installed, installed: &[Installed], settings: Option<&Value>) -> Vec<String> {
-    let Some(settings) = settings else {
-        return Vec::new();
-    };
-    let mut to_check = plugin.needs.clone();
-    let mut checked = BTreeSet::new();
-    let mut missing = Vec::new();
-    while let Some(key) = to_check.pop() {
-        if !checked.insert(key.clone()) {
-            continue;
-        }
-        if settings["enabledPlugins"][&key] != true {
-            missing.push(key);
-        } else if let Some(needed) = installed.iter().find(|other| other.key == key) {
-            to_check.extend(needed.needs.clone());
-        }
-        // Another one that is on is no problem. It is of a kind that we do not list, or
-        // Claude Code still has to download it.
-    }
-    missing
-}
-
 impl Installed {
+    fn all(places: &Places) -> Vec<Self> {
+        let mut installed = marketplace_plugins(places);
+        installed.extend(synced_plugins(places));
+        installed
+    }
+
     fn new(key: String, root: PathBuf, limit: PathBuf, entry: Value) -> Self {
         let mut plugin = Installed {
             key,
@@ -250,6 +241,39 @@ impl Installed {
             &self.key
         };
         name.to_string()
+    }
+
+    /// What has to be switched on before Claude Code loads this plugin: what it needs, and
+    /// what those plugins need in turn. Empty if we do not know what is on.
+    fn missing(&self, installed: &[Installed], settings: Option<&Value>) -> Vec<String> {
+        let Some(settings) = settings else {
+            return Vec::new();
+        };
+        let mut to_check = self.needs.clone();
+        let mut checked = BTreeSet::new();
+        let mut missing = Vec::new();
+        while let Some(key) = to_check.pop() {
+            if !checked.insert(key.clone()) {
+                continue;
+            }
+            let needed = installed.iter().find(|other| other.key == key);
+            if settings["enabledPlugins"][&key] != true {
+                missing.push(needed.map_or(key, |needed| needed.name(installed)));
+            } else if let Some(needed) = needed {
+                to_check.extend(needed.needs.clone());
+            }
+            // Another one that is on is no problem. It is of a kind that we do not list, or
+            // Claude Code still has to download it.
+        }
+        without_repeats(missing)
+    }
+
+    /// The plugins that are on and do not load without this one.
+    fn needed_by(&self, installed: &[Installed], settings: Option<&Value>) -> Vec<String> {
+        let need_it = installed.iter().filter(|other| {
+            other.state(settings) == SkillState::On && other.needs.contains(&self.key)
+        });
+        need_it.map(|other| other.name(installed)).collect()
     }
 
     fn short_name(&self) -> &str {

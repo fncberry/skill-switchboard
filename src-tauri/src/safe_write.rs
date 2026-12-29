@@ -1,7 +1,8 @@
 //! The only file in the app that writes to disk.
 //!
-//! A change goes: read, edit in memory, back up, write a draft next to the
-//! file, read the file once more, then swap the draft in.
+//! A change goes: read, edit in memory, write a draft next to the file, back up, read
+//! the file once more, then swap the draft in. With several files every step is done
+//! for all of them before the first draft is swapped in.
 
 use std::fs;
 use std::io::{self, ErrorKind, Write};
@@ -11,101 +12,188 @@ use tempfile::NamedTempFile;
 
 use crate::adapters;
 use crate::backups;
-use crate::config_file::without_bom;
-use crate::model::ChangeError;
+use crate::model::{ChangeError, Refusal};
 use crate::paths::{Places, real_path};
 
 const BACKUPS_PER_FILE: usize = 10;
 const ATTEMPTS: usize = 3;
 
-/// Changes one settings file. `edit` gets the current text and returns the new
-/// one. It must fail, and so leave the file alone, when it cannot parse the text.
-pub fn edit_settings(
-    places: &Places,
-    file: &Path,
-    edit: impl Fn(&str) -> Result<String, ChangeError>,
-) -> Result<(), ChangeError> {
-    change(places, file, |old| {
-        let text = without_bom(old);
-        let bom = &old[..old.len() - text.len()];
-        Ok(format!("{bom}{}", edit(text)?))
+/// What should become of one settings file.
+pub trait Edit {
+    fn file(&self) -> &Path;
+
+    /// The new text. It must fail, and so leave the file alone, when it cannot parse the
+    /// old one. It can run several times, and must not write anything itself.
+    fn new_text(&self, old: &str) -> Result<String, Refusal>;
+
+    /// Runs when nothing is in the way any more, right before the file changes.
+    fn before_change(&self, _old: &str) -> Result<(), ChangeError> {
+        Ok(())
+    }
+}
+
+/// Why it did not go on. Nothing was changed, unless the problem only showed while the
+/// files were swapped. Then `written` has the ones that were changed before.
+#[derive(Debug)]
+pub struct Stopped {
+    /// The file with the problem. It is as it was.
+    pub file: PathBuf,
+    pub refusal: Refusal,
+    pub written: Vec<PathBuf>,
+    /// The ones that would have been next.
+    pub left: Vec<PathBuf>,
+}
+
+/// Finds the problem `change_files` would stop at, without writing anything.
+pub fn check_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Stopped> {
+    for edit in edits {
+        read_and_edit(places, *edit).map_err(|refusal| stopped(*edit, refusal))?;
+    }
+    Ok(())
+}
+
+/// Changes these settings files, each with a single write. The backups made for this all
+/// have the same time, so that `adapters::restore` can tell that they belong together.
+pub fn change_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Stopped> {
+    let time = backups::now();
+    let mut drafts = Vec::new();
+    for edit in edits {
+        let draft = Draft::new(places, *edit).map_err(|refusal| stopped(*edit, refusal))?;
+        drafts.extend(draft.map(|draft| (*edit, draft)));
+    }
+    for (edit, draft) in &drafts {
+        draft
+            .back_up(places, &time)
+            .map_err(|error| stopped(*edit, error.into()))?;
+    }
+
+    let mut written = Vec::new();
+    let mut drafts = drafts.into_iter();
+    while let Some((edit, draft)) = drafts.next() {
+        if let Err(refusal) = draft.swap_in(places, edit, &time) {
+            return Err(Stopped {
+                written,
+                left: drafts.map(|(edit, _)| edit.file().to_path_buf()).collect(),
+                ..stopped(edit, refusal)
+            });
+        }
+        written.push(edit.file().to_path_buf());
+    }
+    Ok(())
+}
+
+fn stopped(edit: &dyn Edit, refusal: Refusal) -> Stopped {
+    Stopped {
+        file: edit.file().to_path_buf(),
+        refusal,
+        written: Vec::new(),
+        left: Vec::new(),
+    }
+}
+
+/// A settings file as it is, and as it should be.
+struct Versions {
+    target: PathBuf,
+    /// `None` if there is no file yet.
+    before: Option<String>,
+    after: String,
+}
+
+impl Versions {
+    fn old(&self) -> &str {
+        self.before.as_deref().unwrap_or_default()
+    }
+}
+
+fn read_and_edit(places: &Places, edit: &dyn Edit) -> Result<Versions, Refusal> {
+    let target = settings_target(places, edit.file())?;
+    let before = read_if_there(&target).map_err(|error| failed(places, edit.file(), &error))?;
+    let after = edit.new_text(before.as_deref().unwrap_or_default())?;
+    Ok(Versions {
+        target,
+        before,
+        after,
     })
 }
 
-/// Puts an older version of a settings file back, exactly as it was. `check` must
-/// fail, and so leave the file alone, when the current text cannot be parsed.
-pub fn restore_settings(
-    places: &Places,
-    file: &Path,
-    older: &str,
-    check: impl Fn(&str) -> Result<(), ChangeError>,
-) -> Result<(), ChangeError> {
-    change(places, file, |old| {
-        check(without_bom(old))?;
-        Ok(older.to_string())
-    })
+/// The new version of a file, in a file next to it.
+struct Draft {
+    versions: Versions,
+    file: NamedTempFile,
 }
 
-fn change(
-    places: &Places,
-    file: &Path,
-    new_version: impl Fn(&str) -> Result<String, ChangeError>,
-) -> Result<(), ChangeError> {
-    let shown = places.display(file);
-    let failed = |error: io::Error| ChangeError::Failed {
-        file: shown.clone(),
-        message: reason(&error),
-    };
-    let target = settings_target(places, file)?;
-
-    for _ in 0..ATTEMPTS {
-        let before = read_if_there(&target).map_err(failed)?;
-        let old = before.as_deref().unwrap_or_default();
-        let new = new_version(old)?;
-        if new == old {
-            return Ok(());
+impl Draft {
+    /// `None` if nothing would be different.
+    fn new(places: &Places, edit: &dyn Edit) -> Result<Option<Self>, Refusal> {
+        let versions = read_and_edit(places, edit)?;
+        if versions.after == versions.old() {
+            return Ok(None);
         }
+        let file = write_draft(&versions.target, &versions.after)
+            .map_err(|error| failed(places, edit.file(), &error))?;
+        Ok(Some(Draft { versions, file }))
+    }
 
-        if before.is_some() {
-            back_up(places, &target, old)?;
-        }
-        let draft = write_draft(&target, &new).map_err(failed)?;
+    /// Where there is no file yet, the backup says that nothing is set. So restoring goes
+    /// back to that, too.
+    fn back_up(&self, places: &Places, time: &str) -> Result<(), ChangeError> {
+        let Versions { target, before, .. } = &self.versions;
+        let text = before.as_deref().unwrap_or(backups::nothing_set(target));
+        back_up(places, target, text, time)
+    }
 
-        // Another program may have saved the file while we worked. Start over
-        // from its version instead of overwriting it.
-        if read_if_there(&target).map_err(failed)? != before {
-            continue;
-        }
-        let original = keep_original(places, &target, before.as_deref())?;
-        let swapped = if before.is_some() {
-            draft.persist(&target)
-        } else {
-            draft.persist_noclobber(&target)
-        };
-        match swapped {
-            Ok(_) => return Ok(()),
-            Err(error) => {
+    fn swap_in(self, places: &Places, edit: &dyn Edit, time: &str) -> Result<(), Refusal> {
+        let failed = |error: io::Error| failed(places, edit.file(), &error);
+        let mut draft = self;
+        for attempt in 1.. {
+            let Draft { versions, file } = draft;
+            let Versions { target, before, .. } = &versions;
+            edit.before_change(versions.old())?;
+            // Another program may have saved the file while we worked. Start over from its
+            // version instead of overwriting it.
+            if read_if_there(target).map_err(failed)? == *before {
+                let original = keep_original(places, target, before.as_deref())?;
+                let swapped = if before.is_some() {
+                    file.persist(target)
+                } else {
+                    file.persist_noclobber(target)
+                };
+                let Err(error) = swapped else {
+                    return Ok(());
+                };
                 // Nothing was changed, so the first change is still to come.
                 if let Some(original) = original {
                     let _ = fs::remove_file(original);
                 }
                 if error.error.kind() != ErrorKind::AlreadyExists {
-                    return Err(failed(error.error));
+                    return Err(failed(error.error).into());
                 }
             }
+            if attempt == ATTEMPTS {
+                break;
+            }
+            match Draft::new(places, edit)? {
+                None => return Ok(()),
+                Some(next) => draft = next,
+            }
+            draft.back_up(places, time)?;
         }
+        Err(ChangeError::ChangedMeanwhile.into())
     }
-    Err(ChangeError::ChangedMeanwhile)
 }
 
 /// Saves one of the app's own files. These are not backed up.
 pub fn save_own_file(places: &Places, name: &str, text: &str) -> Result<(), ChangeError> {
     let file = places.app_data.join(name);
     let target = own_target(places, &file)?;
-    write_file(&target, text).map_err(|error| ChangeError::Failed {
-        file: places.display(&file),
-        message: reason(&error),
-    })
+    write_file(&target, text).map_err(|error| failed(places, &file, &error))
+}
+
+fn failed(places: &Places, file: &Path, error: &io::Error) -> ChangeError {
+    ChangeError::Failed {
+        file: places.display(file),
+        message: reason(error),
+    }
 }
 
 /// `tempfile` adds the full path of the draft, which has the name of the user in it. People
@@ -116,12 +204,13 @@ fn reason(error: &io::Error) -> String {
     text[..end].to_string()
 }
 
-/// Only the settings file of a tool may be changed, and only where the user would
-/// expect it. Returns the real file, so that a linked settings file stays a link.
+/// Only the settings files of a tool may be changed, and only where the user would
+/// expect them. Returns the real file, so that a linked settings file stays a link.
 fn settings_target(places: &Places, file: &Path) -> Result<PathBuf, ChangeError> {
     let is_settings_file = adapters::all()
         .iter()
-        .any(|adapter| adapter.settings_file(places) == file);
+        .flat_map(|adapter| adapter.files(places))
+        .any(|(_, settings_file)| settings_file == file);
     let folder = match file.parent() {
         Some(folder) if is_settings_file && file.is_absolute() => folder,
         _ => return Err(ChangeError::NotAllowed),
@@ -194,26 +283,25 @@ fn write_draft(target: &Path, text: &str) -> io::Result<NamedTempFile> {
 }
 
 /// Keeps the newest copies of each file. See `backups.rs` for where.
-fn back_up(places: &Places, file: &Path, text: &str) -> Result<(), ChangeError> {
-    let shown = places.display(&backups::folder_for(places, file));
-    let folder = own_target(places, &backups::folder_for(places, file))?;
-    let copies = backups::list(&folder);
-    // Failed attempts must not push the useful copies out.
-    if let Some(newest) = copies.last()
-        && fs::read_to_string(newest).is_ok_and(|copy| copy == text)
-    {
-        return Ok(());
-    }
-
+fn back_up(places: &Places, file: &Path, text: &str, time: &str) -> Result<(), ChangeError> {
+    let folder = backups::folder_for(places, file);
+    let failed = |error: io::Error| failed(places, &folder, &error);
+    let own_folder = own_target(places, &folder)?;
+    let newest = backups::list(&own_folder).pop();
+    let copy = own_folder.join(backups::name_for(file, time));
     // A draft can only be read by its owner, and so can the backup made from it.
-    write_file(&folder.join(backups::new_name(file)), text).map_err(|error| {
-        ChangeError::Failed {
-            file: shown,
-            message: reason(&error),
-        }
-    })?;
-    let extra = (copies.len() + 1).saturating_sub(BACKUPS_PER_FILE);
-    for old in &copies[..extra] {
+    write_file(&copy, text).map_err(failed)?;
+
+    // The same text once is enough: failed attempts must not push the useful copies out.
+    // The new copy is the one to keep, because its time says what it belongs to.
+    if let Some(newest) = newest
+        && newest != copy
+        && fs::read_to_string(&newest).is_ok_and(|text_before| text_before == text)
+    {
+        let _ = fs::remove_file(newest);
+    }
+    let copies = backups::list(&own_folder);
+    for old in &copies[..copies.len().saturating_sub(BACKUPS_PER_FILE)] {
         // One too many is better than a skill that cannot be switched.
         let _ = fs::remove_file(old);
     }
@@ -241,9 +329,6 @@ fn keep_original(
             "There was no such file before Skill Switchboard first changed it.\n",
         ),
     };
-    write_file(&kept, text).map_err(|error| ChangeError::Failed {
-        file: places.display(&kept),
-        message: reason(&error),
-    })?;
+    write_file(&kept, text).map_err(|error| failed(places, &kept, &error))?;
     Ok(Some(kept))
 }

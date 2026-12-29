@@ -220,7 +220,7 @@ test("the tab for all tools has the same headings", async () => {
 
 test("restoring settings can switch plugins as well", async () => {
   const [claude] = withTools();
-  showSwitchable([{ ...claude, lastBackup: "2026-06-15T12:00:00.000000Z" }]);
+  showSwitchable([{ ...claude, lastBackup: { time: "2026-06-15T12:00:00.000000Z", files: ["~/settings"] } }]);
   await userEvent.click(await screen.findByRole("button", { name: "최근 백업으로 되돌리기" }));
   await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
   expect(await page().findByText(NOTICE)).toBeVisible();

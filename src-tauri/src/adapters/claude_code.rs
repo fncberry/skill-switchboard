@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 use jsonc_parser::json;
 use serde_json::Value;
 
-use super::{Listing, ToolAdapter, read_skill};
+use super::{Change, Item, Kind, Listing, ToolAdapter, read_skill};
 use crate::config_file::{self, STRICT, SyntaxError, editable_json, parse_json};
 use crate::memory;
-use crate::model::{ChangeError, ConfigError, Plugin, ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::model::{
+    ChangeError, ConfigError, Plugin, ReadOnly, Refusal, Skill, SkillState, Source, ToolId,
+};
 use crate::paths::Places;
-use crate::safe_write::edit_settings;
 use crate::skill_file;
 
 /// Reserved by Claude Code for skills and plugins downloaded from claude.ai.
@@ -34,12 +35,12 @@ impl ToolAdapter for ClaudeCode {
         &["settings.json", "plugins"]
     }
 
-    fn settings_file(&self, places: &Places) -> PathBuf {
-        places.claude.join("settings.json")
+    fn settings_file(&self, places: &Places, _: Kind) -> PathBuf {
+        settings_file(places)
     }
 
     fn list(&self, places: &Places) -> Listing {
-        let settings = read_json(places, &self.settings_file(places));
+        let settings = read_json(places, &settings_file(places));
         let known = settings.as_ref().ok();
 
         let mut skills = personal_skills(places, known);
@@ -49,38 +50,71 @@ impl ToolAdapter for ClaudeCode {
         Listing {
             skills,
             plugins,
-            config_error: settings.err(),
+            config_errors: settings.err().into_iter().collect(),
         }
     }
 
-    fn check(&self, text: &str) -> Result<(), SyntaxError> {
+    fn check(&self, _: Kind, text: &str) -> Result<(), SyntaxError> {
         parse_json(text, &STRICT).map(|_| ())
     }
 
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError> {
-        let file = self.settings_file(places);
-        edit_settings(places, &file, |text| {
-            switched(places, &file, text, &skill.folder, on)
-        })
+    fn switch_skill(
+        &self,
+        places: &Places,
+        text: &str,
+        skill: &Skill,
+        on: bool,
+    ) -> Result<String, ChangeError> {
+        let new_value = if on {
+            memory::value_before_off(places, &settings_file(places), &skill.folder)
+        } else {
+            Some("off".to_string())
+        };
+        switched(text, &skill.folder, on, new_value)
     }
 
-    fn switch_plugin(&self, places: &Places, plugin: &Plugin, on: bool) -> Result<(), ChangeError> {
-        let file = self.settings_file(places);
-        edit_settings(places, &file, |text| {
-            plugins::switched(places, &file, text, &plugin.key, on)
-        })
+    fn switch_plugins(
+        &self,
+        places: &Places,
+        text: &str,
+        wanted: &[(&Plugin, bool)],
+    ) -> Result<String, Refusal> {
+        plugins::switched(places, text, wanted)
+    }
+
+    /// Remembers the values that "off" replaces. Before the file changes, so that they
+    /// cannot get lost.
+    fn before_change(
+        &self,
+        places: &Places,
+        text: &str,
+        changes: &[Change],
+    ) -> Result<(), ChangeError> {
+        let settings = parse_json(text, &STRICT).unwrap_or_default();
+        let mut values = Vec::new();
+        for change in changes {
+            if let (Item::Skill(skill), false) = (change.item, change.on) {
+                let value = settings["skillOverrides"][&skill.folder].as_str();
+                values.push((skill.folder.as_str(), value));
+            }
+        }
+        values.retain(|(_, value)| *value != Some("off"));
+        memory::remember_before_off(places, &settings_file(places), &values)
     }
 }
 
-/// The settings with one entry of `skillOverrides` changed.
+fn settings_file(places: &Places) -> PathBuf {
+    places.claude.join("settings.json")
+}
+
+/// The settings with one entry of `skillOverrides` changed to this value, or without it.
 fn switched(
-    places: &Places,
-    file: &Path,
     text: &str,
     folder: &str,
     on: bool,
+    new_value: Option<String>,
 ) -> Result<String, ChangeError> {
-    let (root, settings) = editable_json(places, file, text, &STRICT)?;
+    let (root, settings) = editable_json(text, &STRICT)?;
     let overrides = settings
         .object_value_or_create("skillOverrides")
         .ok_or(ChangeError::UnexpectedShape)?;
@@ -98,13 +132,6 @@ fn switched(
         return Ok(text.to_string());
     }
 
-    let new_value = if on {
-        memory::value_before_off(places, file, folder)
-    } else {
-        // Saved before the file changes, so the old value cannot get lost.
-        memory::remember_before_off(places, file, folder, value.as_deref())?;
-        Some("off".to_string())
-    };
     match (entry, new_value) {
         (Some(entry), Some(value)) => entry.set_value(json!(value)),
         (Some(entry), None) => entry.remove(),

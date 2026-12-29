@@ -157,7 +157,7 @@ fn a_picked_folder_that_is_gone_is_not_an_error() {
     let report = home.report(ToolId::Codex);
     assert!(!report.installed);
     assert_eq!(report.folder_source, FolderSource::Picked);
-    assert_eq!(report.config_error, None);
+    assert_eq!(report.config_errors, []);
 }
 
 #[test]

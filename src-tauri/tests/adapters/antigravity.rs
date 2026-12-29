@@ -71,7 +71,7 @@ fn comments_and_trailing_commas_are_accepted() {
     let home = FakeHome::new();
     home.skill(".gemini/config/skills/a");
     home.write(MANIFEST, "{\n  // mine\n  \"exclude\": [\"a\",],\n}\n");
-    assert_eq!(home.report(TOOL).config_error, None);
+    assert_eq!(home.config_error(TOOL), None);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
 }
 
@@ -80,7 +80,7 @@ fn a_broken_manifest_is_reported_and_no_state_is_guessed() {
     let home = FakeHome::new();
     home.skill(".gemini/config/skills/a");
     home.write(MANIFEST, r#"{"exclude": ["a""#);
-    assert!(home.report(TOOL).config_error.is_some());
+    assert!(home.config_error(TOOL).is_some());
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }
 
@@ -90,7 +90,7 @@ fn a_missing_comma_is_an_error() {
     let home = FakeHome::new();
     home.skill(".gemini/config/skills/a");
     home.write(MANIFEST, r#"{"entries": [] "exclude": ["a"]}"#);
-    assert!(home.report(TOOL).config_error.is_some());
+    assert!(home.config_error(TOOL).is_some());
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }
 

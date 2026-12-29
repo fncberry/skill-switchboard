@@ -7,11 +7,10 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{Document, Item, TableLike, Value};
 
-use super::{Listing, ToolAdapter, read_skill};
-use crate::config_file::{self, SyntaxError, describe, parse_toml};
-use crate::model::{ChangeError, ReadOnly, Skill, SkillState, Source, ToolId};
+use super::{Kind, Listing, ToolAdapter, read_skill};
+use crate::config_file::{self, SyntaxError, parse_toml};
+use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, SkillState, Source, ToolId};
 use crate::paths::{Places, real_path};
-use crate::safe_write::edit_settings;
 use crate::skill_file::{self, FILE_NAME};
 
 /// The same limits Codex uses when it looks for skills.
@@ -33,12 +32,12 @@ impl ToolAdapter for Codex {
         &["config.toml", "auth.json"]
     }
 
-    fn settings_file(&self, places: &Places) -> PathBuf {
+    fn settings_file(&self, places: &Places, _: Kind) -> PathBuf {
         places.codex.join("config.toml")
     }
 
     fn list(&self, places: &Places) -> Listing {
-        let config = config_file::read(places, &self.settings_file(places), parse_toml);
+        let config = config_file::read(places, &places.codex.join("config.toml"), parse_toml);
         let known = config.as_ref().ok();
         let rules = known.map(read_rules);
 
@@ -70,28 +69,33 @@ impl ToolAdapter for Codex {
 
         Listing {
             skills,
-            config_error: config.err(),
+            config_errors: config.err().into_iter().collect(),
             ..Listing::default()
         }
     }
 
-    fn check(&self, text: &str) -> Result<(), SyntaxError> {
+    fn check(&self, _: Kind, text: &str) -> Result<(), SyntaxError> {
         parse_toml(text).map(|_| ())
     }
 
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError> {
-        let file = self.settings_file(places);
-        let skill_md = skill
-            .paths
-            .first()
-            .ok_or(ChangeError::NotFound)?
-            .join(FILE_NAME);
-        edit_settings(places, &file, |text| {
-            parse_toml(text)
-                .map_err(|error| describe(places, &file, text, error))
-                .map_err(ChangeError::BrokenSettings)?;
-            switched(text, &skill_md, &skill.name, on)
-        })
+    fn switch_skill(
+        &self,
+        _: &Places,
+        text: &str,
+        skill: &Skill,
+        on: bool,
+    ) -> Result<String, ChangeError> {
+        let folder = skill.paths.first().ok_or(ChangeError::NotFound)?;
+        switched(text, &folder.join(FILE_NAME), &skill.name, on)
+    }
+
+    fn switch_plugins(
+        &self,
+        _: &Places,
+        _text: &str,
+        _wanted: &[(&Plugin, bool)],
+    ) -> Result<String, Refusal> {
+        todo!()
     }
 }
 

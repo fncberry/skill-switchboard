@@ -5,7 +5,6 @@ use std::fs;
 use skill_switchboard_lib::adapters::{self, restore};
 use skill_switchboard_lib::backups::{self, NO_ORIGINAL};
 use skill_switchboard_lib::model::{ChangeError, ToolId};
-use skill_switchboard_lib::safe_write::edit_settings;
 
 use crate::home::FakeHome;
 
@@ -120,7 +119,7 @@ fn a_change_that_failed_leaves_no_original() {
     home.write(settings, "a = 0\n");
     let mut count = 0..;
     let count = std::cell::RefCell::new(&mut count);
-    let result = edit_settings(&home.places, &file, |text| {
+    let result = home.edit(&file, |text| {
         let next = count.borrow_mut().next().unwrap();
         fs::write(&file, format!("a = 1{next}\n")).unwrap();
         Ok(format!("{text}b = 1\n"))

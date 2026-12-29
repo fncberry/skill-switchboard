@@ -138,8 +138,7 @@ fn a_relative_folder_is_not_changed() {
     let mut home = FakeHome::new();
     home.start_with(&[("CODEX_HOME", Path::new("src"))]);
     let skill = home.places.codex.join("config.toml");
-    let refused =
-        skill_switchboard_lib::safe_write::edit_settings(&home.places, &skill, |_| Ok("x".into()));
+    let refused = home.edit(&skill, |_| Ok("x".into()));
     assert_eq!(refused, Err(ChangeError::NotAllowed));
 }
 

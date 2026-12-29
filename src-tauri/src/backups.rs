@@ -47,6 +47,16 @@ pub fn folder_for(places: &Places, file: &Path) -> PathBuf {
     folder
 }
 
+/// The folder with the backups of all these files: their own one, or the one around those.
+pub fn folder_for_all(places: &Places, files: &[PathBuf]) -> PathBuf {
+    let folders: Vec<_> = files.iter().map(|file| folder_for(places, file)).collect();
+    let mut around = folders[0].clone();
+    while !folders.iter().all(|folder| folder.starts_with(&around)) {
+        around.pop();
+    }
+    around
+}
+
 /// Oldest first. Leaves out anything the app did not put there.
 pub fn list(folder: &Path) -> Vec<PathBuf> {
     let mut backups: Vec<PathBuf> = fs::read_dir(folder)
@@ -72,19 +82,30 @@ pub fn newest(places: &Places, file: &Path, wanted: impl Fn(&str) -> bool) -> Op
         })
 }
 
-/// The name for a backup made now. It keeps the extension, so that the file opens
-/// in the right program.
-pub fn new_name(file: &Path) -> String {
+/// The time as it is written in the name of a backup.
+pub fn now() -> String {
     let now = OffsetDateTime::now_utc();
-    let time = format!(
+    format!(
         "{}T{:02}-{:02}-{:02}.{:06}Z",
         now.date(),
         now.hour(),
         now.minute(),
         now.second(),
         now.microsecond()
-    );
-    with_extension_of(file, &time)
+    )
+}
+
+/// It keeps the extension, so that the file opens in the right program.
+pub fn name_for(file: &Path, time: &str) -> String {
+    with_extension_of(file, time)
+}
+
+/// What a settings file says that means the same as no file.
+pub fn nothing_set(file: &Path) -> &'static str {
+    match file.extension() {
+        Some(extension) if extension == "json" => "{}\n",
+        _ => "",
+    }
 }
 
 /// Such as `original.json`.

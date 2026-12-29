@@ -48,7 +48,7 @@ export const ko = {
 
   dateTime: (date: Date) => date.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "medium" }),
   lastBackup: (time: string) => `가장 최근 백업: ${time}`,
-  noBackup: "되돌릴 백업이 아직 없어요. 설정 파일이 있으면 바꾸기 직전에 백업해요.",
+  noBackup: "되돌릴 백업이 아직 없어요. 설정 파일은 바꾸기 직전에 백업해요.",
   restoreByHand:
     "설정 파일을 읽을 수 없어서 앱이 되돌리지 않아요. 백업 폴더의 파일을 직접 복사하세요.",
   restoreLast: "최근 백업으로 되돌리기",
