@@ -4,6 +4,8 @@ English | [한국어](README.ko.md)
 
 A desktop app that shows the skills installed for Claude Code, Codex and Antigravity in one window, and switches each of them on or off.
 
+**[Website and download](https://fncberry.github.io/skill-switchboard/)**
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-en-dark.png">
   <img src="docs/images/window-en-light.png" width="1040" alt="The window in three columns: the tools on the left, the list of skills with the pinned ones on top, and the page of the selected skill with one switch each for Claude Code, Antigravity and Codex.">

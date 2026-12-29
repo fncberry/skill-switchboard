@@ -4,6 +4,8 @@
 
 Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 하나씩 켜고 끄는 데스크톱 앱입니다.
 
+**[소개 사이트와 다운로드](https://fncberry.github.io/skill-switchboard/)**
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-ko-dark.png">
   <img src="docs/images/window-ko-light.png" width="1040" alt="세 칸으로 나뉜 화면. 왼쪽은 도구, 가운데는 고정한 스킬이 맨 위에 있는 목록, 오른쪽은 고른 스킬의 상세와 Claude Code, Antigravity, Codex 스위치.">
@@ -37,7 +39,7 @@ Anthropic, OpenAI, Google과 관련 없는 독립 프로젝트입니다. 세 회
 
 ### Windows
 
-1. 브라우저가 파일을 막으면 유지를 고르세요. Edge에서는 파일 옆의 **…** > **유지** > **더 보기** > **그래도 계속**입니다.
+1. 브라우저가 파일을 막으면 계속 받는 쪽을 고르세요. Edge에서는 파일 옆의 **…** > **유지** > **더 보기** > **그래도 계속**입니다.
 2. 파일을 여세요. **Windows의 PC 보호** 창이 뜨면 **추가 정보**를 누르고 **실행**을 누르세요.
 3. 설치 화면을 따라가세요. 내 계정에만 설치되고 관리자 암호는 필요 없습니다. 화면을 그리는 WebView2가 PC에 없으면 설치 프로그램이 Microsoft에서 내려받습니다.
 
