@@ -39,6 +39,15 @@ sys-locale = "0.3"
 tempfile = "3"
 time = "0.3"
 
+# The version that Tauri uses. Only for the icon of the window.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [target.'cfg(windows)'.dev-dependencies]
 junction = "2"
 

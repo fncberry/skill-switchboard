@@ -10,10 +10,20 @@ pub mod model;
 pub mod paths;
 pub mod safe_write;
 pub mod skill_file;
+#[cfg(windows)]
+mod window_icon;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|_app| {
+            // Without it, the icon is only a little blurred, so the app starts anyway.
+            #[cfg(windows)]
+            if let Some(window) = tauri::Manager::get_webview_window(_app, "main") {
+                let _ = window_icon::set(window.hwnd()?);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::list_tools,
             commands::set_enabled,
