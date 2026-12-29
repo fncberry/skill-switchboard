@@ -3,11 +3,13 @@
 
 mod antigravity;
 mod claude_code;
+mod claude_plugins;
 mod codex;
 mod every_tool;
 mod folders;
 mod home;
 mod originals;
+mod pins;
 mod real_start;
 mod restoring;
 mod skill_file;

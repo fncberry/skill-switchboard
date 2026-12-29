@@ -18,22 +18,30 @@ export const en: Messages = {
   realHome:
     "A switch changes your real settings file at once. The file is backed up on this computer first.",
   restartCodex: "Restart Codex to apply this.",
+  reloadPlugins:
+    "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this.",
   close: "Close",
 
   switchFailed: (skill) => `${skill} could not be switched and is back as it was.`,
+  pluginSwitchFailed: (plugin) =>
+    `The plugin ${plugin} could not be switched and is back as it was.`,
   restoreFailed: "The settings file could not be restored. The current one is unchanged.",
   changeError: {
     "not-allowed": () => "This is not a settings file the app may change, so nothing was written.",
     "leads-outside": (file) =>
       `The settings file (${file}) is linked to a place outside your home folder, so nothing was written. It leads to:`,
-    "not-found": () => "This skill can no longer be found.",
-    "read-only": () => "This skill is read-only.",
+    "not-found": () => "It can no longer be found. It may have been removed meanwhile.",
+    "read-only": () => "It is read-only.",
     "broken-settings": (file) =>
       `The settings file (${file}) can't be read, so nothing was written. Fix the file and refresh.`,
     "unexpected-shape": (file) =>
       `The settings file (${file}) has an unexpected format, so nothing was written.`,
     "other-rule": (file) =>
       `Another rule you wrote turns this skill off. Change that rule in the settings file (${file}).`,
+    "needs-plugins": (plugins) =>
+      `It needs plugins that are off or missing (${plugins}). Turn those on first.`,
+    "needed-by-plugins": (plugins) =>
+      `Other plugins that are on need it (${plugins}). Turn those off first.`,
     "changed-meanwhile": (file) =>
       `Another program keeps changing the settings file (${file}), so nothing was written. Try again in a moment.`,
     "no-backup": () => "There is no backup to go back to.",
@@ -89,6 +97,7 @@ export const en: Messages = {
     system: "System",
   },
   category: {
+    pinned: "Pinned",
     own: "Added by you",
     anthropic: "From Anthropic",
     account: "claude.ai account",
@@ -106,7 +115,7 @@ export const en: Messages = {
   readOnly: "Read-only",
   readOnlyReason: {
     plugin: (plugin) =>
-      `Plugin skills can't be switched one by one. Open /plugin in Claude Code and turn all of ${plugin} on or off.`,
+      `Plugin skills can't be switched one by one. Turn the whole plugin ${plugin} on or off in the list.`,
     account: () =>
       "Synced from your claude.ai account. Switch it in your skill settings on claude.ai. Some of Anthropic's own skills always sync.",
     system: () =>
@@ -124,6 +133,33 @@ export const en: Messages = {
     "invalid-frontmatter": "The details at the top of SKILL.md are not valid.",
     "missing-description": "SKILL.md has no description.",
   },
+
+  pin: "Pin",
+  pinned: "Pinned. It is at the top of the list.",
+  unpinned: "No longer pinned.",
+  pinFailed: "The pin could not be saved.",
+
+  partCount: {
+    skills: (count) => (count === 1 ? "1 skill" : `${count} skills`),
+    commands: (count) => (count === 1 ? "1 command" : `${count} commands`),
+    agents: (count) => (count === 1 ? "1 agent" : `${count} agents`),
+    hooks: (count) => (count === 1 ? "1 hook" : `${count} hooks`),
+    mcpServers: (count) => `${count} MCP`,
+    lspServers: (count) => `${count} LSP`,
+  },
+  parts: "Goes on and off with it",
+  noParts: "No skills, agents, hooks or MCP servers.",
+  otherParts: "Anything not counted here, such as output styles and themes, goes with it too.",
+  skillsInside: "skills",
+  notLoaded: "Needs a plugin that is off",
+  missing: (plugins) =>
+    `It needs plugins that are off or missing (${plugins}). Claude Code only loads it when those are on.`,
+  neededBy: (plugins) =>
+    `Other plugins that are on need it (${plugins}). To turn it off, turn those off first.`,
+  syncedPlugin:
+    "Synced from your claude.ai account. It is read-only, because it could not be checked that switching it here really works. Switch it with /plugin in Claude Code.",
+  pluginNote:
+    "A value for this plugin in project settings or in settings managed by your organization comes first. It can still be on in such a project when it is off here.",
 
   sameName: (places) => `The same name is in ${places} places. They switch together.`,
   noDescription: "No description.",

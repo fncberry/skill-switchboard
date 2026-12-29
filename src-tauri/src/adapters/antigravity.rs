@@ -87,6 +87,7 @@ impl ToolAdapter for Antigravity {
         Listing {
             skills,
             config_error: manifest.err(),
+            ..Listing::default()
         }
     }
 

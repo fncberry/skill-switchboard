@@ -6,6 +6,7 @@
   "permissions": [
     "allow-list-tools",
     "allow-set-enabled",
+    "allow-set-pinned",
     "allow-restore-settings",
     "allow-reveal-settings",
     "allow-open-backups",

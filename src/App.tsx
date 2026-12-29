@@ -8,7 +8,6 @@ import {
   osLanguage,
   pickFolder,
   setLanguage,
-  type Skill,
   type ToolId,
   type ToolReport,
 } from "./api";
@@ -18,6 +17,7 @@ import { ConfigErrorNotice } from "./components/ConfigErrorNotice";
 import { FailureNotice } from "./components/FailureNotice";
 import { ModeNotice } from "./components/ModeNotice";
 import { Notice } from "./components/Notice";
+import { PluginPage } from "./components/PluginPage";
 import { type SettingsItem, SettingsPanel } from "./components/SettingsPanel";
 import { SkillList } from "./components/SkillList";
 import { SkillPage } from "./components/SkillPage";
@@ -27,9 +27,14 @@ import {
   categorized,
   countSkills,
   type Entry,
-  type Filter,
-  filtered,
   groupSkills,
+  hasPlugin,
+  isPlugin,
+  type Line,
+  NO_FILTER,
+  pluginLines,
+  type PluginLine,
+  type Switchable,
   toolEntries,
   TOOL_NAMES,
   type View,
@@ -37,7 +42,7 @@ import {
 import { useKeepFocus } from "./useKeepFocus";
 import { useSkills } from "./useSkills";
 
-const NO_FILTER: Filter = { search: "", onlyChangeable: false };
+type Unsaved = "languageFailed" | "themeFailed" | "pinFailed";
 
 export function App({ initialView = "all" }: { initialView?: View }) {
   const skills = useSkills();
@@ -49,14 +54,16 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
   const [restartCodex, setRestartCodex] = useState(false);
+  const [reloadPlugins, setReloadPlugins] = useState(false);
   /** The tool whose settings were just brought back. */
   const [restored, setRestored] = useState<ToolId | null>(null);
-  /** A choice of the settings that could not be saved. */
+  /** A choice that could not be saved. */
   const [unsaved, setUnsaved] = useState<{
-    message: "languageFailed" | "themeFailed";
+    message: Unsaved;
     error: ChangeError;
   } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const select = ({ key, folder }: Line) => setSelected({ key, folder });
   const language = overview?.language ?? systemLanguage;
   const text = messages[language];
   useKeepFocus();
@@ -86,16 +93,18 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   };
 
   /** What to say after a change that worked. */
-  const changed = (report: ToolReport, message = "") => {
+  const changed = (report: ToolReport, plugins: boolean, message = "") => {
     const codex = report.tool === "codex";
     if (codex) setRestartCodex(true);
-    setAnnouncement([message, codex ? text.restartCodex : ""].join(" ").trim());
+    if (plugins) setReloadPlugins(true);
+    const next = codex ? text.restartCodex : plugins ? text.reloadPlugins : "";
+    setAnnouncement(`${message} ${next}`.trim());
   };
 
-  const changeSkill = async (report: ToolReport, skill: Skill, on: boolean) => {
+  const change = async (report: ToolReport, item: Switchable, on: boolean) => {
     setAnnouncement("");
     setRestored(null);
-    if (await skills.change(report, skill, on)) changed(report);
+    if (await skills.change(report, item, on)) changed(report, isPlugin(item));
   };
 
   const restore = async (report: ToolReport) => {
@@ -103,7 +112,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     setRestored(null);
     if (await skills.restore(report)) {
       setRestored(report.tool);
-      changed(report, text.restored);
+      changed(report, report.plugins.length > 0, text.restored);
     }
   };
 
@@ -113,7 +122,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     if (await load()) setAnnouncement(text.folderChanged);
   };
 
-  const save = async (message: "languageFailed" | "themeFailed", run: () => Promise<void>) => {
+  const save = async (message: Unsaved, run: () => Promise<void>) => {
     setUnsaved(null);
     try {
       await run();
@@ -127,6 +136,17 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const changeLanguage = async (next: Language | null) => {
     await setLanguage(next);
     await load();
+  };
+
+  const pin = (line: Entry | PluginLine, on: boolean) => {
+    const ids = hasPlugin(line) ? [line.plugin.id] : line.skills.map(({ id }) => id);
+    // It has to stay on the page when the list changes.
+    select(line);
+    setAnnouncement("");
+    void save("pinFailed", async () => {
+      await skills.pin(ids, on);
+      setAnnouncement(on ? text.pinned : text.unpinned);
+    });
   };
 
   const toggleCategory = (key: string) =>
@@ -170,14 +190,17 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const report = tools.find(({ tool }) => tool === view);
   const groups = groupSkills(tools);
   const entries = report ? toolEntries(report) : groups;
-  const categories = categorized(filtered(entries, filter));
-  const found = categories.flatMap(({ entries }) => entries);
+  const categories = categorized(entries, pluginLines(report ? [report] : tools), filter);
+  const found = categories.flatMap(({ line, entries }) => [...(line ? [line] : []), ...entries]);
   const current =
     found.find(({ key }) => key === selected.key) ??
     // The same skill, picked in another tab.
     found.find(({ folder }) => folder === selected.folder) ??
+    // Not a skill of a pinned plugin, because those start folded. A search unfolds them.
+    categories.find(
+      ({ line, entries }) => entries.length > 0 && (filter.search.trim() || !line?.plugin.pinned),
+    )?.entries[0] ??
     found[0];
-  const select = ({ key, folder }: Entry) => setSelected({ key, folder });
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was
     // picked stays so, even if this tab or the search does not show it.
@@ -186,7 +209,11 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   };
   const inView = ({ tool }: ToolReport) => view === "all" || view === tool;
   const nothingFound =
-    entries.length === 0 ? text.empty : filter.search.trim() ? text.noMatch : text.noneChangeable;
+    entries.length === 0 && !filter.search.trim()
+      ? text.empty
+      : filter.search.trim()
+        ? text.noMatch
+        : text.noneChangeable;
 
   let content: ReactNode;
   if (view === "settings") {
@@ -229,10 +256,17 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     );
   } else {
     const note =
-      report &&
-      { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
-        report.tool
-      ];
+      current && hasPlugin(current)
+        ? text.pluginNote
+        : report &&
+          { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
+            report.tool
+          ];
+    const changeOnPage = (report: ToolReport, item: Switchable, on: boolean) => {
+      // It has to stay on the page when the list changes.
+      if (current) select(current);
+      void change(report, item, on);
+    };
     content = (
       <>
         <SkillList
@@ -251,7 +285,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           loading={loading}
           onRefresh={refresh}
           pending={skills.pending}
-          onChange={changeSkill}
+          onChange={change}
         />
         {/* Whatever appears here takes its space from the bottom, so that no switch
             moves and a second click cannot hit another one. */}
@@ -260,19 +294,24 @@ export function App({ initialView = "all" }: { initialView?: View }) {
             <div key={current?.key} className="h-full overflow-y-auto">
               {/* The space below lets the end scroll out from under a notice. */}
               <div className="px-7.5 pt-6.5 pb-36 max-wide:px-5 max-wide:pt-5 max-wide:pb-56">
-                {current && (
-                  <SkillPage
-                    entry={current}
-                    tools={tools}
-                    report={report}
-                    pending={skills.pending}
-                    onChange={(report, skill, on) => {
-                      // It has to stay on the page when the list changes.
-                      select(current);
-                      void changeSkill(report, skill, on);
-                    }}
-                  />
-                )}
+                {current &&
+                  (hasPlugin(current) ? (
+                    <PluginPage
+                      line={current}
+                      pending={skills.pending}
+                      onChange={(on) => changeOnPage(current.report, current.plugin, on)}
+                      onPin={(on) => pin(current, on)}
+                    />
+                  ) : (
+                    <SkillPage
+                      entry={current}
+                      tools={tools}
+                      report={report}
+                      pending={skills.pending}
+                      onChange={changeOnPage}
+                      onPin={(on) => pin(current, on)}
+                    />
+                  ))}
                 {note && (
                   <p className="mt-6 max-w-text rounded-control bg-list px-3.5 py-3 text-small text-soft">
                     {note}
@@ -297,6 +336,11 @@ export function App({ initialView = "all" }: { initialView?: View }) {
               {restored === view && (
                 <Notice kind="info" onClose={() => setRestored(null)}>
                   <p>{text.restored}</p>
+                </Notice>
+              )}
+              {reloadPlugins && ["claude-code", "all"].includes(view) && (
+                <Notice kind="info" onClose={() => setReloadPlugins(false)}>
+                  <p>{text.reloadPlugins}</p>
                 </Notice>
               )}
               {restartCodex && ["codex", "all"].includes(view) && (
@@ -350,7 +394,9 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           {unsaved && (
             <Notice kind="problem" onClose={() => setUnsaved(null)}>
               <p className="font-semibold">{text[unsaved.message]}</p>
-              <p className="mt-1 select-text">{detailOf(unsaved.error)}</p>
+              <p className="mt-1 select-text">
+                {detailOf(unsaved.error) ?? text.changeError[unsaved.error.kind]("")}
+              </p>
             </Notice>
           )}
         </div>

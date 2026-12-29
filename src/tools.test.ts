@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 import type { SkillState, Source } from "./api";
-import { report, skill } from "./test-app";
-import { categorized, countSkills, filtered, groupSkills, shownState, toolEntries } from "./tools";
+import { plugin, report, skill, skillOf } from "./test-app";
+import {
+  categorized,
+  countSkills,
+  filtered,
+  groupSkills,
+  pluginLines,
+  shownState,
+  toolEntries,
+} from "./tools";
 
 const none = { search: "", onlyChangeable: false };
 
@@ -80,6 +88,13 @@ test("a row counts as on or changeable if that is so in any tool", () => {
   const configError = { file: "~/x", position: null, message: "broken" };
   const broken = [tools[0], { ...tools[1], configError }];
   expect(countSkills(groups, broken).on).toBeNull();
+
+  // The filter with this number shows plugins as well.
+  const plugins = [plugin("a"), plugin("b", { readOnly: "account" })];
+  expect(countSkills(groups, [{ ...tools[0], plugins }])).toMatchObject({
+    total: 3,
+    changeable: 3,
+  });
 });
 
 test("skills are sorted by where they come from, and stay there when switched", () => {
@@ -107,6 +122,41 @@ test("skills are sorted by where they come from, and stay there when switched", 
     ["system", "", "a"],
   ]);
   expect(sorted("off")).toEqual(sorted("on"));
+});
+
+test("what is pinned comes first, and every plugin has a heading", () => {
+  const pinned = { pinned: true };
+  const sorted = (state: SkillState, filter = none) => {
+    const claude = report({
+      skills: [
+        skill("a", { state }),
+        skill("b", { ...pinned, state }),
+        skillOf("kit", "c", { ...pinned, state }),
+        skillOf("kit", "d", { state }),
+        skillOf("Tools", "e", { state }),
+      ],
+      plugins: [
+        plugin("bare", { state }),
+        plugin("Tools", { state }),
+        plugin("kit", { ...pinned, state }),
+      ],
+    });
+    return categorized(toolEntries(claude), pluginLines([claude]), filter).map(
+      ({ kind, plugin, entries }) =>
+        `${kind} ${plugin}: ${entries.map(({ title }) => title).join()}`,
+    );
+  };
+  expect(sorted("on")).toEqual([
+    "pinned : b,c",
+    "plugin kit: d",
+    "own : a",
+    "plugin bare: ",
+    "plugin Tools: e",
+  ]);
+  expect(sorted("off")).toEqual(sorted("on"));
+  // The name of a plugin finds all of its skills.
+  expect(sorted("on", { ...none, search: "KIT" })).toEqual(["pinned : c", "plugin kit: d"]);
+  expect(sorted("on", { ...none, search: "about d" })).toEqual(["plugin kit: d"]);
 });
 
 test("a skill from several places is listed once, with the ones the user added", () => {

@@ -25,6 +25,20 @@ export function Lock() {
   );
 }
 
+/** The same on a page, where there is room to say it. */
+export function ReadOnlyState({ state }: { state: SkillState }) {
+  const text = useMessages();
+  return (
+    <div className="flex flex-wrap justify-end gap-x-3 text-soft">
+      <StateWord state={state} />
+      <span className="flex items-center gap-1 text-small whitespace-nowrap">
+        <Icon name="lock" className="size-3" />
+        {text.readOnly}
+      </span>
+    </div>
+  );
+}
+
 /** Every state has its own shape, so that color is never the only sign. */
 function Lamp({ state }: { state: SkillState }) {
   return (

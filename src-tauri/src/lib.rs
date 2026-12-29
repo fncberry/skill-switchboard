@@ -17,6 +17,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_tools,
             commands::set_enabled,
+            commands::set_pinned,
             commands::restore_settings,
             commands::reveal_settings,
             commands::open_backups,

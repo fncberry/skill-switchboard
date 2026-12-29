@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach } from "vitest";
-import type { ChangeError, Overview, Skill, ToolReport } from "./api";
+import type { ChangeError, Overview, Plugin, Skill, SkillState, ToolReport } from "./api";
 import { App } from "./App";
 import type { View } from "./tools";
 
@@ -17,6 +17,7 @@ export function skill(folder: string, changes: Partial<Skill> = {}): Skill {
     description: `About ${folder}`,
     source: "personal",
     plugin: null,
+    pinned: false,
     state: "on",
     readOnly: null,
     problem: null,
@@ -26,6 +27,27 @@ export function skill(folder: string, changes: Partial<Skill> = {}): Skill {
   };
 }
 
+export function plugin(name: string, changes: Partial<Plugin> = {}): Plugin {
+  const parts = { commands: [], agents: [], hooks: [], mcpServers: [], lspServers: [] };
+  return {
+    id: `test/plugins/${name}`,
+    name,
+    description: `About ${name}`,
+    state: "on",
+    readOnly: null,
+    pinned: false,
+    missing: [],
+    neededBy: [],
+    location: `~/plugins/${name}`,
+    ...changes,
+    parts: { ...parts, ...changes.parts },
+  };
+}
+
+/** A skill that a plugin brought. */
+export const skillOf = (plugin: string, folder: string, changes: Partial<Skill> = {}) =>
+  skill(folder, { source: "plugin", plugin, readOnly: "plugin", ...changes });
+
 export function report(changes: Partial<ToolReport>): ToolReport {
   return {
     tool: "claude-code",
@@ -33,6 +55,7 @@ export function report(changes: Partial<ToolReport>): ToolReport {
     folder: "~/folder",
     folderSource: "default",
     skills: [],
+    plugins: [],
     settingsFile: "~/settings",
     configError: null,
     lastBackup: null,
@@ -70,13 +93,15 @@ export function show(claude: Partial<ToolReport>, locale = "ko-KR") {
 
 /**
  * Like `show`, but skills can be switched and settings restored. `refuse` makes
- * Rust say no, and `until` makes it wait with its answer.
+ * Rust say no, `until` makes it wait with its answer, and `gone` is a skill that is
+ * no longer there after it said no.
  */
 export function showSwitchable(
   tools: ToolReport[],
   {
     testHome = TEST_HOME as string | null,
     refuse = null as ChangeError | null,
+    gone = "",
     until = Promise.resolve(),
     view = "claude-code" as View,
   } = {},
@@ -90,14 +115,41 @@ export function showSwitchable(
       await until;
       if (refuse) throw refuse;
       const { id, on } = payload as { id: string; on: boolean };
-      const state = on ? "on" : "off";
-      current = {
-        ...current,
-        tools: current.tools.map((tool) => ({
-          ...tool,
-          skills: tool.skills.map((skill) => (skill.id === id ? { ...skill, state } : skill)),
-        })),
-      };
+      const state: SkillState = on ? "on" : "off";
+      const tools = current.tools.map((tool) => {
+        const plugins = tool.plugins.map((plugin) =>
+          plugin.id === id ? { ...plugin, state } : plugin,
+        );
+        const name = tool.plugins.find((plugin) => plugin.id === id)?.name;
+        const skills = tool.skills.map((skill) =>
+          skill.id === id || (name && skill.plugin === name) ? { ...skill, state } : skill,
+        );
+        return { ...tool, plugins, skills };
+      });
+      current = { ...current, tools };
+    }
+    if (command === "set_pinned") {
+      sent.push(payload);
+      await until;
+      if (refuse) {
+        const left = ({ folder }: Skill) => folder !== gone;
+        const tools = current.tools.map((tool) => ({ ...tool, skills: tool.skills.filter(left) }));
+        current = { ...current, tools };
+        throw refuse;
+      }
+      const { ids, on } = payload as { ids: string[]; on: boolean };
+      const all = current.tools.flatMap(({ skills }) => skills);
+      const folders = all.filter(({ id }) => ids.includes(id)).map(({ folder }) => folder);
+      const tools = current.tools.map((tool) => ({
+        ...tool,
+        plugins: tool.plugins.map((plugin) =>
+          ids.includes(plugin.id) ? { ...plugin, pinned: on } : plugin,
+        ),
+        skills: tool.skills.map((skill) =>
+          folders.includes(skill.folder) ? { ...skill, pinned: on } : skill,
+        ),
+      }));
+      current = { ...current, tools };
     }
     if (command === "restore_settings") {
       sent.push(payload);

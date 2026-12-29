@@ -1,9 +1,17 @@
 import { useId } from "react";
-import type { Skill, ToolReport } from "../api";
-import { sourceLabel, useMessages } from "../i18n";
-import { canChange, type Entry, type Pending, shownState, TOOL_NAMES } from "../tools";
-import { Icon } from "./Icon";
-import { StateWord } from "./StateWord";
+import type { Plugin, Skill, ToolReport } from "../api";
+import { pluginReason, sourceLabel, useMessages } from "../i18n";
+import {
+  canChange,
+  type Entry,
+  isOn,
+  isPinned,
+  type Pending,
+  shownState,
+  TOOL_NAMES,
+} from "../tools";
+import { PinButton } from "./PinButton";
+import { ReadOnlyState } from "./StateWord";
 import { WordSwitch } from "./Switch";
 
 interface Props {
@@ -13,10 +21,11 @@ interface Props {
   report: ToolReport | undefined;
   pending: Pending;
   onChange: (report: ToolReport, skill: Skill, on: boolean) => void;
+  onPin: (on: boolean) => void;
 }
 
 /** Everything about one skill, with a part for each tool that has it. */
-export function SkillPage({ entry, tools, report, pending, onChange }: Props) {
+export function SkillPage({ entry, tools, report, pending, onChange, onPin }: Props) {
   const text = useMessages();
   const titleId = useId();
   const { title, skills, byTool, differs } = entry;
@@ -26,9 +35,12 @@ export function SkillPage({ entry, tools, report, pending, onChange }: Props) {
 
   return (
     <article className="max-w-text">
-      <h2 id={titleId} className="text-title font-semibold select-text">
-        {title}
-      </h2>
+      <div className="flex items-start justify-between gap-4">
+        <h2 id={titleId} className="text-title font-semibold select-text">
+          {title}
+        </h2>
+        <PinButton pinned={isPinned(entry)} onPin={onPin} />
+      </div>
       {differs ? (
         <p className="mt-2 text-lead text-soft">
           <strong className="font-semibold text-ink">{text.differs}.</strong> {text.differsHelp}
@@ -47,6 +59,7 @@ export function SkillPage({ entry, tools, report, pending, onChange }: Props) {
               titleId={titleId}
               tool={TOOL_NAMES[report.tool]}
               skill={skill}
+              plugin={report.plugins.find(({ name }) => name === skill.plugin)}
               together={together}
               ownDescription={differs}
               pending={pending}
@@ -68,6 +81,8 @@ interface PartProps {
   titleId: string;
   tool: string;
   skill: Skill;
+  /** What the skill came with. */
+  plugin: Plugin | undefined;
   /** All skills with this folder name in the same tool. */
   together: Skill[];
   /** The tools do not have the same description. */
@@ -77,7 +92,7 @@ interface PartProps {
 }
 
 function ToolPart(props: PartProps) {
-  const { titleId, tool, skill, together, ownDescription, pending, onChange } = props;
+  const { titleId, tool, skill, plugin, together, ownDescription, pending, onChange } = props;
   const text = useMessages();
   const id = useId();
   const source = sourceLabel(text, skill);
@@ -107,13 +122,8 @@ function ToolPart(props: PartProps) {
             onChange={(on) => pending[skill.id] === undefined && onChange(on)}
           />
         ) : (
-          <div className="flex flex-wrap justify-end gap-x-3 text-soft">
-            <StateWord state={skill.state} />
-            <span className="flex items-center gap-1 text-small whitespace-nowrap">
-              <Icon name="lock" className="size-3" />
-              {text.readOnly}
-            </span>
-          </div>
+          // A plugin takes its skills along.
+          <ReadOnlyState state={shownState(skill, pending)} />
         )}
       </div>
       {ownDescription && (
@@ -121,7 +131,14 @@ function ToolPart(props: PartProps) {
       )}
       {skill.problem && <p className="mt-1 text-bad">{text.problem[skill.problem]}</p>}
       {skill.readOnly && (
-        <p className="mt-1 text-soft">{text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}</p>
+        <p className="mt-1 text-soft">
+          {/* Not all plugins can be switched here, either. */}
+          {(plugin && pluginReason(text, plugin)) ??
+            text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}
+        </p>
+      )}
+      {plugin && isOn(plugin) && plugin.missing.length > 0 && (
+        <p className="mt-1 text-bad">{text.missing(plugin.missing.join(", "))}</p>
       )}
       {canChange(skill) && skill.locations.length > 1 && (
         <p className="mt-1 text-soft">{text.sameName(skill.locations.length)}</p>

@@ -98,6 +98,8 @@ pub struct Skill {
     pub source: Source,
     /// Name of the plugin that brought the skill, if any.
     pub plugin: Option<String>,
+    /// The user keeps it at the top of the lists.
+    pub pinned: bool,
     pub state: SkillState,
     pub read_only: Option<ReadOnly>,
     pub problem: Option<Problem>,
@@ -109,6 +111,44 @@ pub struct Skill {
     /// The folders the switch is about. For our own use, never sent to the window.
     #[serde(skip)]
     pub paths: Vec<PathBuf>,
+}
+
+/// A bundle of skills and other things that is switched as a whole.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plugin {
+    /// Like the ID of a skill, and never the same as one.
+    pub id: String,
+    /// Also the `plugin` of its skills.
+    pub name: String,
+    pub description: Option<String>,
+    /// On or off in the settings. See `missing`.
+    pub state: SkillState,
+    pub read_only: Option<ReadOnly>,
+    pub pinned: bool,
+    pub parts: PluginParts,
+    /// What has to be on before the tool loads it: plugins it needs, or that those need,
+    /// which are off or not there.
+    pub missing: Vec<String>,
+    /// Plugins that are on and need this one.
+    pub needed_by: Vec<String>,
+    /// Its folder, to show to the user.
+    pub location: String,
+    /// What the settings call it. For our own use, never sent to the window.
+    #[serde(skip)]
+    pub key: String,
+}
+
+/// What a plugin brings besides skills, by name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginParts {
+    pub commands: Vec<String>,
+    pub agents: Vec<String>,
+    /// The event of each hook, so the same event can be there more than once.
+    pub hooks: Vec<String>,
+    pub mcp_servers: Vec<String>,
+    pub lsp_servers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -147,6 +187,7 @@ pub struct ToolReport {
     pub folder: String,
     pub folder_source: FolderSource,
     pub skills: Vec<Skill>,
+    pub plugins: Vec<Plugin>,
     /// The file that says which skills are off, to show to the user.
     pub settings_file: String,
     pub config_error: Option<ConfigError>,
@@ -178,7 +219,7 @@ pub enum ChangeError {
     LeadsOutside {
         target: String,
     },
-    /// The skill is gone since the list was read.
+    /// The skill or plugin is gone since the list was read.
     NotFound,
     ReadOnly,
     BrokenSettings(ConfigError),
@@ -186,6 +227,14 @@ pub enum ChangeError {
     UnexpectedShape,
     /// A rule the user wrote still applies, and we do not touch those.
     OtherRule,
+    /// The plugin does not load, because these plugins are off or missing.
+    NeedsPlugins {
+        plugins: Vec<String>,
+    },
+    /// These plugins are on and would no longer load.
+    NeededByPlugins {
+        plugins: Vec<String>,
+    },
     /// Another program kept saving the file while we tried.
     ChangedMeanwhile,
     /// There is no older version that differs from the current one.

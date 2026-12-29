@@ -58,6 +58,11 @@ pub fn read(skill_folder: &Path) -> Details {
     }
 }
 
+/// The name in the text of an agent, which starts like a SKILL.md.
+pub fn name_in(file: &Path) -> Option<String> {
+    parse(&read_text(file).ok()?).name
+}
+
 fn read_text(path: &Path) -> io::Result<String> {
     let mut bytes = Vec::new();
     File::open(path)?.take(MAX_BYTES).read_to_end(&mut bytes)?;

@@ -13,12 +13,20 @@ pub fn list_tools(app: AppHandle) -> Result<Overview, String> {
     Ok(adapters::overview(&find_places(&app)?))
 }
 
-/// Takes the ID of a skill from `list_tools`, and returns the lists as they are
+/// Takes the ID of a skill or plugin from `list_tools`, and returns the lists as they are
 /// after the change.
 #[tauri::command(async)]
 pub fn set_enabled(app: AppHandle, id: String, on: bool) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::switch(&places, &id, on)?;
+    Ok(adapters::overview(&places))
+}
+
+/// Pins or unpins the skills and plugins with these IDs. Changes no settings of a tool.
+#[tauri::command(async)]
+pub fn set_pinned(app: AppHandle, ids: Vec<String>, on: bool) -> Result<Overview, ChangeError> {
+    let places = find_places(&app).map_err(no_places)?;
+    adapters::pin(&places, &ids, on)?;
     Ok(adapters::overview(&places))
 }
 

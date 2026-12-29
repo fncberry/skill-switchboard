@@ -52,31 +52,35 @@ interface RowProps {
   onSelect: () => void;
   /** At the end of the line, next to the button that selects it. */
   children?: ReactNode;
+  /** Below the line, but still a part of it. */
+  below?: ReactNode;
 }
 
 /** A line that shows its page on the right when selected. */
-export function Row({ current, dimmed = false, title, note, onSelect, children }: RowProps) {
+export function Row(props: RowProps) {
+  const { current, dimmed = false, title, note, onSelect, children, below } = props;
   return (
-    <li
-      className={`flex items-center gap-2 rounded-control pr-2 ${current ? `bg-pick ${MARK}` : "hover:bg-hover"}`}
-    >
-      <button
-        type="button"
-        data-step="line"
-        aria-current={current || undefined}
-        // One stop for the Tab key. The arrow keys reach the others.
-        tabIndex={current ? 0 : -1}
-        onClick={onSelect}
-        className="min-w-0 flex-1 rounded-control py-1.5 pl-3.5 text-left"
-      >
-        <span
-          className={`block font-semibold ${dimmed ? (current ? "text-soft" : "text-off") : ""}`}
+    <li className={`rounded-control pr-2 ${current ? `bg-pick ${MARK}` : "hover:bg-hover"}`}>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          data-step="line"
+          aria-current={current || undefined}
+          // One stop for the Tab key. The arrow keys reach the others.
+          tabIndex={current ? 0 : -1}
+          onClick={onSelect}
+          className="min-w-0 flex-1 rounded-control py-1.5 pl-3.5 text-left"
         >
-          {title}
-        </span>
-        <span className="block text-note text-soft">{note}</span>
-      </button>
-      {children}
+          <span
+            className={`block font-semibold ${dimmed ? (current ? "text-soft" : "text-off") : ""}`}
+          >
+            {title}
+          </span>
+          <span className="block text-note text-soft">{note}</span>
+        </button>
+        {children}
+      </div>
+      {below}
     </li>
   );
 }

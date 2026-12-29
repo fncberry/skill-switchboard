@@ -13,8 +13,8 @@ use crate::backups::{self, Backup};
 use crate::config_file::{self, SyntaxError, without_bom};
 use crate::memory;
 use crate::model::{
-    ChangeError, ConfigError, Overview, Problem, ReadOnly, Skill, SkillState, Source, ToolId,
-    ToolReport,
+    ChangeError, ConfigError, Overview, Plugin, Problem, ReadOnly, Skill, SkillState, Source,
+    ToolId, ToolReport,
 };
 use crate::paths::Places;
 use crate::safe_write::restore_settings;
@@ -43,10 +43,18 @@ pub trait ToolAdapter {
     /// Switches one skill from `list` by editing the settings file, and nothing
     /// else. Must go through `safe_write::edit_settings`.
     fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError>;
+
+    /// Like `switch`, for a plugin from `list`. Only for tools that list plugins.
+    fn switch_plugin(&self, _: &Places, _: &Plugin, _on: bool) -> Result<(), ChangeError> {
+        Err(ChangeError::ReadOnly)
+    }
 }
 
+#[derive(Default)]
 pub struct Listing {
     pub skills: Vec<Skill>,
+    /// Bundles that are switched as a whole, also those without skills.
+    pub plugins: Vec<Plugin>,
     /// Set when the settings file is broken. The skills are still listed.
     pub config_error: Option<ConfigError>,
 }
@@ -62,6 +70,21 @@ pub fn all() -> Vec<Box<dyn ToolAdapter>> {
 
 pub fn overview(places: &Places) -> Overview {
     let memory = memory::load(places);
+    let mut tools: Vec<_> = all()
+        .iter()
+        .map(|adapter| report(adapter.as_ref(), places))
+        .collect();
+    for ToolReport {
+        skills, plugins, ..
+    } in &mut tools
+    {
+        for skill in skills {
+            skill.pinned = memory.pins.skills.contains(&skill.folder);
+        }
+        for plugin in plugins {
+            plugin.pinned = memory.pins.plugins.contains(&plugin.id);
+        }
+    }
     Overview {
         test_home: places
             .test_home
@@ -69,10 +92,7 @@ pub fn overview(places: &Places) -> Overview {
         language: memory.language,
         theme: memory.theme,
         shared_folder: places.display(&places.shared_skills),
-        tools: all()
-            .iter()
-            .map(|adapter| report(adapter.as_ref(), places))
-            .collect(),
+        tools,
     }
 }
 
@@ -81,10 +101,7 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
     let mut listing = if installed {
         adapter.list(places)
     } else {
-        Listing {
-            skills: Vec::new(),
-            config_error: None,
-        }
+        Listing::default()
     };
     for skill in &mut listing.skills {
         skill.read_only = skill.read_only.or(match skill.state {
@@ -92,6 +109,11 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
             SkillState::Unknown => Some(ReadOnly::BrokenSettings),
             _ => None,
         });
+    }
+    for plugin in &mut listing.plugins {
+        if plugin.state == SkillState::Unknown {
+            plugin.read_only = Some(ReadOnly::BrokenSettings);
+        }
     }
     listing
         .skills
@@ -103,6 +125,7 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
         folder: places.display(folder),
         folder_source,
         skills: listing.skills,
+        plugins: listing.plugins,
         settings_file: places.display(&adapter.settings_file(places)),
         config_error: listing.config_error,
         last_backup: last_backup(adapter, places).map(|backup| backup.time),
@@ -140,23 +163,62 @@ pub fn wait_for_turn() -> MutexGuard<'static, ()> {
     ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Switches the skill with this ID, if this version may switch it at all.
+/// Switches the skill or plugin with this ID, if this version may switch it at all.
 pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), ChangeError> {
     let _turn = wait_for_turn();
     for adapter in all() {
         let report = report(adapter.as_ref(), places);
-        let Some(skill) = report.skills.iter().find(|skill| skill.id == id) else {
-            continue;
-        };
-        return match (skill.read_only, report.config_error) {
-            (None, _) => adapter.switch(places, skill, on),
+        let may_switch = |read_only: Option<ReadOnly>| match (read_only, &report.config_error) {
+            (None, _) => Ok(()),
             (Some(ReadOnly::BrokenSettings), Some(error)) => {
-                Err(ChangeError::BrokenSettings(error))
+                Err(ChangeError::BrokenSettings(error.clone()))
             }
             (Some(_), _) => Err(ChangeError::ReadOnly),
         };
+        if let Some(skill) = report.skills.iter().find(|skill| skill.id == id) {
+            may_switch(skill.read_only)?;
+            return adapter.switch(places, skill, on);
+        }
+        if let Some(plugin) = report.plugins.iter().find(|plugin| plugin.id == id) {
+            may_switch(plugin.read_only)?;
+            return adapter.switch_plugin(places, plugin, on);
+        }
     }
     Err(ChangeError::NotFound)
+}
+
+/// Keeps the skills and plugins with these IDs at the top of the lists, or no
+/// longer. This is only remembered by the app.
+pub fn pin(places: &Places, ids: &[String], on: bool) -> Result<(), ChangeError> {
+    let _turn = wait_for_turn();
+    let mut skills = Vec::new();
+    let mut plugins = Vec::new();
+    for adapter in all() {
+        let report = report(adapter.as_ref(), places);
+        let found = report
+            .skills
+            .into_iter()
+            .filter(|skill| ids.contains(&skill.id));
+        skills.extend(found.map(|skill| skill.folder));
+        let found = report
+            .plugins
+            .into_iter()
+            .filter(|plugin| ids.contains(&plugin.id));
+        plugins.extend(found.map(|plugin| plugin.id));
+    }
+    if skills.is_empty() && plugins.is_empty() {
+        return Err(ChangeError::NotFound);
+    }
+    memory::change(places, |memory| {
+        let pins = &mut memory.pins;
+        for (pinned, names) in [(&mut pins.skills, skills), (&mut pins.plugins, plugins)] {
+            if on {
+                pinned.extend(names);
+            } else {
+                pinned.retain(|name| !names.contains(name));
+            }
+        }
+    })
 }
 
 /// The settings file of one tool.
@@ -189,6 +251,7 @@ fn read_skill(places: &Places, id: String, folder: &str, path: &Path) -> Skill {
             Source::Personal
         },
         plugin: None,
+        pinned: false,
         state: if details.problem == Some(Problem::Unreadable) {
             SkillState::NotLoaded
         } else {
