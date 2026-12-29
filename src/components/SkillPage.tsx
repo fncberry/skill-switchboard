@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { Plugin, Skill, ToolReport } from "../api";
+import type { Plugin, Skill, ToolId, ToolReport } from "../api";
 import { pluginReason, sourceLabel, useMessages } from "../i18n";
 import {
   canChange,
@@ -57,7 +57,7 @@ export function SkillPage({ entry, tools, report, pending, onChange, onPin }: Pr
             <ToolPart
               key={skill.id}
               titleId={titleId}
-              tool={TOOL_NAMES[report.tool]}
+              tool={report.tool}
               skill={skill}
               plugin={report.plugins.find(({ name }) => name === skill.plugin)}
               together={together}
@@ -79,7 +79,7 @@ export function SkillPage({ entry, tools, report, pending, onChange, onPin }: Pr
 
 interface PartProps {
   titleId: string;
-  tool: string;
+  tool: ToolId;
   skill: Skill;
   /** What the skill came with. */
   plugin: Plugin | undefined;
@@ -108,7 +108,7 @@ function ToolPart(props: PartProps) {
       <div className="flex min-h-8.5 items-center justify-between gap-4 text-body">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <h3 id={`${id}-tool`} className="text-lead font-semibold">
-            {tool}
+            {TOOL_NAMES[tool]}
           </h3>
           <span id={`${id}-source`} className="text-small text-soft">
             {source}
@@ -133,7 +133,7 @@ function ToolPart(props: PartProps) {
       {skill.readOnly && (
         <p className="mt-1 text-soft">
           {/* Not all plugins can be switched here, either. */}
-          {(plugin && pluginReason(text, plugin)) ??
+          {(plugin && pluginReason(text, tool, plugin)) ??
             text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}
         </p>
       )}

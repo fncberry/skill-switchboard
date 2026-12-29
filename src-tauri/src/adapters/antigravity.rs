@@ -1,5 +1,7 @@
 //! Antigravity: https://antigravity.google/docs/customization-discovery
 
+mod plugins;
+
 use std::path::{Path, PathBuf};
 
 use jsonc_parser::cst::CstNode;
@@ -87,39 +89,49 @@ impl ToolAdapter for Antigravity {
                 skills.push(skill);
             }
         }
+
+        let config_json = self.settings_file(places, Kind::Plugins);
+        let config = config_file::read(places, &config_json, plugins::read_config);
+        let (plugins, plugin_skills) = plugins::list(places, config.as_ref().ok());
+        skills.extend(plugin_skills);
         Listing {
             skills,
-            config_errors: manifest.err().into_iter().collect(),
-            ..Listing::default()
+            plugins,
+            config_errors: manifest.err().into_iter().chain(config.err()).collect(),
         }
     }
 
-    fn check(&self, _: Kind, text: &str) -> Result<(), SyntaxError> {
-        parse_json(text, &RELAXED).map(|_| ())
+    fn check(&self, kind: Kind, text: &str) -> Result<(), SyntaxError> {
+        let read = match kind {
+            Kind::Skills => parse_json(text, &RELAXED),
+            Kind::Plugins => plugins::read_config(text),
+        };
+        read.map(|_| ())
     }
 
     fn switch_skill(
         &self,
-        _: &Places,
+        places: &Places,
         text: &str,
         skill: &Skill,
         on: bool,
     ) -> Result<String, ChangeError> {
-        switched(text, skill, on)
+        let file = places.display(&self.settings_file(places, Kind::Skills));
+        switched(text, skill, on, file)
     }
 
     fn switch_plugins(
         &self,
-        _: &Places,
-        _text: &str,
-        _wanted: &[(&Plugin, bool)],
+        places: &Places,
+        text: &str,
+        wanted: &[(&Plugin, bool)],
     ) -> Result<String, Refusal> {
-        todo!()
+        plugins::switched(places, text, wanted)
     }
 }
 
 /// The manifest with one folder name added to `exclude`, or taken out of it.
-fn switched(text: &str, skill: &Skill, on: bool) -> Result<String, ChangeError> {
+fn switched(text: &str, skill: &Skill, on: bool, file: String) -> Result<String, ChangeError> {
     let (root, manifest) = editable_json(text, &RELAXED)?;
     let exclude = manifest
         .array_value_or_create("exclude")
@@ -160,7 +172,7 @@ fn switched(text: &str, skill: &Skill, on: bool) -> Result<String, ChangeError> 
     };
     match (on, skill.paths.iter().all(hidden)) {
         // A path pattern the user wrote still hides it.
-        (true, true) => Err(ChangeError::OtherRule),
+        (true, true) => Err(ChangeError::OtherRule { file }),
         (false, false) => Err(ChangeError::UnexpectedShape),
         _ => Ok(new_text),
     }
@@ -179,7 +191,7 @@ fn roots(places: &Places) -> Vec<Root> {
     ]
 }
 
-/// The top-level `exclude` list of skills.json.
+/// The top-level `exclude` list of skills.json or plugins.json.
 fn excluded_names(manifest: &Value) -> Vec<String> {
     manifest["exclude"]
         .as_array()

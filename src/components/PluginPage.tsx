@@ -54,7 +54,7 @@ export function PluginPage({ line, pending, onChange, onPin }: Props) {
             <ReadOnlyState state={state} />
           )}
         </div>
-        {plugin.readOnly && <p className="mt-1 text-soft">{pluginReason(text, plugin)}</p>}
+        {plugin.readOnly && <p className="mt-1 text-soft">{pluginReason(text, report.tool, plugin)}</p>}
         {plugin.missing.length > 0 && (
           <p className={`mt-1 ${isOn({ state }) ? "text-bad" : "text-soft"}`}>
             {text.missing(plugin.missing.join(", "))}

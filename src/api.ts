@@ -22,7 +22,9 @@ export type ReadOnly =
   | "system"
   | "other-folder"
   | "not-loaded"
-  | "broken-settings";
+  | "broken-settings"
+  | "needs-setup"
+  | "shown-only";
 export type Problem =
   | "unreadable"
   | "missing-frontmatter"
@@ -53,6 +55,9 @@ export interface PluginParts {
   hooks: string[];
   mcpServers: string[];
   lspServers: string[];
+  apps: string[];
+  rules: string[];
+  sidecars: string[];
 }
 
 /** A bundle of skills and other things that is switched as a whole. */
@@ -114,11 +119,11 @@ export type ChangeError =
         | "not-found"
         | "read-only"
         | "unexpected-shape"
-        | "other-rule"
         | "changed-meanwhile"
         | "no-backup";
     }
   | { kind: "needs-plugins" | "needed-by-plugins"; plugins: string[] }
+  | { kind: "other-rule"; file: string }
   | { kind: "leads-outside"; target: string }
   | ({ kind: "broken-settings" } & ConfigError)
   | { kind: "failed"; file: string; message: string };

@@ -130,7 +130,9 @@ fn a_path_pattern_of_the_user_is_reported_and_kept() {
     home.write(".gemini/config/skills.json", text);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
     let refused = home.switch(TOOL, "a", true);
-    assert_eq!(refused, Err(ChangeError::OtherRule));
+    assert!(
+        matches!(refused, Err(ChangeError::OtherRule { file }) if file.ends_with("skills.json"))
+    );
     assert_eq!(home.read(".gemini/config/skills.json"), text);
 }
 

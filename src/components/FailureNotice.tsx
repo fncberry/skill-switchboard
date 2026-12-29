@@ -16,7 +16,9 @@ export function FailureNotice({ tool, failure, onClose }: Props) {
   const text = useMessages();
   const { item, settingsFile, error } = failure;
   const detail = detailOf(error);
-  const about = "plugins" in error ? error.plugins.join(", ") : settingsFile;
+  // A rule of the user can be in another file than the switch.
+  const file = error.kind === "other-rule" ? error.file : settingsFile;
+  const about = "plugins" in error ? error.plugins.join(", ") : file;
   return (
     <Notice kind="problem" onClose={onClose}>
       <p className="font-semibold">

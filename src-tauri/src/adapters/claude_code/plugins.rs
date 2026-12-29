@@ -1,16 +1,18 @@
 //! The plugins of Claude Code: https://code.claude.com/docs/en/plugins/loading
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use jsonc_parser::cst::CstObject;
 use jsonc_parser::json;
 use serde_json::Value;
 
-use super::{SYNCED, folders, read_json};
+use super::{SYNCED, read_json};
+use crate::adapters::plugin_files::{
+    PluginFiles, each_hook, folders, name_of, one_or_more, without_repeats,
+};
 use crate::adapters::read_skill;
-use crate::config_file::{STRICT, editable_json, parse_json, without_bom};
+use crate::config_file::{STRICT, editable_json, parse_json};
 use crate::model::{
     ChangeError, Plugin, PluginParts, ReadOnly, Refusal, Skill, SkillState, Source,
 };
@@ -34,7 +36,7 @@ pub fn list(places: &Places, settings: Option<&Value>) -> (Vec<Plugin>, Vec<Skil
             parts: found.parts(),
             missing: found.missing(&installed, settings),
             needed_by: found.needed_by(&installed, settings),
-            location: places.display(&found.root),
+            location: places.display(&found.files.root),
             key: found.key.clone(),
         };
         for (folder, path) in found.skills() {
@@ -129,9 +131,7 @@ fn set_value(settings: &CstObject, key: &str, on: bool) -> Result<(), ChangeErro
 struct Installed {
     /// The key in `enabledPlugins`, such as `tools@my-market`.
     key: String,
-    root: PathBuf,
-    /// Links in the plugin may lead to anything in this folder.
-    limit: PathBuf,
+    files: PluginFiles,
     /// Downloaded from the user's claude.ai account.
     synced: bool,
     /// What the plugin says about itself: plugin.json, or else its marketplace entry.
@@ -163,15 +163,15 @@ fn marketplace_plugins(places: &Places) -> Vec<Installed> {
             let copy = PathBuf::from(install["installPath"].as_str()?);
             let entry = install["entryDeclarations"].clone();
             let in_market = folder_in_market(&markets, key, &entry);
-            let (root, limit) = in_market.unwrap_or((copy.clone(), copy));
-            Some(Installed::new(key.clone(), root, limit, entry))
+            let files = in_market.unwrap_or_else(|| PluginFiles::in_folder(copy));
+            Some(Installed::new(key.clone(), files, entry))
         })
         .collect()
 }
 
 /// Claude Code reads the plugins of a marketplace on this computer from there, not from
-/// its own copy. Returns the folder of the plugin and that of the marketplace.
-fn folder_in_market(markets: &Value, key: &str, entry: &Value) -> Option<(PathBuf, PathBuf)> {
+/// its own copy. Links in the plugin can then lead to all of the marketplace.
+fn folder_in_market(markets: &Value, key: &str, entry: &Value) -> Option<PluginFiles> {
     let (_, market) = key.split_once('@')?;
     let market = &markets[market];
     // Added by its folder, or by the path of its marketplace.json.
@@ -181,7 +181,10 @@ fn folder_in_market(markets: &Value, key: &str, entry: &Value) -> Option<(PathBu
     }
     let market = PathBuf::from(market["installLocation"].as_str()?);
     let folder = below(&market, entry["relativeSource"].as_str()?)?;
-    folder.is_dir().then_some((folder, market))
+    folder.is_dir().then_some(PluginFiles {
+        root: folder,
+        limit: market,
+    })
 }
 
 /// `plugins/synced/<account>/<plugin>/`
@@ -197,7 +200,7 @@ fn synced_plugins(places: &Places) -> Vec<Installed> {
                 synced: true,
                 // Those can come from claude.ai too, which we cannot tell.
                 needs: Vec::new(),
-                ..Installed::new(key, root.clone(), root, Value::Null)
+                ..Installed::new(key, PluginFiles::in_folder(root), Value::Null)
             });
         }
     }
@@ -211,18 +214,16 @@ impl Installed {
         installed
     }
 
-    fn new(key: String, root: PathBuf, limit: PathBuf, entry: Value) -> Self {
+    fn new(key: String, files: PluginFiles, entry: Value) -> Self {
         let mut plugin = Installed {
             key,
-            root,
-            limit,
+            files,
             synced: false,
             own: entry,
             added: Value::Null,
             needs: Vec::new(),
         };
-        let manifest = plugin.inside(".claude-plugin/plugin.json");
-        let manifest = manifest.map(|file| json_file(&file)).unwrap_or_default();
+        let manifest = plugin.files.json(".claude-plugin/plugin.json", &STRICT);
         if manifest.is_object() {
             // The marketplace then only adds to it.
             plugin.added = std::mem::replace(&mut plugin.own, manifest);
@@ -299,88 +300,35 @@ impl Installed {
 
     fn parts(&self) -> PluginParts {
         let servers = |key, usual_file| {
-            let found = self.declared(key, &[&Value::from(usual_file), &self.own[key]]);
-            without_repeats(found.into_iter().map(|(name, _)| name).collect())
+            let usual_file = Value::from(usual_file);
+            self.files.names(key, &[&usual_file, &self.own[key]])
+        };
+        // Their usual folder only counts when the plugin does not say where they are.
+        let markdown = |key| {
+            let usual = Value::from(key);
+            let own = Some(&self.own[key]).filter(|own| !own.is_null());
+            let sources = [own.unwrap_or(&usual), &self.added[key]];
+            self.files.markdown(key, &sources)
         };
         PluginParts {
-            commands: self.files("commands"),
-            agents: self.files("agents"),
+            commands: markdown("commands"),
+            agents: markdown("agents"),
             hooks: self.hooks(),
             mcp_servers: servers("mcpServers", ".mcp.json"),
             lsp_servers: servers("lspServers", ".lsp.json"),
+            ..PluginParts::default()
         }
     }
 
-    /// The names of commands or agents, which are Markdown files. Their usual folder only
-    /// counts when the plugin does not say where they are.
-    fn files(&self, key: &str) -> Vec<String> {
-        let usual = Value::from(key);
-        let own = Some(&self.own[key]).filter(|own| !own.is_null());
-        let mut names = Vec::new();
-        for files in [own.unwrap_or(&usual), &self.added[key]] {
-            match files {
-                Value::Object(by_name) => names.extend(by_name.keys().cloned()),
-                paths => {
-                    for path in self.paths(paths) {
-                        if path.is_dir() {
-                            files_in(&path, "", key, &mut names);
-                        } else {
-                            names.extend(file_name(&path, key));
-                        }
-                    }
-                }
-            }
-        }
-        without_repeats(names)
-    }
-
-    /// The event of every hook, so an event with three hooks is there three times.
     fn hooks(&self) -> Vec<String> {
         let usual_file = Value::from("hooks/hooks.json");
-        let mut events = self.declared("hooks", &[&usual_file, &self.own["hooks"]]);
-        let added = self.declared("hooks", &[&self.added["hooks"]]);
+        let own = [&usual_file, &self.own["hooks"]];
+        let mut events = self.files.declared("hooks", &own);
+        let added = self.files.declared("hooks", &[&self.added["hooks"]]);
         // What the marketplace says about an event replaces what the plugin says.
         events.retain(|(event, _)| !added.iter().any(|(other, _)| other == event));
         events.extend(added);
-
-        let mut hooks = Vec::new();
-        for (event, groups) in events {
-            for group in one_or_more(&groups) {
-                hooks.extend(one_or_more(&group["hooks"]).map(|_| event.clone()));
-            }
-        }
-        hooks.sort();
-        hooks
-    }
-
-    /// Hooks by event, or servers by name. They are in their usual file, in other
-    /// files, and in plugin.json itself, all at once.
-    fn declared(&self, key: &str, sources: &[&Value]) -> Vec<(String, Value)> {
-        let mut files = Vec::new();
-        let mut found = Vec::new();
-        for source in sources.iter().flat_map(|source| one_or_more(source)) {
-            let content = match source.as_str() {
-                None => source.clone(),
-                Some(file) if file.ends_with(".json") => match self.inside(file) {
-                    // The usual file is often named once more.
-                    Some(path) if !files.contains(&path) => {
-                        let content = json_file(&path);
-                        files.push(path);
-                        content
-                    }
-                    _ => continue,
-                },
-                // A packed MCP server. Its name is inside, so show the file.
-                Some(bundle) => {
-                    let name = bundle.rsplit('/').next().unwrap_or(bundle);
-                    found.push((name.to_string(), Value::Null));
-                    continue;
-                }
-            };
-            let by_name = content.get(key).unwrap_or(&content).as_object();
-            found.extend(by_name.cloned().into_iter().flatten());
-        }
-        found
+        each_hook(events)
     }
 
     /// Skills in `skills/`, in the folders the plugin adds, or at the plugin root.
@@ -396,10 +344,11 @@ impl Installed {
         let mut skills = if shares_folder {
             Vec::new()
         } else {
-            skill_file::folders_in(&self.root.join("skills"))
+            skill_file::folders_in(&self.files.root.join("skills"))
         };
-        let own = self.paths(&self.own["skills"]);
-        for folder in own.into_iter().chain(self.paths(&self.added["skills"])) {
+        let own = self.files.paths(&self.own["skills"]);
+        let added = self.files.paths(&self.added["skills"]);
+        for folder in own.into_iter().chain(added) {
             let found = if folder.join(skill_file::FILE_NAME).is_file() {
                 vec![(self.skill_name(&folder), folder)]
             } else {
@@ -411,36 +360,21 @@ impl Installed {
                 }
             }
         }
-        if skills.is_empty() && self.root.join(skill_file::FILE_NAME).is_file() {
-            skills.push((self.skill_name(&self.root), self.root.clone()));
+        let root = &self.files.root;
+        if skills.is_empty() && root.join(skill_file::FILE_NAME).is_file() {
+            skills.push((self.skill_name(root), root.clone()));
         }
-        skills.retain(|(_, folder)| self.allows(folder));
+        skills.retain(|(_, folder)| self.files.allows(folder));
         skills
     }
 
     /// The folder of the plugin itself is often called after its version, which changes.
     fn skill_name(&self, folder: &Path) -> String {
-        if folder == self.root {
+        if folder == self.files.root {
             self.short_name().to_string()
         } else {
             name_of(folder)
         }
-    }
-
-    /// The files and folders named by one path or a list of paths.
-    fn paths(&self, value: &Value) -> Vec<PathBuf> {
-        let paths = one_or_more(value).filter_map(Value::as_str);
-        paths.filter_map(|path| self.inside(path)).collect()
-    }
-
-    /// Nothing may send us somewhere else: no path in the plugin, and no link.
-    fn inside(&self, path: &str) -> Option<PathBuf> {
-        below(&self.root, path).filter(|path| self.allows(path))
-    }
-
-    fn allows(&self, path: &Path) -> bool {
-        let (path, limit) = (path.canonicalize(), self.limit.canonicalize());
-        path.is_ok_and(|path| limit.is_ok_and(|limit| path.starts_with(limit)))
     }
 }
 
@@ -463,63 +397,4 @@ fn dependencies(key: &str, sources: &[&Value]) -> Vec<String> {
         })
     });
     without_repeats(keys.collect())
-}
-
-/// Many keys take one value or a list of them.
-fn one_or_more(value: &Value) -> impl Iterator<Item = &Value> {
-    let values = match value {
-        Value::Null => &[],
-        Value::Array(values) => values.as_slice(),
-        one => std::slice::from_ref(one),
-    };
-    values.iter()
-}
-
-fn without_repeats(names: Vec<String>) -> Vec<String> {
-    BTreeSet::from_iter(names).into_iter().collect()
-}
-
-/// Empty if there is no such file, or if it is broken.
-fn json_file(path: &Path) -> Value {
-    let text = fs::read_to_string(path).unwrap_or_default();
-    serde_json::from_str(without_bom(&text)).unwrap_or_default()
-}
-
-/// Adds the names of all commands or agents in a folder. As in Claude Code, those deeper
-/// in it are called `folder:name`, and links to other folders are not followed.
-fn files_in(path: &Path, folder: &str, key: &str, names: &mut Vec<String>) {
-    let in_folder = |name: String| match folder {
-        "" => name,
-        _ => format!("{folder}:{name}"),
-    };
-    for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            names.extend(file_name(&path, key).map(in_folder));
-        } else if path.is_symlink() {
-            continue;
-        } else if key == "commands" && path.join(skill_file::FILE_NAME).is_file() {
-            // This is a skill, whatever else is in the folder.
-            names.push(in_folder(name_of(&path)));
-        } else {
-            files_in(&path, &in_folder(name_of(&path)), key, names);
-        }
-    }
-}
-
-/// `None` if it is not a Markdown file. An agent can have another name in its text.
-fn file_name(path: &Path, key: &str) -> Option<String> {
-    let name = name_of(path).strip_suffix(".md")?.to_string();
-    let own_name = if key == "agents" {
-        skill_file::name_in(path)
-    } else {
-        None
-    };
-    Some(own_name.unwrap_or(name))
-}
-
-fn name_of(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }

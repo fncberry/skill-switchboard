@@ -45,7 +45,7 @@ pub struct Stopped {
 }
 
 /// Finds the problem `change_files` would stop at, without writing anything.
-pub fn check_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Stopped> {
+pub fn check_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopped>> {
     for edit in edits {
         read_and_edit(places, *edit).map_err(|refusal| stopped(*edit, refusal))?;
     }
@@ -54,7 +54,7 @@ pub fn check_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Stopped> 
 
 /// Changes these settings files, each with a single write. The backups made for this all
 /// have the same time, so that `adapters::restore` can tell that they belong together.
-pub fn change_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Stopped> {
+pub fn change_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopped>> {
     let time = backups::now();
     let mut drafts = Vec::new();
     for edit in edits {
@@ -71,24 +71,23 @@ pub fn change_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Stopped>
     let mut drafts = drafts.into_iter();
     while let Some((edit, draft)) = drafts.next() {
         if let Err(refusal) = draft.swap_in(places, edit, &time) {
-            return Err(Stopped {
-                written,
-                left: drafts.map(|(edit, _)| edit.file().to_path_buf()).collect(),
-                ..stopped(edit, refusal)
-            });
+            let mut stopped = stopped(edit, refusal);
+            stopped.written = written;
+            stopped.left = drafts.map(|(edit, _)| edit.file().to_path_buf()).collect();
+            return Err(stopped);
         }
         written.push(edit.file().to_path_buf());
     }
     Ok(())
 }
 
-fn stopped(edit: &dyn Edit, refusal: Refusal) -> Stopped {
-    Stopped {
+fn stopped(edit: &dyn Edit, refusal: Refusal) -> Box<Stopped> {
+    Box::new(Stopped {
         file: edit.file().to_path_buf(),
         refusal,
         written: Vec::new(),
         left: Vec::new(),
-    }
+    })
 }
 
 /// A settings file as it is, and as it should be.

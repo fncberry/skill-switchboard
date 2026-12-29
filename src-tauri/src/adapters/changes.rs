@@ -89,13 +89,13 @@ fn broken_file(
 }
 
 /// Makes all of these changes. If there is a problem with any of them, it makes none.
-pub fn make(places: &Places, changes: &[(ToolId, Vec<Change>)]) -> Result<(), Stopped> {
+pub fn make(places: &Places, changes: &[(ToolId, Vec<Change>)]) -> Result<(), Box<Stopped>> {
     let edits = switches(places, changes);
     change_files(places, &as_edits(&edits))
 }
 
 /// Finds the problem `make` would stop at, without writing anything.
-pub fn check(places: &Places, changes: &[(ToolId, Vec<Change>)]) -> Result<(), Stopped> {
+pub fn check(places: &Places, changes: &[(ToolId, Vec<Change>)]) -> Result<(), Box<Stopped>> {
     let edits = switches(places, changes);
     check_files(places, &as_edits(&edits))
 }

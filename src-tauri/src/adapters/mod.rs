@@ -5,6 +5,7 @@ mod antigravity;
 mod changes;
 mod claude_code;
 mod codex;
+mod plugin_files;
 
 use std::path::{Path, PathBuf};
 
@@ -143,7 +144,7 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
     }
     for plugin in &mut listing.plugins {
         if plugin.state == SkillState::Unknown {
-            plugin.read_only = Some(ReadOnly::BrokenSettings);
+            plugin.read_only = plugin.read_only.or(Some(ReadOnly::BrokenSettings));
         }
     }
     listing

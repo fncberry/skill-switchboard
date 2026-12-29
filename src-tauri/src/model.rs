@@ -62,7 +62,7 @@ pub enum SkillState {
     Unknown,
 }
 
-/// Why this version of the app will not switch a skill.
+/// Why this version of the app will not switch a skill or plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReadOnly {
@@ -75,6 +75,10 @@ pub enum ReadOnly {
     NotLoaded,
     /// The settings file cannot be read, so it must not be changed.
     BrokenSettings,
+    /// The user first has to fill something in, or agree to something, in the tool.
+    NeedsSetup,
+    /// Nobody has confirmed yet that the tool follows a change made by the app.
+    ShownOnly,
 }
 
 /// What is wrong with a SKILL.md.
@@ -149,6 +153,12 @@ pub struct PluginParts {
     pub hooks: Vec<String>,
     pub mcp_servers: Vec<String>,
     pub lsp_servers: Vec<String>,
+    /// Services such as GitHub that Codex reaches through the ChatGPT account.
+    pub apps: Vec<String>,
+    /// Instructions that Antigravity always follows.
+    pub rules: Vec<String>,
+    /// Programs that Antigravity runs in the background.
+    pub sidecars: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -255,8 +265,10 @@ pub enum ChangeError {
     BrokenSettings(ConfigError),
     /// Valid, but not shaped as documented, such as a list where we expect text.
     UnexpectedShape,
-    /// A rule the user wrote still applies, and we do not touch those.
-    OtherRule,
+    /// A rule the user wrote in this file still applies, and we do not touch those.
+    OtherRule {
+        file: String,
+    },
     /// The plugin does not load, because these plugins are off or missing.
     NeedsPlugins {
         plugins: Vec<String>,

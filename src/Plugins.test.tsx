@@ -20,6 +20,9 @@ const PARTS = {
   hooks: ["PostToolUse", "Stop"],
   mcpServers: ["files"],
   lspServers: [],
+  apps: [],
+  rules: [],
+  sidecars: [],
 };
 
 /** One skill of the user, and the plugin "tools" with two. */
@@ -209,7 +212,8 @@ test("the arrow keys reach a plugin, and Tab its switch", async () => {
 
 test("the tab for all tools has the same headings", async () => {
   const sent = showSwitchable(withTools(), { view: "all" });
-  await userEvent.click(await switchOfPlugin());
+  expect(await screen.findByText(/· 스킬 2 · 명령 1/)).toHaveTextContent(/^Claude Code · 스킬 2/);
+  await userEvent.click(await switchOfPlugin("tools Claude Code"));
   expect(sent).toEqual([{ id: "test/plugins/tools", on: false }]);
   expect(await within(await row("review")).findByText("모두 꺼짐")).toBeVisible();
   await userEvent.click(await heading());
@@ -224,4 +228,82 @@ test("restoring settings can switch plugins as well", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "최근 백업으로 되돌리기" }));
   await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
   expect(await page().findByText(NOTICE)).toBeVisible();
+});
+
+/** The same name in every tool, with a skill of its own. */
+const everywhere = (): ToolReport[] =>
+  (["claude-code", "antigravity", "codex"] as const).map((tool) => {
+    const from = (item: { id: string }) => ({ id: `${tool}/${item.id}` });
+    const own = skillOf("tools", `from-${tool}`);
+    const tools = plugin("tools");
+    return report({
+      tool,
+      skills: [{ ...own, ...from(own) }],
+      plugins: [{ ...tools, ...from(tools) }],
+    });
+  });
+
+test("plugins with the same name in several tools are told apart", async () => {
+  const sent = showSwitchable(everywhere(), { view: "all" });
+  expect(await screen.findAllByRole("button", { name: "플러그인 · tools" })).toHaveLength(3);
+  const names = (await list()).getAllByRole("switch").map((one) => one.getAttribute("aria-labelledby"));
+  expect(new Set(names).size).toBe(3);
+  // Each has its own skill below it.
+  const headings = screen.getAllByRole("button", { name: "플러그인 · tools" });
+  const tools = ["claude-code", "antigravity", "codex"];
+  headings.forEach((heading, index) =>
+    expect(heading.closest("section")).toHaveTextContent(`from-${tools[index]}`),
+  );
+
+  await userEvent.click(await switchOfPlugin("tools Codex"));
+  expect(sent).toEqual([{ id: "codex/test/plugins/tools", on: false }]);
+  expect(within(await row("from-codex")).getByText("모두 꺼짐")).toBeVisible();
+  expect(within(await row("from-antigravity")).getByText("Antigravity에서 켜짐")).toBeVisible();
+});
+
+test("every tool says when it follows, and what else can switch the plugin", async () => {
+  showSwitchable(everywhere());
+  const says = {
+    Antigravity: ["새 대화부터 적용돼요", /프로젝트 플러그인도 함께 꺼져요/],
+    Codex: ["Codex를 재시작해야 적용돼요", /신뢰한 프로젝트의 \.codex\/config\.toml/],
+  } as const;
+  for (const [tool, [notice, note]] of Object.entries(says)) {
+    await userEvent.click(await screen.findByRole("tab", { name: tool }));
+    await userEvent.click(await heading());
+    expect(page().getByText(note)).toBeVisible();
+    await userEvent.click(await switchOfPlugin());
+    expect(await page().findByText(new RegExp(notice))).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(notice);
+  }
+  // In the tab for all tools each notice is closed by itself.
+  await userEvent.click(screen.getByRole("tab", { name: "전체" }));
+  const [first] = page().getAllByRole("button", { name: "닫기" });
+  await userEvent.click(first);
+  expect(page().queryByText(/새 대화부터/)).toBeNull();
+  expect(page().getByText(/Codex를 재시작/)).toBeVisible();
+});
+
+test("a plugin that needs something from the user first says where to do that", async () => {
+  const [, antigravity] = everywhere();
+  const waiting = plugin("tools", { state: "off", readOnly: "needs-setup" });
+  showSwitchable([{ ...antigravity, plugins: [waiting] }], { view: "antigravity" });
+  await userEvent.click(await heading());
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(page().getByText(/그 단계를 건너뛰기 때문에 켜지 않아요/)).toBeVisible();
+  expect(page().getByText(/Plugins > Installed나 CLI의 \/plugin/)).toBeVisible();
+});
+
+test("a plugin of the ChatGPT account is not mistaken for one of claude.ai", async () => {
+  const [, , codex] = everywhere();
+  const theirs = plugin("tools", {
+    state: "unknown",
+    readOnly: "account",
+    parts: { ...PARTS, apps: ["mail"], rules: ["style"], sidecars: ["worker"] },
+  });
+  showSwitchable([{ ...codex, plugins: [theirs] }], { view: "codex" });
+  expect(await screen.findByText(/ · 앱 1 · 규칙 1 · 사이드카 1$/)).toBeVisible();
+  await userEvent.click(await heading());
+  expect(page().getByText("알 수 없음")).toBeVisible();
+  expect(page().getByText(/ChatGPT 계정에 설치한 플러그인이에요/)).toBeVisible();
+  expect(page().queryByText(/claude\.ai/)).toBeNull();
 });

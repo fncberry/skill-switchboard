@@ -1,12 +1,15 @@
 //! Reads settings files. A missing file is fine, a broken one is an error.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use jsonc_parser::ast;
+use jsonc_parser::common::Ranged;
 use jsonc_parser::cst::{CstObject, CstRootNode};
 use jsonc_parser::errors::{ParseError, ParseErrorKind};
-use jsonc_parser::{ParseOptions, ParseStringErrorKind};
+use jsonc_parser::{CollectOptions, ParseOptions, ParseStringErrorKind, parse_to_ast};
 use serde_json::{Map, Value};
 use toml_edit::Document;
 
@@ -47,6 +50,30 @@ pub fn parse_json(text: &str, options: &ParseOptions) -> Result<Value, SyntaxErr
         return Ok(Value::Object(Map::new()));
     }
     jsonc_parser::parse_to_serde_value::<Value>(text, options).map_err(json_error)
+}
+
+/// Where a key is for the second time in the same object, if there is one. Some tools do not
+/// accept that, and the parser does not mind.
+pub fn repeated_key(text: &str) -> Option<usize> {
+    fn find(value: &ast::Value) -> Option<usize> {
+        match value {
+            ast::Value::Object(object) => {
+                let mut seen = HashSet::new();
+                let mut entries = object.properties.iter();
+                entries.find_map(|entry| {
+                    if seen.insert(entry.name.as_str()) {
+                        find(&entry.value)
+                    } else {
+                        Some(entry.start())
+                    }
+                })
+            }
+            ast::Value::Array(list) => list.elements.iter().find_map(find),
+            _ => None,
+        }
+    }
+    let parsed = parse_to_ast(text, &CollectOptions::default(), &RELAXED);
+    find(parsed.ok()?.value.as_ref()?)
 }
 
 /// The same JSON as a tree that can be edited and written back with its comments

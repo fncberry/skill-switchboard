@@ -53,8 +53,8 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [selected, setSelected] = useState({ key: "", folder: "" });
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
-  const [restartCodex, setRestartCodex] = useState(false);
-  const [reloadPlugins, setReloadPlugins] = useState(false);
+  /** The tools that do not follow a change right away. */
+  const [waiting, setWaiting] = useState<ReadonlySet<ToolId>>(new Set());
   /** The tool whose settings were just brought back. */
   const [restored, setRestored] = useState<ToolId | null>(null);
   /** A choice that could not be saved. */
@@ -94,12 +94,15 @@ export function App({ initialView = "all" }: { initialView?: View }) {
 
   /** What to say after a change that worked. */
   const changed = (report: ToolReport, plugins: boolean, message = "") => {
-    const codex = report.tool === "codex";
-    if (codex) setRestartCodex(true);
-    if (plugins) setReloadPlugins(true);
-    const next = codex ? text.restartCodex : plugins ? text.reloadPlugins : "";
-    setAnnouncement(`${message} ${next}`.trim());
+    const { tool } = report;
+    // The other two notice by themselves when a skill is switched.
+    const waits = plugins || tool === "codex";
+    if (waits) setWaiting((now) => new Set([...now, tool]));
+    setAnnouncement(`${message} ${waits ? text.toApply[tool] : ""}`.trim());
   };
+
+  const applied = (tool: ToolId) =>
+    setWaiting((now) => new Set([...now].filter((other) => other !== tool)));
 
   const change = async (report: ToolReport, item: Switchable, on: boolean) => {
     setAnnouncement("");
@@ -257,7 +260,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   } else {
     const note =
       current && hasPlugin(current)
-        ? text.pluginNote
+        ? text.pluginNote[current.report.tool]
         : report &&
           { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
             report.tool
@@ -338,16 +341,13 @@ export function App({ initialView = "all" }: { initialView?: View }) {
                   <p>{text.restored}</p>
                 </Notice>
               )}
-              {reloadPlugins && ["claude-code", "all"].includes(view) && (
-                <Notice kind="info" onClose={() => setReloadPlugins(false)}>
-                  <p>{text.reloadPlugins}</p>
-                </Notice>
-              )}
-              {restartCodex && ["codex", "all"].includes(view) && (
-                <Notice kind="info" onClose={() => setRestartCodex(false)}>
-                  <p>{text.restartCodex}</p>
-                </Notice>
-              )}
+              {tools
+                .filter((report) => inView(report) && waiting.has(report.tool))
+                .map(({ tool }) => (
+                  <Notice key={tool} kind="info" onClose={() => applied(tool)}>
+                    <p>{text.toApply[tool]}</p>
+                  </Notice>
+                ))}
             </div>
           </div>
           <div className="max-h-1/2 shrink-0 overflow-y-auto">

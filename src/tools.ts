@@ -170,7 +170,7 @@ export function categorized(
   const matches = matcher(filter);
   const categories: Category[] = plugins.map((line) => ({
     // Another key when pinned, because it starts out folded there.
-    key: `${line.plugin.pinned ? "pinned " : ""}plugin/${line.title}`,
+    key: `${line.plugin.pinned ? "pinned " : ""}${line.key}`,
     kind: "plugin",
     plugin: line.title,
     line,
@@ -182,7 +182,11 @@ export function categorized(
     );
     const kind = isPinned(entry) ? "pinned" : kindOf(first);
     const plugin = kind === "plugin" ? (first.plugin ?? "") : "";
-    let category = categories.find((one) => one.kind === kind && one.plugin === plugin);
+    // Two tools can have a plugin with the same name.
+    const isHere = ({ line }: Category) => !line || line.skills.includes(first);
+    let category = categories.find(
+      (one) => one.kind === kind && one.plugin === plugin && isHere(one),
+    );
     if (!category) {
       category = { key: `${kind}/${plugin}`, kind, plugin, line: null, entries: [] };
       categories.push(category);

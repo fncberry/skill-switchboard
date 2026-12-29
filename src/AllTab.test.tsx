@@ -73,7 +73,7 @@ test("a line says so when a skill is on nowhere, or when that is unknown", async
 });
 
 test("failures say which tool they are about", async () => {
-  show(tools(), { kind: "other-rule" });
+  show(tools(), { kind: "changed-meanwhile" });
   await select("tidy");
   await userEvent.click(page().getByRole("switch", { name: "tidy Codex" }));
   const alert = await screen.findByRole("alert");

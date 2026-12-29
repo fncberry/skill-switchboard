@@ -15,15 +15,7 @@ const withoutRepeats = (names: string[]) =>
 
 /** Everything that goes on and off with a plugin, without the kinds it has none of. */
 export function partsOf(text: Messages, { skills, plugin }: PluginLine) {
-  const { commands, agents, hooks, mcpServers, lspServers } = plugin.parts;
-  const names = {
-    skills: skills.map(({ name }) => name),
-    commands,
-    agents,
-    hooks,
-    mcpServers,
-    lspServers,
-  };
+  const names = { skills: skills.map(({ name }) => name), ...plugin.parts };
   return (Object.keys(names) as (keyof typeof names)[])
     .filter((part) => names[part].length > 0)
     .map((part) => ({
@@ -34,6 +26,8 @@ export function partsOf(text: Messages, { skills, plugin }: PluginLine) {
 
 interface Props {
   line: PluginLine;
+  /** Only in the tab for all tools, which can each have a plugin with this name. */
+  tool: string | undefined;
   current: boolean;
   onSelect: () => void;
   /** Undefined when there is nothing to fold. */
@@ -50,7 +44,7 @@ interface Props {
  * It is always two lines high, so that no change moves the lines below.
  */
 export function PluginHeading(props: Props) {
-  const { line, current, onSelect, open, locked, onFold, pending, onChange } = props;
+  const { line, tool, current, onSelect, open, locked, onFold, pending, onChange } = props;
   const text = useMessages();
   const id = useId();
   const { plugin } = line;
@@ -108,7 +102,7 @@ export function PluginHeading(props: Props) {
         {canChange(plugin) ? (
           <Switch
             state={state}
-            labelledBy={`${id}-name`}
+            labelledBy={`${id}-name ${id}-tool`}
             describedBy={`${id}-parts`}
             tabIndex={current ? 0 : -1}
             // A second click has to wait until the first one is saved.
@@ -122,6 +116,11 @@ export function PluginHeading(props: Props) {
         )}
       </div>
       <p id={`${id}-parts`} className="col-span-2 col-start-2 truncate text-note text-soft">
+        {tool && (
+          <>
+            <span id={`${id}-tool`}>{tool}</span> ·{" "}
+          </>
+        )}
         {isOn({ state }) && plugin.missing.length > 0 && (
           <span className="text-bad">{text.notLoaded} · </span>
         )}

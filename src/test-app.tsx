@@ -28,7 +28,16 @@ export function skill(folder: string, changes: Partial<Skill> = {}): Skill {
 }
 
 export function plugin(name: string, changes: Partial<Plugin> = {}): Plugin {
-  const parts = { commands: [], agents: [], hooks: [], mcpServers: [], lspServers: [] };
+  const parts = {
+    commands: [],
+    agents: [],
+    hooks: [],
+    mcpServers: [],
+    lspServers: [],
+    apps: [],
+    rules: [],
+    sidecars: [],
+  };
   return {
     id: `test/plugins/${name}`,
     name,

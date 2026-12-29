@@ -17,9 +17,12 @@ export const en: Messages = {
   realMode: "Real settings",
   realHome:
     "A switch changes your real settings file at once. The file is backed up on this computer first.",
-  restartCodex: "Restart Codex to apply this.",
-  reloadPlugins:
-    "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this.",
+  toApply: {
+    "claude-code":
+      "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this.",
+    antigravity: "Antigravity applies this from the next conversation on.",
+    codex: "Restart Codex to apply this.",
+  },
   close: "Close",
 
   switchFailed: (skill) => `${skill} could not be switched and is back as it was.`,
@@ -37,7 +40,7 @@ export const en: Messages = {
     "unexpected-shape": (file) =>
       `The settings file (${file}) has an unexpected format, so nothing was written.`,
     "other-rule": (file) =>
-      `Another rule you wrote turns this skill off. Change that rule in the settings file (${file}).`,
+      `Another rule you wrote keeps it off. Change that rule in ${file}.`,
     "needs-plugins": (plugins) =>
       `It needs plugins that are off or missing (${plugins}). Turn those on first.`,
     "needed-by-plugins": (plugins) =>
@@ -126,6 +129,10 @@ export const en: Messages = {
       "The tool does not load this skill, so it can't be switched. Fix its SKILL.md and refresh.",
     "broken-settings": () =>
       "The settings file can't be read, so nothing can be changed. Fix the file and refresh.",
+    "needs-setup": () =>
+      "Before this plugin can be on, Antigravity needs you to fill something in or to agree to something. Turning it on here would skip that step, so the app does not. Turn it on in the Antigravity app under Plugins > Installed, or with /plugin in the CLI.",
+    "shown-only": () =>
+      "It is read-only, because it could not be checked that the tool follows a change made here. Switch it in the Antigravity app under Plugins > Installed, or with /plugin in the CLI.",
   },
   problem: {
     unreadable: "SKILL.md can't be read.",
@@ -146,6 +153,9 @@ export const en: Messages = {
     hooks: (count) => (count === 1 ? "1 hook" : `${count} hooks`),
     mcpServers: (count) => `${count} MCP`,
     lspServers: (count) => `${count} LSP`,
+    apps: (count) => (count === 1 ? "1 app" : `${count} apps`),
+    rules: (count) => (count === 1 ? "1 rule" : `${count} rules`),
+    sidecars: (count) => (count === 1 ? "1 sidecar" : `${count} sidecars`),
   },
   parts: "Goes on and off with it",
   noParts: "No skills, agents, hooks or MCP servers.",
@@ -156,10 +166,21 @@ export const en: Messages = {
     `It needs plugins that are off or missing (${plugins}). Claude Code only loads it when those are on.`,
   neededBy: (plugins) =>
     `Other plugins that are on need it (${plugins}). To turn it off, turn those off first.`,
-  syncedPlugin:
-    "Synced from your claude.ai account. It is read-only, because it could not be checked that switching it here really works. Switch it with /plugin in Claude Code.",
-  pluginNote:
-    "A value for this plugin in project settings or in settings managed by your organization comes first. It can still be on in such a project when it is off here.",
+  accountPlugin: {
+    "claude-code":
+      "Synced from your claude.ai account. It is read-only, because it could not be checked that switching it here really works. Switch it with /plugin in Claude Code.",
+    antigravity: "",
+    codex:
+      "Installed for your ChatGPT account. Whether it is on is saved there, so the app can't always tell. Switch it with /plugins in Codex.",
+  },
+  pluginNote: {
+    "claude-code":
+      "A value for this plugin in project settings or in settings managed by your organization comes first. It can still be on in such a project when it is off here.",
+    antigravity:
+      "Turning plugins off was checked in the CLI, but not yet in the Antigravity app. It goes by folder name, so a project plugin with the same name goes off as well.",
+    codex:
+      "A value for this plugin in the .codex/config.toml of a trusted project, or in a config picked with --profile, comes first. It can still be on in such a project when it is off here.",
+  },
 
   sameName: (places) => `The same name is in ${places} places. They switch together.`,
   noDescription: "No description.",

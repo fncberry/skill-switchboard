@@ -131,6 +131,7 @@ export function SkillList(props: Props) {
                   <div className="sticky top-0 z-2 bg-list pt-1.5 pb-0.5">
                     <PluginHeading
                       line={line}
+                      tool={report ? undefined : TOOL_NAMES[line.report.tool]}
                       current={line.key === selected?.key}
                       onSelect={() => props.onSelect(line)}
                       open={category.entries.length > 0 ? open : undefined}

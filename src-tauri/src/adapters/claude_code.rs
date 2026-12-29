@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use jsonc_parser::json;
 use serde_json::Value;
 
+use super::plugin_files::folders;
 use super::{Change, Item, Kind, Listing, ToolAdapter, read_skill};
 use crate::config_file::{self, STRICT, SyntaxError, editable_json, parse_json};
 use crate::memory;
@@ -249,23 +250,4 @@ fn account_state(settings: Option<&Value>, folder: &str) -> SkillState {
         return SkillState::Unknown;
     }
     SkillState::On
-}
-
-/// Every visible folder directly inside `root`.
-fn folders(root: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(entries) = fs::read_dir(root) else {
-        return Vec::new();
-    };
-    let mut folders: Vec<_> = entries
-        .flatten()
-        .map(|entry| {
-            (
-                entry.file_name().to_string_lossy().into_owned(),
-                entry.path(),
-            )
-        })
-        .filter(|(name, path)| !name.starts_with('.') && path.is_dir())
-        .collect();
-    folders.sort();
-    folders
 }

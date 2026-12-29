@@ -2986,6 +2986,7 @@ version = "0.0.0"
 dependencies = [
  "jsonc-parser",
  "junction",
+ "semver",
  "serde",
  "serde-saphyr",
  "serde_json",

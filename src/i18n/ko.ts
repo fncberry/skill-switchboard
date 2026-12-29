@@ -16,9 +16,12 @@ export const ko = {
   testModeHelp: "이 임시 홈 폴더의 설정만 바뀌어요:",
   realMode: "실제 설정",
   realHome: "스위치를 누르면 실제 설정 파일이 바로 바뀌어요. 바꾸기 전 파일은 이 PC에 백업해요.",
-  restartCodex: "Codex를 재시작해야 적용돼요.",
-  reloadPlugins:
-    "이미 열린 Claude Code 세션에는 /reload-plugins를 입력하거나 세션을 새로 시작해야 적용돼요.",
+  toApply: {
+    "claude-code":
+      "이미 열린 Claude Code 세션에는 /reload-plugins를 입력하거나 세션을 새로 시작해야 적용돼요.",
+    antigravity: "Antigravity에서는 새 대화부터 적용돼요.",
+    codex: "Codex를 재시작해야 적용돼요.",
+  } satisfies Record<ToolId, string>,
   close: "닫기",
 
   switchFailed: (skill: string) => `${skill} 스킬을 바꾸지 못해서 원래대로 되돌렸어요.`,
@@ -35,7 +38,7 @@ export const ko = {
     "unexpected-shape": (file: string) =>
       `설정 파일(${file})의 형식이 예상과 달라서 쓰지 않았어요.`,
     "other-rule": (file: string) =>
-      `직접 적은 다른 규칙이 이 스킬을 끄고 있어요. 설정 파일(${file})에서 그 규칙을 고치세요.`,
+      `직접 적은 다른 규칙 때문에 켜지지 않아요. ${file} 파일에서 그 규칙을 고치세요.`,
     "needs-plugins": (plugins: string) =>
       `필요한 플러그인(${plugins})이 꺼져 있거나 없어요. 그 플러그인을 먼저 켜세요.`,
     "needed-by-plugins": (plugins: string) =>
@@ -126,6 +129,10 @@ export const ko = {
       "도구가 이 스킬을 불러오지 않아서 켜고 끌 수 없어요. SKILL.md를 고친 뒤 새로고침하세요.",
     "broken-settings": () =>
       "설정 파일을 읽을 수 없어서 바꿀 수 없어요. 파일을 고친 뒤 새로고침하세요.",
+    "needs-setup": () =>
+      "켜기 전에 Antigravity에서 입력하거나 확인할 것이 있는 플러그인이에요. 여기서 켜면 그 단계를 건너뛰기 때문에 켜지 않아요. Antigravity 앱의 Plugins > Installed나 CLI의 /plugin에서 켜세요.",
+    "shown-only": () =>
+      "앱에서 바꿔도 도구가 따르는지 확인되지 않아서 읽기 전용으로 뒀어요. Antigravity 앱의 Plugins > Installed나 CLI의 /plugin에서 켜거나 끄세요.",
   },
   problem: {
     unreadable: "SKILL.md를 읽을 수 없어요.",
@@ -147,6 +154,9 @@ export const ko = {
     hooks: (count: number) => `훅 ${count}`,
     mcpServers: (count: number) => `MCP 서버 ${count}`,
     lspServers: (count: number) => `LSP 서버 ${count}`,
+    apps: (count: number) => `앱 ${count}`,
+    rules: (count: number) => `규칙 ${count}`,
+    sidecars: (count: number) => `사이드카 ${count}`,
   },
   parts: "함께 켜지고 꺼지는 것",
   noParts: "스킬, 에이전트, 훅, MCP 서버가 없어요.",
@@ -157,10 +167,22 @@ export const ko = {
     `필요한 플러그인(${plugins})이 꺼져 있거나 없어요. 그 플러그인이 켜져 있어야 이 플러그인을 불러와요.`,
   neededBy: (plugins: string) =>
     `켜져 있는 다른 플러그인(${plugins})이 이 플러그인을 쓰고 있어요. 이 플러그인을 끄려면 그쪽을 먼저 끄세요.`,
-  syncedPlugin:
-    "claude.ai 계정에서 동기화된 플러그인이에요. 앱에서 끄면 정말 꺼지는지 확인하지 못해서 읽기 전용으로 뒀어요. Claude Code의 /plugin에서 켜거나 끄세요.",
-  pluginNote:
-    "프로젝트 설정이나 조직이 관리하는 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
+  accountPlugin: {
+    "claude-code":
+      "claude.ai 계정에서 동기화된 플러그인이에요. 앱에서 끄면 정말 꺼지는지 확인하지 못해서 읽기 전용으로 뒀어요. Claude Code의 /plugin에서 켜거나 끄세요.",
+    // It has none of these.
+    antigravity: "",
+    codex:
+      "ChatGPT 계정에 설치한 플러그인이에요. 켜져 있는지는 계정에 저장돼서 앱이 알 수 없는 경우가 있어요. Codex의 /plugins에서 켜거나 끄세요.",
+  } satisfies Record<ToolId, string>,
+  pluginNote: {
+    "claude-code":
+      "프로젝트 설정이나 조직이 관리하는 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
+    antigravity:
+      "CLI에서 꺼지는 것을 확인했고, Antigravity 앱에서는 아직 확인하지 않았어요. 폴더 이름으로 끄기 때문에 이름이 같은 프로젝트 플러그인도 함께 꺼져요.",
+    codex:
+      "신뢰한 프로젝트의 .codex/config.toml이나 --profile로 고른 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
+  } satisfies Record<ToolId, string>,
 
   sameName: (places: number) => `같은 이름이 ${places}곳에 있어요. 함께 켜지고 꺼져요.`,
   noDescription: "설명이 없어요.",

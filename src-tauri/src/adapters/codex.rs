@@ -1,5 +1,7 @@
 //! Codex: https://learn.chatgpt.com/docs/build-skills
 
+mod plugins;
+
 use std::collections::HashSet;
 use std::fs;
 use std::ops::Range;
@@ -37,7 +39,7 @@ impl ToolAdapter for Codex {
     }
 
     fn list(&self, places: &Places) -> Listing {
-        let config = config_file::read(places, &places.codex.join("config.toml"), parse_toml);
+        let config = config_file::read(places, &places.codex.join("config.toml"), read_config);
         let known = config.as_ref().ok();
         let rules = known.map(read_rules);
 
@@ -67,15 +69,17 @@ impl ToolAdapter for Codex {
             skills.push(skill);
         }
 
+        let (plugins, plugin_skills) = plugins::list(places, known, rules.as_deref());
+        skills.extend(plugin_skills);
         Listing {
             skills,
+            plugins,
             config_errors: config.err().into_iter().collect(),
-            ..Listing::default()
         }
     }
 
     fn check(&self, _: Kind, text: &str) -> Result<(), SyntaxError> {
-        parse_toml(text).map(|_| ())
+        read_config(text).map(|_| ())
     }
 
     fn switch_skill(
@@ -91,12 +95,20 @@ impl ToolAdapter for Codex {
 
     fn switch_plugins(
         &self,
-        _: &Places,
-        _text: &str,
-        _wanted: &[(&Plugin, bool)],
+        places: &Places,
+        text: &str,
+        wanted: &[(&Plugin, bool)],
     ) -> Result<String, Refusal> {
-        todo!()
+        let file = self.settings_file(places, Kind::Plugins);
+        plugins::switched(text, wanted, &places.display(&file))
     }
+}
+
+/// The config, if Codex can start with it.
+fn read_config(text: &str) -> Result<Document<String>, SyntaxError> {
+    let config = parse_toml(text)?;
+    plugins::check(&config)?;
+    Ok(config)
 }
 
 fn codex_skill(places: &Places, id: String, path: &Path, rules: Option<&[Rule]>) -> Skill {
