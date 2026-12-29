@@ -74,7 +74,7 @@ sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 
 앱을 지워도 스킬 설정은 그대로입니다. 꺼 둔 스킬은 계속 꺼져 있습니다. 다시 켜고 싶다면 지우기 전에 앱에서 켜세요.
 
-- **Windows:** 설정 > 앱 > 설치된 앱 > Skill Switchboard 옆의 **…** > 제거. 백업을 남기려면 **애플리케이션 데이터 삭제하기**를 체크하지 마세요. 체크하면 모든 백업과 처음 설정의 원본까지 지워집니다.
+- **Windows:** 설정 > 앱 > 설치된 앱 > Skill Switchboard 옆의 **…** > 제거. 백업을 남기려면 **애플리케이션 데이터 삭제하기**를 체크하지 마세요. 체크하면 한 번 더 물어봅니다. **예**를 누르면 모든 백업과 처음 설정의 원본까지 지워지고, **아니요**를 누르면 백업을 포함한 앱 데이터가 모두 남습니다.
 - **macOS:** 응용 프로그램 폴더의 Skill Switchboard를 휴지통으로 옮기세요. [백업 폴더](#백업-폴더의-위치)는 남습니다.
 - **Linux:** `sudo apt remove skill-switchboard`나 `sudo dnf remove skill-switchboard`를 실행하세요. 백업 폴더는 남습니다.
 

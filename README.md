@@ -74,7 +74,7 @@ Next to each file, the release page shows its SHA-256 value. To compare, run `Ge
 
 Removing the app does not change your skills: what you switched off stays off. If you want it back on, switch it on in the app first.
 
-- **Windows:** Settings > Apps > Installed apps > **…** next to Skill Switchboard > Uninstall. Leave **Delete the application data** unticked if you want to keep the backups. With the tick, all backups and the copies of your original settings are deleted.
+- **Windows:** Settings > Apps > Installed apps > **…** next to Skill Switchboard > Uninstall. Leave **Delete the application data** unticked if you want to keep the backups. With the tick, the uninstaller asks once more: **Yes** deletes all backups and the copies of your original settings, **No** keeps them and all other data of the app.
 - **macOS:** Move Skill Switchboard from Applications to the Trash. The [backup folder](#where-the-backups-are) stays.
 - **Linux:** `sudo apt remove skill-switchboard` or `sudo dnf remove skill-switchboard`. The backup folder stays.
 

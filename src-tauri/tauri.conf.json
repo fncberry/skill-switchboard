@@ -49,6 +49,7 @@
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
+        "installerHooks": "windows/uninstall.nsh",
         "languages": [
           "English",
           "Korean"
