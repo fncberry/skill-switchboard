@@ -144,7 +144,7 @@ sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 | Codex | `~/.codex/config.toml/` |
 | Antigravity | `~/.gemini/config/skills.json/` |
 
-여기서는 `~`와 `settings.json`도 폴더 이름입니다. `~` 폴더가 비어 보이면 숨김 파일을 표시하세요. macOS는 Command+Shift+마침표, Linux 파일 관리자는 대부분 Ctrl+H입니다. 터미널에서는 `~`가 진짜 홈 폴더를 뜻하니 이 폴더를 `~`로 적지 마세요.
+설정 파일이 링크거나 다른 폴더에 있다면 실제 파일의 위치를 씁니다. 여기서는 `~`와 `settings.json`도 폴더 이름입니다. `~` 폴더가 비어 보이면 숨김 파일을 표시하세요. macOS는 Command+Shift+마침표, Linux 파일 관리자는 대부분 Ctrl+H입니다. 터미널에서는 `~`가 진짜 홈 폴더를 뜻하니 이 폴더를 `~`로 적지 마세요.
 
 ## 알아둘 점
 

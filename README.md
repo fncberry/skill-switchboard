@@ -144,7 +144,7 @@ Each settings file has a folder of its own in there, named after the place of th
 | Codex | `~/.codex/config.toml/` |
 | Antigravity | `~/.gemini/config/skills.json/` |
 
-Here, `~` and `settings.json` are the names of folders. If the `~` folder looks empty, show hidden files: Command-Shift-Period on macOS, Ctrl+H in most Linux file managers. Do not use `~` for this folder in a terminal, because there it means your real home folder.
+If your settings file is a link or in another folder, the path of the real file is used instead. Here, `~` and `settings.json` are the names of folders. If the `~` folder looks empty, show hidden files: Command-Shift-Period on macOS, Ctrl+H in most Linux file managers. Do not use `~` for this folder in a terminal, because there it means your real home folder.
 
 ## Good to know
 
