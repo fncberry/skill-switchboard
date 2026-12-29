@@ -109,15 +109,19 @@ impl ToolAdapter for Antigravity {
         read.map(|_| ())
     }
 
-    fn switch_skill(
+    fn switch_skills(
         &self,
         places: &Places,
         text: &str,
-        skill: &Skill,
-        on: bool,
-    ) -> Result<String, ChangeError> {
+        wanted: &[(&Skill, bool)],
+    ) -> Result<String, Refusal> {
         let file = places.display(&self.settings_file(places, Kind::Skills));
-        switched(text, skill, on, file)
+        let mut text = text.to_string();
+        for (skill, on) in wanted {
+            text = switched(&text, skill, *on, &file)
+                .map_err(|error| Refusal::about(&skill.name, error))?;
+        }
+        Ok(text)
     }
 
     fn switch_plugins(
@@ -131,7 +135,7 @@ impl ToolAdapter for Antigravity {
 }
 
 /// The manifest with one folder name added to `exclude`, or taken out of it.
-fn switched(text: &str, skill: &Skill, on: bool, file: String) -> Result<String, ChangeError> {
+fn switched(text: &str, skill: &Skill, on: bool, file: &str) -> Result<String, ChangeError> {
     let (root, manifest) = editable_json(text, &RELAXED)?;
     let exclude = manifest
         .array_value_or_create("exclude")
@@ -172,7 +176,7 @@ fn switched(text: &str, skill: &Skill, on: bool, file: String) -> Result<String,
     };
     match (on, skill.paths.iter().all(hidden)) {
         // A path pattern the user wrote still hides it.
-        (true, true) => Err(ChangeError::OtherRule { file }),
+        (true, true) => Err(ChangeError::OtherRule { file: file.into() }),
         (false, false) => Err(ChangeError::UnexpectedShape),
         _ => Ok(new_text),
     }

@@ -141,7 +141,7 @@ impl Edit for Switches<'_> {
     }
 
     fn new_text(&self, old: &str) -> Result<String, Refusal> {
-        let mut text = without_bom(old).to_string();
+        let text = without_bom(old);
         let bom = &old[..old.len() - text.len()];
         readable(
             self.places,
@@ -151,18 +151,17 @@ impl Edit for Switches<'_> {
             old,
         )?;
 
+        let mut skills = Vec::new();
         let mut plugins = Vec::new();
         for Change { item, on } in &self.changes {
             match item {
+                Item::Skill(skill) => skills.push((*skill, *on)),
                 Item::Plugin(plugin) => plugins.push((*plugin, *on)),
-                Item::Skill(skill) => {
-                    let switched = self.adapter.switch_skill(self.places, &text, skill, *on);
-                    text = switched.map_err(|error| Refusal {
-                        item: Some(skill.name.clone()),
-                        error,
-                    })?;
-                }
             }
+        }
+        let mut text = text.to_string();
+        if !skills.is_empty() {
+            text = self.adapter.switch_skills(self.places, &text, &skills)?;
         }
         if !plugins.is_empty() {
             text = self.adapter.switch_plugins(self.places, &text, &plugins)?;

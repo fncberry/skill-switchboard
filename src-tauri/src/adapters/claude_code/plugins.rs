@@ -70,10 +70,7 @@ pub fn switched(
 
     let mut changed = Vec::new();
     for (plugin, on) in wanted {
-        let about = |error| Refusal {
-            item: Some(plugin.name.clone()),
-            error,
-        };
+        let about = |error| Refusal::about(&plugin.name, error);
         let found = installed.iter().find(|found| found.key == plugin.key);
         let found = found.ok_or_else(|| about(ChangeError::NotFound))?;
         // From the text as it is now, because Claude Code may have saved it meanwhile.
@@ -104,10 +101,7 @@ pub fn switched(
         } else {
             continue;
         };
-        return Err(Refusal {
-            item: Some(plugin.name.clone()),
-            error,
-        });
+        return Err(Refusal::about(&plugin.name, error));
     }
     Ok(new_text)
 }

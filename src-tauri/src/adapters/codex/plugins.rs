@@ -103,10 +103,7 @@ pub fn switched(text: &str, wanted: &[(&Plugin, bool)], file: &str) -> Result<St
     let mut text = text.to_string();
     for (plugin, on) in wanted {
         let switched = with_value(&text, &plugin.key, *on, file);
-        text = switched.map_err(|error| Refusal {
-            item: Some(plugin.name.clone()),
-            error,
-        })?;
+        text = switched.map_err(|error| Refusal::about(&plugin.name, error))?;
     }
     Ok(text)
 }

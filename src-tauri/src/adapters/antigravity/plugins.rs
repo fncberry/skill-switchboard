@@ -104,10 +104,7 @@ pub fn switched(
     let mut expected = before.clone();
     let mut new_text = text.to_string();
     for (plugin, on) in wanted {
-        let about = |error| Refusal {
-            item: Some(plugin.name.clone()),
-            error,
-        };
+        let about = |error| Refusal::about(&plugin.name, error);
         let found = installed.iter().find(|found| found.folder == plugin.key);
         let found = found.ok_or_else(|| about(ChangeError::NotFound))?;
         if found.is_on(&before) == *on {

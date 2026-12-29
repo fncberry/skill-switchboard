@@ -243,6 +243,16 @@ pub struct Refusal {
     pub error: ChangeError,
 }
 
+impl Refusal {
+    /// Because of the skill or plugin with this name.
+    pub fn about(name: &str, error: ChangeError) -> Self {
+        Refusal {
+            item: Some(name.to_string()),
+            error,
+        }
+    }
+}
+
 impl From<ChangeError> for Refusal {
     fn from(error: ChangeError) -> Self {
         Refusal { item: None, error }

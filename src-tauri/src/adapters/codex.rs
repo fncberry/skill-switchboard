@@ -2,7 +2,7 @@
 
 mod plugins;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -82,15 +82,13 @@ impl ToolAdapter for Codex {
         read_config(text).map(|_| ())
     }
 
-    fn switch_skill(
+    fn switch_skills(
         &self,
         _: &Places,
         text: &str,
-        skill: &Skill,
-        on: bool,
-    ) -> Result<String, ChangeError> {
-        let folder = skill.paths.first().ok_or(ChangeError::NotFound)?;
-        switched(text, &folder.join(FILE_NAME), &skill.name, on)
+        wanted: &[(&Skill, bool)],
+    ) -> Result<String, Refusal> {
+        switched(text, wanted)
     }
 
     fn switch_plugins(
@@ -157,41 +155,54 @@ fn find_skills(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// The config with the entries that name this SKILL.md changed. Rules that go by
-/// `name` belong to the user and stay as they are.
+/// The config with the entries that name the SKILL.md of these skills changed. Rules that
+/// go by `name` belong to the user and stay as they are.
 ///
 /// This cuts and pastes text instead of writing the parsed file back, so every
 /// other byte, comments included, stays the same.
-fn switched(text: &str, skill_md: &Path, name: &str, on: bool) -> Result<String, ChangeError> {
-    let is_on = |text: &str| {
-        let rules = read_rules(&parse_again(text)?);
-        Ok(is_enabled(&rules, skill_md, name))
-    };
-    if is_on(text)? == on {
-        return Ok(text.to_string());
-    }
-
-    let rules = read_rules(&parse_again(text)?);
-    let target = real_path(skill_md);
+fn switched(text: &str, wanted: &[(&Skill, bool)]) -> Result<String, Refusal> {
     let mut text = text.to_string();
+    let rules = read_rules(&parse_again(&text)?);
+    let to_change: HashMap<PathBuf, bool> = not_yet(wanted, &rules)
+        .map(|(skill, on)| (real_path(&skill_md(skill)), *on))
+        .collect();
     // From the end, so that the places of the earlier entries stay right.
     for rule in rules.into_iter().rev() {
-        if !matches!(&rule.selector, Selector::Path(path) if *path == target) {
+        let Selector::Path(path) = rule.selector else {
             continue;
-        }
+        };
+        let Some(on) = to_change.get(&path) else {
+            continue;
+        };
         match rule.removable {
             Some(lines) => text.replace_range(lines, ""),
             None => text.replace_range(rule.enabled_at, &on.to_string()),
         }
     }
-    // Without an entry the skill is on, unless a `name` rule says otherwise.
-    if is_on(&text)? != on {
-        text = with_new_rule(&text, skill_md, on)?;
+    // Without an entry a skill is on, unless a `name` rule says otherwise.
+    let rules = read_rules(&parse_again(&text)?);
+    for (skill, on) in not_yet(wanted, &rules) {
+        text = with_new_rule(&text, &skill_md(skill), *on)?;
     }
-    if is_on(&text)? != on {
-        return Err(ChangeError::UnexpectedShape);
+    let rules = read_rules(&parse_again(&text)?);
+    match not_yet(wanted, &rules).next() {
+        Some((skill, _)) => Err(Refusal::about(&skill.name, ChangeError::UnexpectedShape)),
+        None => Ok(text),
     }
-    Ok(text)
+}
+
+/// The skills that these rules do not switch as wanted.
+fn not_yet<'a>(
+    wanted: &'a [(&'a Skill, bool)],
+    rules: &'a [Rule],
+) -> impl Iterator<Item = &'a (&'a Skill, bool)> {
+    wanted
+        .iter()
+        .filter(|(skill, on)| is_enabled(rules, &skill_md(skill), &skill.name) != *on)
+}
+
+fn skill_md(skill: &Skill) -> PathBuf {
+    skill.paths[0].join(FILE_NAME)
 }
 
 /// For text that was valid before we changed it. If it no longer is, the file had

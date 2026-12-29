@@ -59,19 +59,23 @@ impl ToolAdapter for ClaudeCode {
         parse_json(text, &STRICT).map(|_| ())
     }
 
-    fn switch_skill(
+    fn switch_skills(
         &self,
         places: &Places,
         text: &str,
-        skill: &Skill,
-        on: bool,
-    ) -> Result<String, ChangeError> {
-        let new_value = if on {
-            memory::value_before_off(places, &settings_file(places), &skill.folder)
-        } else {
-            Some("off".to_string())
-        };
-        switched(text, &skill.folder, on, new_value)
+        wanted: &[(&Skill, bool)],
+    ) -> Result<String, Refusal> {
+        let mut text = text.to_string();
+        for (skill, on) in wanted {
+            let new_value = if *on {
+                memory::value_before_off(places, &settings_file(places), &skill.folder)
+            } else {
+                Some("off".to_string())
+            };
+            text = switched(&text, &skill.folder, *on, new_value)
+                .map_err(|error| Refusal::about(&skill.name, error))?;
+        }
+        Ok(text)
     }
 
     fn switch_plugins(

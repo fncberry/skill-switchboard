@@ -57,18 +57,16 @@ pub trait ToolAdapter {
     /// Can the tool read a settings file with this text?
     fn check(&self, kind: Kind, text: &str) -> Result<(), SyntaxError>;
 
-    /// The text of the settings file with one skill from `list` switched, and nothing else
-    /// different. It must not write anything: the app calls it to look for problems, too.
-    fn switch_skill(
+    /// The text of the settings file with these skills from `list` switched, and nothing
+    /// else different. It must not write anything: the app calls it to look for problems, too.
+    fn switch_skills(
         &self,
         places: &Places,
         text: &str,
-        skill: &Skill,
-        on: bool,
-    ) -> Result<String, ChangeError>;
+        skills: &[(&Skill, bool)],
+    ) -> Result<String, Refusal>;
 
-    /// The same for plugins from `list`. All at once, because plugins can need each other,
-    /// and only what is on in the end counts.
+    /// The same for plugins. They can need each other, and only what is on in the end counts.
     fn switch_plugins(
         &self,
         places: &Places,
