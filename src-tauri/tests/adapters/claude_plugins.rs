@@ -12,7 +12,7 @@ const SETTINGS: &str = ".claude/settings.json";
 
 /// Plugins of the marketplace "market", in `cache/<name>`, each with what Claude Code
 /// recorded from its marketplace entry.
-fn install(home: &FakeHome, plugins: &[(&str, Value)]) {
+pub fn install(home: &FakeHome, plugins: &[(&str, Value)]) {
     let record = plugins.iter().map(|(name, entry)| {
         home.folder(&format!("cache/{name}"));
         let install = json!({

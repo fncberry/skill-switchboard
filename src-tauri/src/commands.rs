@@ -1,11 +1,15 @@
 //! Everything the window is allowed to ask for. No command takes a path.
 
-use tauri::{AppHandle, Manager, WebviewWindow};
+use std::sync::{Mutex, PoisonError};
+
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::model::{ChangeError, FolderError, Language, Overview, Theme, ToolId};
+use crate::model::{
+    ChangeError, FolderError, Language, Overview, PresetError, Preview, Theme, ToolId,
+};
 use crate::paths::Places;
-use crate::{adapters, backups, folders, memory};
+use crate::{adapters, backups, folders, memory, presets};
 
 /// `async` runs this off the main thread, so a slow disk cannot freeze the window.
 #[tauri::command(async)]
@@ -35,6 +39,77 @@ pub fn set_pinned(app: AppHandle, ids: Vec<String>, on: bool) -> Result<Overview
 pub fn restore_settings(app: AppHandle, tool: ToolId) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::restore(&places, tool)?;
+    Ok(adapters::overview(&places))
+}
+
+/// The last preview the window has shown. A preset is only loaded if it still does that.
+#[derive(Default)]
+pub struct Shown(Mutex<Option<Preview>>);
+
+impl Shown {
+    fn replace(&self, preview: Option<Preview>) -> Option<Preview> {
+        let mut shown = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *shown, preview)
+    }
+}
+
+/// Saves the present state of these tools as a preset.
+#[tauri::command(async)]
+pub fn save_preset(
+    app: AppHandle,
+    name: String,
+    tools: Vec<ToolId>,
+) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::save(&places, &name, &tools)?;
+    Ok(adapters::overview(&places))
+}
+
+/// Takes the ID of a preset, like all of the following.
+#[tauri::command(async)]
+pub fn overwrite_preset(app: AppHandle, id: String) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::overwrite(&places, &id)?;
+    Ok(adapters::overview(&places))
+}
+
+#[tauri::command(async)]
+pub fn rename_preset(app: AppHandle, id: String, name: String) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::rename(&places, &id, &name)?;
+    Ok(adapters::overview(&places))
+}
+
+#[tauri::command(async)]
+pub fn delete_preset(app: AppHandle, id: String) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::delete(&places, &id)?;
+    Ok(adapters::overview(&places))
+}
+
+/// Says what `load_preset` would change. Changes nothing itself.
+#[tauri::command(async)]
+pub fn preview_preset(
+    app: AppHandle,
+    shown: State<Shown>,
+    id: String,
+) -> Result<Preview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    let preview = presets::preview(&places, &id)?;
+    shown.replace(Some(preview.clone()));
+    Ok(preview)
+}
+
+/// Does what `preview_preset` said last. If that would be something else by now, it does
+/// nothing.
+#[tauri::command(async)]
+pub fn load_preset(
+    app: AppHandle,
+    shown: State<Shown>,
+    id: String,
+) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::load(&places, &id, shown.replace(None).as_ref())?;
     Ok(adapters::overview(&places))
 }
 

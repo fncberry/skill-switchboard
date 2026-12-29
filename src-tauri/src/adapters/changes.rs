@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use super::{Kind, ToolAdapter, all, find, report};
 use crate::backups::{self, Backup};
 use crate::config_file::{describe, without_bom};
-use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, ToolId, ToolReport};
+use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, SkillState, ToolId, ToolReport};
 use crate::paths::Places;
 use crate::safe_write::{Edit, Stopped, change_files, check_files};
 
@@ -33,11 +33,45 @@ impl Item<'_> {
         }
     }
 
-    fn read_only(&self) -> Option<ReadOnly> {
+    pub fn id(&self) -> &str {
+        match self {
+            Item::Skill(skill) => &skill.id,
+            Item::Plugin(plugin) => &plugin.id,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Item::Skill(skill) => &skill.name,
+            Item::Plugin(plugin) => &plugin.name,
+        }
+    }
+
+    pub fn read_only(&self) -> Option<ReadOnly> {
         match self {
             Item::Skill(skill) => skill.read_only,
             Item::Plugin(plugin) => plugin.read_only,
         }
+    }
+
+    /// Partly on counts as on. `None` if there is no telling.
+    pub fn is_on(&self) -> Option<bool> {
+        let state = match self {
+            Item::Skill(skill) => skill.state,
+            Item::Plugin(plugin) => plugin.state,
+        };
+        match state {
+            SkillState::On | SkillState::Partial => Some(true),
+            SkillState::Off => Some(false),
+            SkillState::NotLoaded | SkillState::Unknown => None,
+        }
+    }
+}
+
+impl ToolReport {
+    pub fn items(&self) -> impl Iterator<Item = Item<'_>> {
+        let skills = self.skills.iter().map(Item::Skill);
+        skills.chain(self.plugins.iter().map(Item::Plugin))
     }
 }
 
@@ -52,13 +86,7 @@ pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), ChangeError> {
     let _turn = wait_for_turn();
     for adapter in all() {
         let report = report(adapter.as_ref(), places);
-        let skills = report.skills.iter().map(Item::Skill);
-        let plugins = report.plugins.iter().map(Item::Plugin);
-        let found = skills.chain(plugins).find(|item| match item {
-            Item::Skill(skill) => skill.id == id,
-            Item::Plugin(plugin) => plugin.id == id,
-        });
-        let Some(item) = found else {
+        let Some(item) = report.items().find(|item| item.id() == id) else {
             continue;
         };
         if let Some(reason) = item.read_only() {

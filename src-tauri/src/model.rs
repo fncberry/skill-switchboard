@@ -233,6 +233,7 @@ pub struct Overview {
     /// The folder with the skills several tools read, to show to the user.
     pub shared_folder: String,
     pub tools: Vec<ToolReport>,
+    pub presets: PresetList,
 }
 
 /// Why something was not changed, and the skill or plugin that this is about. `None` if
@@ -310,4 +311,120 @@ pub enum FolderError {
     Failed {
         message: String,
     },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PresetList {
+    pub list: Vec<PresetInfo>,
+    /// The file with the presets cannot be read, so it must not be changed.
+    pub error: Option<ConfigError>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PresetInfo {
+    pub id: String,
+    pub name: String,
+    pub tools: Vec<ToolId>,
+    /// How many skills and plugins are in it.
+    pub size: usize,
+}
+
+/// What loading a preset would do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Preview {
+    pub id: String,
+    pub tools: Vec<ToolPreview>,
+    /// With one of these the preset cannot be loaded at all.
+    pub problem: Option<Halt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolPreview {
+    pub tool: ToolId,
+    pub installed: bool,
+    /// If its settings cannot be read, the lists are empty.
+    pub readable: bool,
+    pub turn_on: Vec<PresetItem>,
+    pub turn_off: Vec<PresetItem>,
+    /// Not in the preset. They stay as they are.
+    pub added: Vec<PresetItem>,
+    /// In the preset, but no longer there.
+    pub missing: Vec<PresetItem>,
+    /// Not as in the preset, but the app cannot switch them now.
+    pub locked: Vec<PresetItem>,
+}
+
+impl ToolPreview {
+    pub fn new(report: &ToolReport, readable: bool) -> Self {
+        ToolPreview {
+            tool: report.tool,
+            installed: report.installed,
+            readable,
+            turn_on: Vec::new(),
+            turn_off: Vec::new(),
+            added: Vec::new(),
+            missing: Vec::new(),
+            locked: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PresetItem {
+    pub id: String,
+    pub name: String,
+    pub plugin: bool,
+}
+
+/// Why a preset was not loaded, or only a part of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Halt {
+    /// This file has the problem. It is as it was.
+    pub at: SettingsFile,
+    /// The skill or plugin with the problem, if it is not the whole file.
+    pub item: Option<String>,
+    pub error: ChangeError,
+    /// The files that were changed before the problem came up. Mostly none.
+    pub written: Vec<SettingsFile>,
+    /// The files that would have been next.
+    pub left: Vec<SettingsFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SettingsFile {
+    pub tool: ToolId,
+    /// To show to the user.
+    pub file: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum PresetError {
+    NoName,
+    LongName,
+    /// Another preset has this name.
+    SameName,
+    NoTools,
+    /// The preset is no longer there.
+    Gone,
+    /// It would do something else than what the user has been shown.
+    Outdated,
+    Halted(Box<Halt>),
+    /// The settings of a tool or the file with the presets.
+    Failed {
+        error: ChangeError,
+    },
+}
+
+impl From<ChangeError> for PresetError {
+    fn from(error: ChangeError) -> Self {
+        PresetError::Failed { error }
+    }
+}
+
+impl From<ConfigError> for PresetError {
+    fn from(error: ConfigError) -> Self {
+        ChangeError::BrokenSettings(error).into()
+    }
 }

@@ -13,6 +13,7 @@ mod home;
 mod keys;
 mod originals;
 mod pins;
+mod presets;
 mod real_start;
 mod restoring;
 mod skill_file;

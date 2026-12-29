@@ -8,6 +8,7 @@ pub mod folders;
 pub mod memory;
 pub mod model;
 pub mod paths;
+pub mod presets;
 pub mod safe_write;
 pub mod skill_file;
 #[cfg(windows)]
@@ -16,6 +17,7 @@ mod window_icon;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(commands::Shown::default())
         .setup(|_app| {
             // Without it, the icon is only a little blurred, so the app starts anyway.
             #[cfg(windows)]
@@ -29,6 +31,12 @@ pub fn run() {
             commands::set_enabled,
             commands::set_pinned,
             commands::restore_settings,
+            commands::save_preset,
+            commands::overwrite_preset,
+            commands::rename_preset,
+            commands::delete_preset,
+            commands::preview_preset,
+            commands::load_preset,
             commands::reveal_settings,
             commands::open_backups,
             commands::pick_folder,

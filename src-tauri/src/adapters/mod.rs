@@ -18,6 +18,7 @@ use crate::model::{
     SettingsFiles, Skill, SkillState, Source, ToolId, ToolReport,
 };
 use crate::paths::Places;
+use crate::presets;
 use crate::skill_file;
 
 /// What a settings file is about. A tool can keep the two in different files.
@@ -98,12 +99,18 @@ pub fn all() -> Vec<Box<dyn ToolAdapter>> {
     ]
 }
 
+/// Every tool as it is now, without the pins.
+pub fn reports(places: &Places) -> Vec<ToolReport> {
+    let adapters = all();
+    let reports = adapters
+        .iter()
+        .map(|adapter| report(adapter.as_ref(), places));
+    reports.collect()
+}
+
 pub fn overview(places: &Places) -> Overview {
     let memory = memory::load(places);
-    let mut tools: Vec<_> = all()
-        .iter()
-        .map(|adapter| report(adapter.as_ref(), places))
-        .collect();
+    let mut tools = reports(places);
     for ToolReport {
         skills, plugins, ..
     } in &mut tools
@@ -123,6 +130,7 @@ pub fn overview(places: &Places) -> Overview {
         theme: memory.theme,
         shared_folder: places.display(&places.shared_skills),
         tools,
+        presets: presets::list(places),
     }
 }
 
@@ -211,6 +219,20 @@ pub fn pin(places: &Places, ids: &[String], on: bool) -> Result<(), ChangeError>
 pub fn settings_files(places: &Places, tool: ToolId) -> Vec<PathBuf> {
     let files = find(tool).files(places);
     files.into_iter().map(|(_, file)| file).collect()
+}
+
+/// The tool that this settings file belongs to.
+pub fn tool_of(places: &Places, settings_file: &Path) -> ToolId {
+    all()
+        .iter()
+        .find(|adapter| {
+            adapter
+                .files(places)
+                .iter()
+                .any(|(_, file)| file == settings_file)
+        })
+        .expect("every settings file belongs to a tool")
+        .id()
 }
 
 pub fn folder_contents(tool: ToolId) -> Vec<&'static str> {

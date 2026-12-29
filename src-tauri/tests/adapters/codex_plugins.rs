@@ -9,7 +9,7 @@ const CONFIG: &str = ".codex/config.toml";
 const CACHE: &str = ".codex/plugins/cache/market";
 
 /// A plugin with one skill, as `codex plugin add` leaves it.
-fn install(home: &FakeHome, name: &str) {
+pub fn install(home: &FakeHome, name: &str) {
     let folder = format!("{CACHE}/{name}/1.0.0");
     manifest(home, &folder, json!({ "name": name }));
     home.skill(&format!("{folder}/skills/{name}-skill"));

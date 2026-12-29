@@ -10,7 +10,7 @@ const SKILLS: &str = ".gemini/config/skills.json";
 const PLUGINS: &str = ".gemini/config/plugins";
 
 /// A plugin with one skill.
-fn install(home: &FakeHome, folder: &str) {
+pub fn install(home: &FakeHome, folder: &str) {
     manifest(home, folder, json!({ "name": "called-something-else" }));
     home.skill(&format!("{PLUGINS}/{folder}/skills/{folder}-skill"));
 }
@@ -21,7 +21,7 @@ fn manifest(home: &FakeHome, folder: &str, manifest: Value) {
 }
 
 /// Its MCP server needs a key from the user.
-fn needs_a_key(home: &FakeHome, folder: &str) {
+pub fn needs_a_key(home: &FakeHome, folder: &str) {
     let variables = json!([{ "name": "TOKEN", "title": "Fake key" }]);
     let servers = json!({ "mcpServers": { "fake": { "url": "x", "variables": variables } } });
     // Comments are fine in this file.
