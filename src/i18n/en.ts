@@ -159,7 +159,7 @@ export const en: Messages = {
   },
   parts: "Goes on and off with it",
   noParts: "No skills, agents, hooks or MCP servers.",
-  otherParts: "Anything not counted here, such as output styles and themes, goes with it too.",
+  otherParts: "If it has anything that is not counted here, that switches with it too.",
   skillsInside: "skills",
   notLoaded: "Needs a plugin that is off",
   missing: (plugins) =>

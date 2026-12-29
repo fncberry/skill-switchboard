@@ -160,7 +160,7 @@ export const ko = {
   },
   parts: "함께 켜지고 꺼지는 것",
   noParts: "스킬, 에이전트, 훅, MCP 서버가 없어요.",
-  otherParts: "출력 스타일이나 테마처럼 여기에 세지 않은 것도 함께 켜지고 꺼져요.",
+  otherParts: "여기에 세지 않은 것이 들어 있으면 그것도 함께 켜지고 꺼져요.",
   skillsInside: "스킬 목록",
   notLoaded: "필요한 플러그인이 꺼짐",
   missing: (plugins: string) =>

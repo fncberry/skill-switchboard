@@ -24,6 +24,7 @@ import { SkillPage } from "./components/SkillPage";
 import { PANEL_ID, tabId, Tabs } from "./components/Tabs";
 import { messages, MessagesContext, pickLanguage } from "./i18n";
 import {
+  canChange,
   categorized,
   countSkills,
   type Entry,
@@ -260,7 +261,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   } else {
     const note =
       current && hasPlugin(current)
-        ? text.pluginNote[current.report.tool]
+        ? canChange(current.plugin) && text.pluginNote[current.report.tool]
         : report &&
           { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
             report.tool

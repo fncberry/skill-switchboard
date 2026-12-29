@@ -31,12 +31,23 @@ function write(path, text) {
   writeFileSync(at(path), text);
 }
 
+const json = (path, value) => write(path, JSON.stringify(value));
+
 function skill(folder, description, name = folder.split("/").at(-1)) {
   write(`${folder}/SKILL.md`, `---\nname: ${name}\ndescription: ${description}\n---\nDemo\n`);
 }
 
 function plugin(name, manifest) {
-  write(`plugins/${name}/.claude-plugin/plugin.json`, JSON.stringify({ name, ...manifest }));
+  json(`plugins/${name}/.claude-plugin/plugin.json`, { name, ...manifest });
+}
+
+/** Returns the folder of the plugin. */
+function codexPlugin(place, description, skillName) {
+  const folder = `${codex}/plugins/cache/${place}/1.0.0`;
+  const name = place.split("/").at(-1);
+  json(`${folder}/.codex-plugin/plugin.json`, { name, description });
+  skill(`${folder}/skills/${skillName}`, `From ${name}.`);
+  return folder;
 }
 
 function link(from, folder) {
@@ -125,6 +136,19 @@ if (scene !== "empty") {
   skill(".gemini/config/skills/color-names", "Suggests names for a color palette.");
   skill(".gemini/config/skills/kept-off", "Stays off, because skills.json also names its path.");
   skill(".gemini/antigravity/skills/old-helper", "Kept from an older version.");
+  // The same name as in Claude Code, but a plugin of its own.
+  const tools = ".gemini/config/plugins/demo-tools";
+  json(`${tools}/plugin.json`, { name: "demo-tools", description: "Checks for Antigravity." });
+  skill(`${tools}/skills/look-again`, "Reads a change a second time.");
+  write(`${tools}/agents/checker.md`, "Demo\n");
+  write(`${tools}/rules/style.md`, "Demo\n");
+  json(`${tools}/hooks.json`, { "demo-hook": { PostToolUse: [] } });
+  // Off, and not to be switched on here, because the user has not filled in the key yet.
+  const weather = ".gemini/config/plugins/demo-weather";
+  json(`${weather}/plugin.json`, { name: "demo-weather", description: "Needs a key first." });
+  skill(`${weather}/skills/forecast`, "Tells the weather.");
+  const variables = [{ name: "DEMO_KEY", title: "Demo key" }];
+  json(`${weather}/mcp_config.json`, { mcpServers: { weather: { url: "demo", variables } } });
 
   skill(`${codex}/skills/test-first`, "Writes a failing test before the fix.");
   // The same folder name as in Claude Code, but another skill.
@@ -132,6 +156,12 @@ if (scene !== "empty") {
   skill(`${codex}/skills/quiet-notes`, "Off because of a rule with its name in config.toml.");
   skill(`${codex}/skills/.system/skill-maker`, "Helps you write a new skill.");
   write(`${codex}/skills/silent/SKILL.md`, "---\nname: silent\n---\n");
+  codexPlugin("demo/demo-tools", "Checks for Codex.", "second-look");
+  codexPlugin("demo/demo-docs", "Off, because it is off in config.toml.", "write-docs");
+  // Only the account knows whether this one is on, so the app does not switch it.
+  const mail = codexPlugin("openai-curated-remote/demo-mail", "Reads mail.", "sort-mail");
+  json(`${mail}/.app.json`, { apps: { "demo-mail": { id: "demo" } } });
+  json(`${dirname(mail)}/.codex-remote-plugin-install.json`, { schema_version: 1 });
 }
 
 if (scene !== "empty" && scene !== "broken") {
@@ -163,6 +193,17 @@ if (scene !== "empty" && scene !== "broken") {
 }
 `,
   );
+  // Antigravity keeps other things in this file, too. The app must never change those.
+  write(
+    ".gemini/config/config.json",
+    `{
+  "userSettings": { "demo": "<stays & stays>" },
+  "plugins": {
+    "demo-tools": { "installedFrom": { "id": "demo" }, "enabled": true }
+  }
+}
+`,
+  );
   write(
     `${codex}/config.toml`,
     `# Demo settings for Codex
@@ -177,6 +218,12 @@ enabled = false
 path = '${at(".agents/skills/plain-words/SKILL.md")}'
 enabled = false
 
+[plugins."demo-tools@demo"]
+enabled = true # for now
+
+[plugins."demo-docs@demo"]
+enabled = false
+
 # The window
 [tui]
 notifications = true
@@ -187,6 +234,7 @@ notifications = true
 if (scene === "broken") {
   write(".claude/settings.json", '{ "skillOverrides": { "release-draft": "off" ');
   write(".gemini/config/skills.json", '{ "exclude": [ "map-folder" ');
+  write(".gemini/config/config.json", '{ "plugins": { "demo-tools": { "enabled": "no" } } }');
   write(`${codex}/config.toml`, "[[skills.config]\n");
 }
 
@@ -194,6 +242,7 @@ console.log(`
 Test home (deleted when the app closes): ${home}
   Claude Code   ${at(".claude/settings.json")}
   Antigravity   ${at(".gemini/config/skills.json")}
+                ${at(".gemini/config/config.json")}
   Codex         ${at(`${codex}/config.toml`)}
   Backups       ${at("app-data/backups")}
 `);

@@ -305,5 +305,7 @@ test("a plugin of the ChatGPT account is not mistaken for one of claude.ai", asy
   await userEvent.click(await heading());
   expect(page().getByText("알 수 없음")).toBeVisible();
   expect(page().getByText(/ChatGPT 계정에 설치한 플러그인이에요/)).toBeVisible();
+  // What another setting does to a switch is of no use without a switch.
+  expect(page().queryByText(/신뢰한 프로젝트의/)).toBeNull();
   expect(page().queryByText(/claude\.ai/)).toBeNull();
 });
