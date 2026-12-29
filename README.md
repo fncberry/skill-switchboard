@@ -51,7 +51,7 @@ Open the `.dmg` file and drag Skill Switchboard into Applications. What comes ne
 2. Open System Settings > **Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the name of the app. The button is there for about an hour after step 1.
 3. Confirm, and enter your password.
 
-**macOS 13.3 to 14:** Control-click the app, choose **Open**, and click **Open** once more.
+**macOS 13.3 to 14:** In the Finder, open the Applications folder and Control-click the app. Choose **Open**, then click **Open** once more. This does not work in Launchpad.
 
 You do this once. More from Apple: [Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
 
@@ -72,9 +72,9 @@ Next to each file, the release page shows its SHA-256 value. To compare, run `Ge
 
 ### Remove the app
 
-Removing the app does not change your skills: what you switched off stays off. If you want it back on, [go back](#going-back) first.
+Removing the app does not change your skills: what you switched off stays off. If you want it back on, switch it on in the app first.
 
-- **Windows:** Settings > Apps > Installed apps > **…** next to Skill Switchboard > Uninstall. Leave **Delete the application data** unticked if you want to keep the backups. With the tick, the copies of your original settings are deleted as well.
+- **Windows:** Settings > Apps > Installed apps > **…** next to Skill Switchboard > Uninstall. Leave **Delete the application data** unticked if you want to keep the backups. With the tick, all backups and the copies of your original settings are deleted.
 - **macOS:** Move Skill Switchboard from Applications to the Trash. The [backup folder](#where-the-backups-are) stays.
 - **Linux:** `sudo apt remove skill-switchboard` or `sudo dnf remove skill-switchboard`. The backup folder stays.
 
@@ -87,6 +87,8 @@ A switch changes one settings file of that tool, and only the entry for that ski
 | Claude Code | `~/.claude/settings.json` | `skillOverrides` for skills, `enabledPlugins` for plugins |
 | Codex | `~/.codex/config.toml` | `[[skills.config]]` |
 | Antigravity | `~/.gemini/config/skills.json` | `exclude` |
+
+`~` is your home folder, on Windows `C:\Users\<your name>`.
 
 - If you moved a folder with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, or picked one in the settings, the file there is changed.
 - If the file does not exist yet, it is made when you switch a skill off or a plugin on.
@@ -101,8 +103,9 @@ The app itself remembers your pins, language, theme and picked folders in its ow
 
 Right before each change, the app copies the settings file to a backup folder on your computer.
 
+- **Switch it back on:** This is enough in most cases. It only changes the entry for that skill or plugin. Everything else in the file stays.
 - **One step back:** Open the tab of the tool and click **Restore last backup** at the bottom right. This brings the whole file back, so later changes by other programs are gone too. The current file is backed up first, so restoring twice takes you back to where you were.
-- **All the way back:** Click **Open backup folder** and copy `original.json` or `original.toml` over the settings file yourself. This is the file from before the first change the app ever made. If there is an `original-no-file.txt` instead, there was no settings file before, so you can delete the one there is now.
+- **The very first file:** See [Back to the very first file](#back-to-the-very-first-file). You lose newer settings that way.
 
 | In the backup folder | What it is |
 |---|---|
@@ -113,6 +116,18 @@ Right before each change, the app copies the settings file to a backup folder on
 > [!WARNING]
 > **Backups can contain secrets.** They are exact copies, so keys you keep in the settings, for example under `env` in `settings.json`, are in them too. They stay on this computer, but a program that backs up or syncs your whole computer may copy them. Do not attach a backup file to a bug report.
 
+### Back to the very first file
+
+`original.json` or `original.toml` is the settings file from right before the app's first change. The app does not put it back for you, because that is rarely what you want: **everything that you or a program changed in the file since then is lost**, such as permissions, the model or MCP servers.
+
+Do this for each tool you want to go back:
+
+1. Open the tab of the tool and click **Open backup folder** at the bottom right.
+2. Copy the current settings file to a safe place. [What it changes](#what-it-changes) says where it is. The app makes no backup of what you do by hand.
+3. Copy the original over the current settings file, and give it the name of that file, such as `settings.json`.
+
+If there is an `original-no-file.txt` instead, there was no settings file back then. Only delete the current one if nothing in it is yours.
+
 ### Where the backups are
 
 | System | Folder |
@@ -121,13 +136,23 @@ Right before each change, the app copies the settings file to a backup folder on
 | macOS | `~/Library/Application Support/io.github.fncberry.skillswitchboard/backups` |
 | Linux | `~/.local/share/io.github.fncberry.skillswitchboard/backups` |
 
+Each settings file has a folder of its own in there, named after the place of the file:
+
+| Tool | Folder inside `backups` |
+|---|---|
+| Claude Code | `~/.claude/settings.json/` |
+| Codex | `~/.codex/config.toml/` |
+| Antigravity | `~/.gemini/config/skills.json/` |
+
+Here, `~` and `settings.json` are the names of folders. If the `~` folder looks empty, show hidden files: Command-Shift-Period on macOS, Ctrl+H in most Linux file managers. Do not use `~` for this folder in a terminal, because there it means your real home folder.
+
 ## Good to know
 
 - **A tool is not found:** Pick its folder in the settings. The app looks at the folder you picked, then at the environment variables, then at the usual place. Variables that are only set in your shell's startup file are not visible to an app that is started by its icon.
 - **Project settings win in Claude Code.** If a skill or plugin is off here but on in one project, look at `.claude/settings.json` and `.claude/settings.local.json` in that project.
 - **Plugins that need each other:** The app does not switch off a plugin that another one needs. It can't see this for plugins that are installed or switched on only for a project, or synced from claude.ai.
 - **Antigravity goes by folder name.** A project skill with the same folder name is hidden as well. This was checked in the CLI and the app, not yet in the VS Code extension.
-- **Skills with a lock** can only be looked at: skills and plugins synced from claude.ai, the ones built into Codex, and those in older Antigravity folders.
+- **Skills with a lock** can't be switched one by one here. For skills inside a plugin, switch the whole plugin. Skills and plugins synced from claude.ai, the ones built into Codex, and those in older or CLI-only Antigravity folders can only be looked at. The page of each skill says why.
 
 ## Privacy
 
@@ -144,8 +169,6 @@ npm run app        # with your real skills: a switch changes your real settings
 npm run check      # type check, clippy and all tests, in temporary folders only
 npx tauri build    # makes an installer
 ```
-
-An installer you build yourself contains folder paths of your computer, such as your user name. Do not pass it on.
 
 The requirements and how each tool behaves are described in [docs/SPEC.md](docs/SPEC.md) (in Korean).
 
