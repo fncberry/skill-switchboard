@@ -1,0 +1,43 @@
+name: Problem / 문제 신고
+description: Something does not work as it should / 뭔가 제대로 되지 않아요
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not attach or paste settings files, backups or keys.** Settings files and their backups can contain keys, and everyone can read what you write here. Look at screenshots, too.
+
+        **설정 파일, 백업, 키를 붙이지 마세요.** 설정 파일과 백업에는 키가 들어 있을 수 있고, 여기에 쓴 내용은 누구나 볼 수 있습니다. 화면 캡처도 확인해 주세요.
+  - type: input
+    id: system
+    attributes:
+      label: Operating system / 운영체제
+      placeholder: Windows 11, macOS 15.2, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version / 앱 버전
+      description: It is in the name of the file you installed. / 설치한 파일의 이름에 있습니다.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool / 도구
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - Antigravity
+        - None of them / 도구와 상관없음
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen / 재현 방법
+      description: What did you do, and what happened? / 무엇을 했고, 어떻게 됐나요?
+    validations:
+      required: true
