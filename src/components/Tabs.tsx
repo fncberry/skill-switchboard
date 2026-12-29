@@ -8,6 +8,8 @@ interface Props {
   tools: ToolReport[];
   /** The skills of all tools, not filtered. */
   groups: Entry[];
+  /** How many presets there are. */
+  presets: number;
   selected: View;
   onSelect: (view: View) => void;
   /** Lies above the settings, which are at the very bottom. */
@@ -18,7 +20,7 @@ interface Props {
  * The column on the left: tabs with counts, and the one for the settings at the
  * bottom. Arrow keys, Home and End move between all of them.
  */
-export function Tabs({ tools, groups, selected, onSelect, children }: Props) {
+export function Tabs({ tools, groups, presets, selected, onSelect, children }: Props) {
   const text = useMessages();
   const counted = (entries: Entry[], reports: ToolReport[]) => {
     const { on, total } = countSkills(entries, reports);
@@ -31,6 +33,7 @@ export function Tabs({ tools, groups, selected, onSelect, children }: Props) {
       label: TOOL_NAMES[report.tool],
       note: report.installed ? counted(toolEntries(report), [report]) : text.notInstalled,
     })),
+    { view: "presets", label: text.presets, note: text.presetCount(presets) },
     { view: "settings", label: text.settings },
   ];
 

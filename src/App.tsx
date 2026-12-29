@@ -2,11 +2,14 @@ import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import {
   asChangeError,
   type ChangeError,
+  asPresetError,
   detailOf,
   forgetFolder,
   type Language,
+  loadPreset,
   osLanguage,
   pickFolder,
+  type Preview,
   setLanguage,
   type ToolId,
   type ToolReport,
@@ -14,10 +17,13 @@ import {
 import { BackupBar } from "./components/BackupBar";
 import { Button } from "./components/Button";
 import { ConfigErrorNotice } from "./components/ConfigErrorNotice";
+import { Details } from "./components/Details";
 import { FailureNotice } from "./components/FailureNotice";
 import { ModeNotice } from "./components/ModeNotice";
 import { Notice } from "./components/Notice";
 import { PluginPage } from "./components/PluginPage";
+import { type Loaded, PresetNotice } from "./components/PresetNotice";
+import { PresetsPanel } from "./components/PresetsPanel";
 import { type SettingsItem, SettingsPanel } from "./components/SettingsPanel";
 import { SkillList } from "./components/SkillList";
 import { SkillPage } from "./components/SkillPage";
@@ -54,6 +60,9 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [selected, setSelected] = useState({ key: "", folder: "" });
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
+  const [presetId, setPresetId] = useState<string | null>(null);
+  /** How it went when a preset was loaded just now. */
+  const [loadedPreset, setLoadedPreset] = useState<Loaded | null>(null);
   /** The tools that do not follow a change right away. */
   const [waiting, setWaiting] = useState<ReadonlySet<ToolId>>(new Set());
   /** The tool whose settings were just brought back. */
@@ -93,12 +102,21 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     if (await load()) setAnnouncement(text.refreshed);
   };
 
+  /** What was said about the last change is no longer of interest. */
+  const startOver = () => {
+    setAnnouncement("");
+    setRestored(null);
+    setLoadedPreset(null);
+  };
+
+  const waitFor = (tool: ToolId) => setWaiting((now) => new Set([...now, tool]));
+
   /** What to say after a change that worked. */
   const changed = (report: ToolReport, plugins: boolean, message = "") => {
     const { tool } = report;
     // The other two notice by themselves when a skill is switched.
     const waits = plugins || tool === "codex";
-    if (waits) setWaiting((now) => new Set([...now, tool]));
+    if (waits) waitFor(tool);
     setAnnouncement(`${message} ${waits ? text.toApply[tool] : ""}`.trim());
   };
 
@@ -106,23 +124,38 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     setWaiting((now) => new Set([...now].filter((other) => other !== tool)));
 
   const change = async (report: ToolReport, item: Switchable, on: boolean) => {
-    setAnnouncement("");
-    setRestored(null);
+    startOver();
     if (await skills.change(report, item, on)) changed(report, isPlugin(item));
   };
 
   const restore = async (report: ToolReport) => {
-    setAnnouncement("");
-    setRestored(null);
+    startOver();
     if (await skills.restore(report)) {
       setRestored(report.tool);
       changed(report, report.plugins.length > 0, text.restored);
     }
   };
 
+  const loadShown = async (name: string, { id, tools }: Preview) => {
+    startOver();
+    const error = await skills.run(() => loadPreset(id)).then(() => null, asPresetError);
+    const written = error?.kind === "halted" ? error.written.map(({ tool }) => tool) : [];
+    const toApply = tools
+      .filter(({ tool }) => !error || written.includes(tool))
+      .filter(({ tool, turnOn, turnOff }) =>
+        [...turnOn, ...turnOff].some(({ plugin }) => plugin || tool === "codex"),
+      )
+      .map(({ tool }) => tool);
+    toApply.forEach(waitFor);
+    setLoadedPreset({ name, error, toApply });
+    if (!error) {
+      const next = toApply.map((tool) => text.toApply[tool]);
+      setAnnouncement([text.presetLoaded(name), ...next].join(" "));
+    }
+  };
+
   const foldersChanged = async () => {
-    setAnnouncement("");
-    setRestored(null);
+    startOver();
     if (await load()) setAnnouncement(text.folderChanged);
   };
 
@@ -208,7 +241,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was
     // picked stays so, even if this tab or the search does not show it.
-    if (!selected.key && view !== "settings" && current) select(current);
+    if (!selected.key && (view === "all" || report) && current) select(current);
     setView(next);
   };
   const inView = ({ tool }: ToolReport) => view === "all" || view === tool;
@@ -235,6 +268,21 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         }}
         onLanguage={(next) => save("languageFailed", () => changeLanguage(next))}
         onTheme={(next) => save("themeFailed", () => skills.changeTheme(next))}
+      />
+    );
+  } else if (view === "presets") {
+    content = (
+      <PresetsPanel
+        overview={overview}
+        selected={presetId}
+        onSelect={setPresetId}
+        run={skills.run}
+        look={skills.look}
+        onLoad={loadShown}
+        onRefresh={refresh}
+        notices={
+          loadedPreset && <PresetNotice {...loadedPreset} onClose={() => setLoadedPreset(null)} />
+        }
       />
     );
   } else if (report && !report.installed) {
@@ -291,39 +339,10 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           pending={skills.pending}
           onChange={change}
         />
-        {/* Whatever appears here takes its space from the bottom, so that no switch
-            moves and a second click cannot hit another one. */}
-        <section aria-label={text.details} className="flex min-h-0 min-w-0 flex-col">
-          <div className="relative min-h-0 flex-1">
-            <div key={current?.key} className="h-full overflow-y-auto">
-              {/* The space below lets the end scroll out from under a notice. */}
-              <div className="px-7.5 pt-6.5 pb-36 max-wide:px-5 max-wide:pt-5 max-wide:pb-56">
-                {current &&
-                  (hasPlugin(current) ? (
-                    <PluginPage
-                      line={current}
-                      pending={skills.pending}
-                      onChange={(on) => changeOnPage(current.report, current.plugin, on)}
-                      onPin={(on) => pin(current, on)}
-                    />
-                  ) : (
-                    <SkillPage
-                      entry={current}
-                      tools={tools}
-                      report={report}
-                      pending={skills.pending}
-                      onChange={changeOnPage}
-                      onPin={(on) => pin(current, on)}
-                    />
-                  ))}
-                {note && (
-                  <p className="mt-6 max-w-text rounded-control bg-list px-3.5 py-3 text-small text-soft">
-                    {note}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="absolute inset-x-5 bottom-0 flex max-h-full flex-col gap-2 overflow-y-auto pb-3 empty:hidden max-wide:inset-x-3">
+        <Details
+          page={current?.key}
+          notices={
+            <>
               {tools
                 .filter(inView)
                 .map(
@@ -349,26 +368,54 @@ export function App({ initialView = "all" }: { initialView?: View }) {
                     <p>{text.toApply[tool]}</p>
                   </Notice>
                 ))}
-            </div>
-          </div>
-          <div className="max-h-1/2 shrink-0 overflow-y-auto">
-            {tools
-              .filter(inView)
-              .flatMap(({ tool, configErrors }) =>
-                configErrors.map((error) => (
-                  <ConfigErrorNotice key={error.file} tool={tool} error={error} />
-                )),
+            </>
+          }
+          below={
+            <>
+              <div className="max-h-1/2 shrink-0 overflow-y-auto">
+                {tools
+                  .filter(inView)
+                  .flatMap(({ tool, configErrors }) =>
+                    configErrors.map((error) => (
+                      <ConfigErrorNotice key={error.file} tool={tool} error={error} />
+                    )),
+                  )}
+              </div>
+              {report && (
+                <BackupBar
+                  key={view}
+                  report={report}
+                  busy={skills.restoring}
+                  onRestore={() => restore(report)}
+                />
               )}
-          </div>
-          {report && (
-            <BackupBar
-              key={view}
-              report={report}
-              busy={skills.restoring}
-              onRestore={() => restore(report)}
-            />
+            </>
+          }
+        >
+          {current &&
+            (hasPlugin(current) ? (
+              <PluginPage
+                line={current}
+                pending={skills.pending}
+                onChange={(on) => changeOnPage(current.report, current.plugin, on)}
+                onPin={(on) => pin(current, on)}
+              />
+            ) : (
+              <SkillPage
+                entry={current}
+                tools={tools}
+                report={report}
+                pending={skills.pending}
+                onChange={changeOnPage}
+                onPin={(on) => pin(current, on)}
+              />
+            ))}
+          {note && (
+            <p className="mt-6 max-w-text rounded-control bg-list px-3.5 py-3 text-small text-soft">
+              {note}
+            </p>
           )}
-        </section>
+        </Details>
       </>
     );
   }
@@ -376,7 +423,13 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   return inFrame(
     <div className="grid h-full grid-cols-[var(--container-side)_minmax(0,1fr)] max-wide:grid-cols-1 max-wide:grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col border-r border-line bg-side max-wide:border-r-0 max-wide:border-b">
-        <Tabs tools={tools} groups={groups} selected={view} onSelect={openView}>
+        <Tabs
+          tools={tools}
+          groups={groups}
+          presets={overview.presets.list.length}
+          selected={view}
+          onSelect={openView}
+        >
           <ModeNotice testHome={overview.testHome} />
         </Tabs>
       </div>

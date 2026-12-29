@@ -4,6 +4,7 @@ import {
   type ChangeError,
   listTools,
   type Overview,
+  previewPreset,
   restoreSettings,
   setEnabled,
   setPinned,
@@ -98,17 +99,23 @@ export function useSkills() {
     return done;
   };
 
-  /** Rejects when it could not be saved. */
-  const pin = (ids: string[], on: boolean) =>
+  /** Runs a job in Rust and shows the lists it answers with. Rejects when it failed. */
+  const run = (job: () => Promise<Overview>) =>
     inOrder(async () => {
       try {
-        setOverview(await setPinned(ids, on));
+        const overview = await job();
+        setOverview(overview);
+        return overview;
       } catch (error) {
-        // It may be gone, so read the lists again.
+        // Something else may have changed, so read the lists again.
         await listTools().then(setOverview, () => {});
         throw error;
       }
     });
+
+  const pin = (ids: string[], on: boolean) => run(() => setPinned(ids, on));
+
+  const look = useCallback((id: string) => inOrder(() => previewPreset(id)), [inOrder]);
 
   const restore = async (report: ToolReport) => {
     setRestoring(true);
@@ -139,7 +146,9 @@ export function useSkills() {
     failures,
     load,
     change,
+    run,
     pin,
+    look,
     restore,
     changeTheme,
     closeFailure,

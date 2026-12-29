@@ -28,6 +28,7 @@ test("is the first tab, with a line for each skill and a switch for each tool", 
     "Claude Code1개 중 1개",
     "Antigravity2개 중 2개",
     "Codex1개 중 1개",
+    "프리셋아직 없음",
     "설정",
   ]);
   expect(within(await row("paint")).getByText("Antigravity에서 켜짐")).toBeVisible();

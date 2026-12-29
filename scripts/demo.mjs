@@ -162,6 +162,37 @@ if (scene !== "empty") {
   const mail = codexPlugin("openai-curated-remote/demo-mail", "Reads mail.", "sort-mail");
   json(`${mail}/.app.json`, { apps: { "demo-mail": { id: "demo" } } });
   json(`${dirname(mail)}/.codex-remote-plugin-install.json`, { schema_version: 1 });
+
+  const presets = {
+    // Something for each tool, and something that is no longer there.
+    Writing: {
+      "claude-code": {
+        "claude-code/personal/release-draft": true,
+        "claude-code/personal/table-check": false,
+        "claude-code/personal/long-gone": true,
+        "claude-code/plugins/demo-extras@demo": false,
+        "claude-code/plugins/demo-tools@demo": false,
+      },
+      antigravity: {
+        "antigravity/map-folder": true,
+        "antigravity/plugins/demo-tools": false,
+        // Cannot be switched on here, because it still needs a key.
+        "antigravity/plugins/demo-weather": true,
+      },
+      codex: { "codex/shared/plain-words": true, "codex/plugins/demo-docs@demo": true },
+    },
+    "회의 준비": {
+      "claude-code": {
+        "claude-code/personal/회의록 정리": true,
+        "claude-code/personal/commit-notes": false,
+      },
+    },
+    // demo-extras is not in it, is on, and needs demo-tools.
+    "Not possible now": { "claude-code": { "claude-code/plugins/demo-tools@demo": false } },
+  };
+  json("app-data/presets.json", {
+    presets: Object.entries(presets).map(([name, tools], at) => ({ id: `demo-${at}`, name, tools })),
+  });
 }
 
 if (scene !== "empty" && scene !== "broken") {

@@ -80,6 +80,7 @@ export const overview = (tools: ToolReport[], changes: Partial<Overview> = {}): 
   theme: "modern",
   sharedFolder: "~/.agents/skills",
   tools,
+  presets: { list: [], error: null },
   ...changes,
 });
 

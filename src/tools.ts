@@ -1,7 +1,7 @@
 import type { Plugin, Skill, SkillState, ToolId, ToolReport } from "./api";
 
 /** What a tab on the left shows. */
-export type View = "all" | ToolId | "settings";
+export type View = "all" | ToolId | "presets" | "settings";
 
 export const TOOL_NAMES: Record<ToolId, string> = {
   "claude-code": "Claude Code",

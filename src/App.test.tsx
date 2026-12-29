@@ -400,7 +400,7 @@ test("arrow keys move between the tabs", async () => {
   expect(screen.getByRole("tab", { name: "설정" })).toHaveFocus();
   // In a narrow window the tabs lie side by side.
   await userEvent.keyboard("{ArrowLeft}");
-  expect(screen.getByRole("tab", { name: "Codex" })).toHaveFocus();
+  expect(screen.getByRole("tab", { name: "프리셋" })).toHaveFocus();
   await userEvent.keyboard("{ArrowRight}");
   expect(screen.getByRole("tab", { name: "설정" })).toHaveFocus();
 });

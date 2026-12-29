@@ -193,6 +193,63 @@ export const ko = {
   differs: "내용 다름",
   differsHelp: "폴더 이름은 같지만 SKILL.md 내용이 서로 달라요.",
 
+  presets: "프리셋",
+  presetCount: (count: number) => (count > 0 ? `${count}개 저장됨` : "아직 없음"),
+  newPreset: "지금 상태 저장",
+  newPresetNote: "새 프리셋 만들기",
+  newPresetHelp:
+    "지금 켜진 것과 꺼진 것을 이름 붙여 저장해요. 이 앱에서 바꿀 수 있는 스킬과 플러그인만 담겨요.",
+  presetNote: (tools: string, size: number) => `${tools} · ${size}개`,
+  presetName: "이름",
+  presetTools: "담을 도구",
+  inPreset: (skills: number, plugins: number) => `스킬 ${skills} · 플러그인 ${plugins}`,
+  notReadable: "설정 파일을 읽을 수 없어요.",
+  noToolsFound: "설치된 도구를 찾지 못했어요.",
+  save: "저장",
+  load: "불러오기",
+  rename: "이름 바꾸기",
+  overwrite: "지금 상태로 덮어쓰기",
+  overwriteYes: "덮어쓰기",
+  delete: "삭제",
+  wouldChange: (on: number, off: number) => `불러오면 ${on}개가 켜지고 ${off}개가 꺼져요.`,
+  nothingToChange: "지금 상태와 같아서 바뀔 것이 없어요.",
+  cannotLoad: "지금은 불러올 수 없어요.",
+  loadQuestion: (preset: string, on: number, off: number) =>
+    `${preset} 프리셋을 불러올까요? ${on}개를 켜고 ${off}개를 꺼요. 지금 설정 파일은 먼저 백업해요.`,
+  overwriteQuestion: (preset: string, tools: string) =>
+    `${preset} 프리셋의 내용을 지금 상태(${tools})로 바꿀까요? 전에 저장한 내용은 사라져요.`,
+  deleteQuestion: (preset: string) =>
+    `${preset} 프리셋을 삭제할까요? 스킬과 플러그인은 바뀌지 않아요.`,
+  /** What loading a preset does, in one tool. */
+  turnsOn: (count: number) => `켜지는 것 ${count}`,
+  turnsOff: (count: number) => `꺼지는 것 ${count}`,
+  locked: (count: number) => `지금 바꿀 수 없어서 건너뛰는 것 ${count}`,
+  gone: (count: number) => `지금 없어서 건너뛰는 것 ${count}`,
+  added: (count: number) => `프리셋에 없어서 그대로 두는 것 ${count}`,
+  sameAsNow: "바뀌는 것이 없어요.",
+  pluginNamed: (name: string) => `${name} (플러그인)`,
+  presetLoaded: (preset: string) =>
+    `${preset} 프리셋을 불러왔어요. 되돌리려면 바뀐 도구의 탭마다 "최근 백업으로 되돌리기"를 한 번 누르세요.`,
+  presetNotLoaded: (preset: string) =>
+    `${preset} 프리셋을 불러오지 않았어요. 바뀐 것은 없어요.`,
+  presetPartlyLoaded: (preset: string) =>
+    `${preset} 프리셋을 끝까지 불러오지 못했어요. 일부만 바뀌었어요.`,
+  /** Before the names of tools and files. */
+  written: "바뀜",
+  notWritten: "그대로임",
+  presetsBroken: (file: string) => `프리셋 파일(${file})을 읽을 수 없어요.`,
+  presetsBrokenHelp:
+    "저장한 프리셋을 잃지 않게 이 파일에는 쓰지 않아요. 파일을 고치거나 다른 곳으로 옮긴 뒤 새로고침하세요.",
+  presetError: {
+    "no-name": "이름을 입력하세요.",
+    "long-name": "이름은 60자까지 쓸 수 있어요.",
+    "same-name": "이름이 같은 프리셋이 있어요. 다른 이름을 쓰세요.",
+    "no-tools": "담을 도구를 하나 이상 고르세요.",
+    gone: "프리셋을 찾을 수 없어요. 그사이에 지워졌을 수 있어요.",
+    outdated:
+      "그사이에 스킬이나 플러그인이 바뀌었어요. 다시 비교한 내용을 확인하고 불러오세요.",
+  },
+
   language: "언어",
   systemLanguage: "운영체제 언어 따르기",
   languageFailed: "언어를 저장하지 못했어요.",

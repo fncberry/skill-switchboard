@@ -110,7 +110,73 @@ export interface Overview {
   theme: Theme;
   sharedFolder: string;
   tools: ToolReport[];
+  presets: {
+    list: PresetInfo[];
+    /** The file with the presets cannot be read. */
+    error: ConfigError | null;
+  };
 }
+
+/** Which skills and plugins are on and which are off, saved under a name. */
+export interface PresetInfo {
+  id: string;
+  name: string;
+  tools: ToolId[];
+  /** How many skills and plugins are in it. */
+  size: number;
+}
+
+export interface PresetItem {
+  id: string;
+  name: string;
+  plugin: boolean;
+}
+
+/** What loading a preset would do. */
+export interface Preview {
+  id: string;
+  tools: ToolPreview[];
+  /** With one of these it cannot be loaded at all. */
+  problem: Halt | null;
+}
+
+export interface ToolPreview {
+  tool: ToolId;
+  installed: boolean;
+  /** If its settings cannot be read, the lists are empty. */
+  readable: boolean;
+  turnOn: PresetItem[];
+  turnOff: PresetItem[];
+  /** Not in the preset. They stay as they are. */
+  added: PresetItem[];
+  /** In the preset, but no longer there. */
+  missing: PresetItem[];
+  /** Not as in the preset, but the app cannot switch them now. */
+  locked: PresetItem[];
+}
+
+export interface SettingsFile {
+  tool: ToolId;
+  file: string;
+}
+
+/** Why a preset was not loaded, or only a part of it. */
+export interface Halt {
+  /** This file has the problem. It is as it was. */
+  at: SettingsFile;
+  /** The skill or plugin with the problem, if it is not the whole file. */
+  item: string | null;
+  error: ChangeError;
+  /** Changed before the problem came up. Mostly none. */
+  written: SettingsFile[];
+  /** Would have been next. */
+  left: SettingsFile[];
+}
+
+export type PresetError =
+  | { kind: "no-name" | "long-name" | "same-name" | "no-tools" | "gone" | "outdated" }
+  | ({ kind: "halted" } & Halt)
+  | { kind: "failed"; error: ChangeError };
 
 export type ChangeError =
   | {
@@ -146,7 +212,25 @@ export const setPinned = (ids: string[], on: boolean) =>
 export const restoreSettings = (tool: ToolId) => invoke<Overview>("restore_settings", { tool });
 export const revealSettings = (tool: ToolId) => invoke<void>("reveal_settings", { tool });
 export const openBackups = (tool: ToolId) => invoke<void>("open_backups", { tool });
+/**
+ * Saves the present state of these tools under a name. Rejects with a PresetError, and so
+ * do the others about presets. They take the ID of a preset.
+ */
+export const savePreset = (name: string, tools: ToolId[]) =>
+  invoke<Overview>("save_preset", { name, tools });
+/** Replaces what the preset has by the present state of the same tools. */
+export const overwritePreset = (id: string) => invoke<Overview>("overwrite_preset", { id });
+export const renamePreset = (id: string, name: string) =>
+  invoke<Overview>("rename_preset", { id, name });
+export const deletePreset = (id: string) => invoke<Overview>("delete_preset", { id });
+export const previewPreset = (id: string) => invoke<Preview>("preview_preset", { id });
+/** Does what the last preview said, or nothing if that would be something else by now. */
+export const loadPreset = (id: string) => invoke<Overview>("load_preset", { id });
 /** Tauri itself reports its own problems as plain text. */
+export const asPresetError = (error: unknown): PresetError =>
+  typeof error === "object" && error !== null && "kind" in error
+    ? (error as PresetError)
+    : { kind: "failed", error: asChangeError(error) };
 export const asChangeError = (error: unknown): ChangeError =>
   typeof error === "object" && error !== null && "kind" in error
     ? (error as ChangeError)

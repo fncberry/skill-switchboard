@@ -1,5 +1,13 @@
 import { createContext, useContext } from "react";
-import type { Language, Plugin, Skill, ToolId } from "../api";
+import {
+  type ChangeError,
+  detailOf,
+  type Language,
+  type Plugin,
+  type PresetError,
+  type Skill,
+  type ToolId,
+} from "../api";
 import { en } from "./en";
 import { ko, type Messages } from "./ko";
 
@@ -19,6 +27,22 @@ export const pluginReason = (text: Messages, tool: ToolId, { name, readOnly }: P
   readOnly === "account"
     ? text.accountPlugin[tool]
     : readOnly && text.readOnlyReason[readOnly](name);
+
+/** Why a settings file was not changed. */
+export function changeReason(text: Messages, error: ChangeError, settingsFile: string) {
+  // A rule of the user can be in another file than the switch.
+  const file = error.kind === "other-rule" ? error.file : settingsFile;
+  return text.changeError[error.kind]("plugins" in error ? error.plugins.join(", ") : file);
+}
+
+/** Why something about a preset did not work. HaltReason.tsx has more about "halted". */
+export function presetProblem(text: Messages, error: PresetError): string {
+  if (error.kind === "halted") return text.cannotLoad;
+  if (error.kind !== "failed") return text.presetError[error.kind];
+  const file = "file" in error.error ? error.error.file : "";
+  const reason = changeReason(text, error.error, file);
+  return [reason, detailOf(error.error)].filter(Boolean).join(" ");
+}
 
 export type { Messages };
 export const MessagesContext = createContext<Messages>(en);

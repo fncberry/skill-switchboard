@@ -1,5 +1,5 @@
 import { detailOf, type ToolId } from "../api";
-import { useMessages } from "../i18n";
+import { changeReason, useMessages } from "../i18n";
 import { isPlugin, TOOL_NAMES } from "../tools";
 import type { Failure } from "../useSkills";
 import { Notice } from "./Notice";
@@ -16,9 +16,6 @@ export function FailureNotice({ tool, failure, onClose }: Props) {
   const text = useMessages();
   const { item, settingsFile, error } = failure;
   const detail = detailOf(error);
-  // A rule of the user can be in another file than the switch.
-  const file = error.kind === "other-rule" ? error.file : settingsFile;
-  const about = "plugins" in error ? error.plugins.join(", ") : file;
   return (
     <Notice kind="problem" onClose={onClose}>
       <p className="font-semibold">
@@ -27,7 +24,7 @@ export function FailureNotice({ tool, failure, onClose }: Props) {
           ? text.restoreFailed
           : (isPlugin(item) ? text.pluginSwitchFailed : text.switchFailed)(item.name)}
       </p>
-      <p>{text.changeError[error.kind](about)}</p>
+      <p>{changeReason(text, error, settingsFile)}</p>
       {detail && <p className="mt-1 select-text">{detail}</p>}
     </Notice>
   );
