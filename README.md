@@ -18,7 +18,7 @@ A desktop app that shows the skills installed for Claude Code, Codex and Antigra
 
 The app only changes settings. It does not install, move or delete skills, and it makes no network requests. The window is in English or Korean.
 
-This is an independent project. It is not made, endorsed or supported by Anthropic, OpenAI or Google.
+This is an independent project, not affiliated with Anthropic, OpenAI or Google. They do not make, endorse or support it.
 
 ## Install
 
@@ -170,7 +170,7 @@ You need [Node.js](https://nodejs.org) 24 or later, [Rust](https://rustup.rs) 1.
 npm install
 npm run app:demo   # with made-up skills in a temporary home folder
 npm run app        # with your real skills: a switch changes your real settings
-npm run check      # type check, clippy and all tests, in temporary folders only
+npm run check      # type check, clippy, license notices and all tests, in temporary folders only
 npx tauri build    # makes an installer
 ```
 
