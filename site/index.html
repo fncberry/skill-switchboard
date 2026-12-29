@@ -19,6 +19,7 @@
   <link rel="icon" href="images/icon.png">
   <link rel="stylesheet" href="style.css">
   <script defer src="site.js"></script>
+  <noscript><style>body [lang="en"] { display: revert !important; } span[lang="en"] { margin-left: .4em; } .controls { display: none; }</style></noscript>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true">
@@ -124,7 +125,7 @@
           <summary>Windows 10 / 11 <code>.exe</code></summary>
           <div lang="ko">
             <ol>
-              <li>브라우저가 파일을 막으면 <b>유지</b>를 고르세요. Edge에서는 파일 옆의 <b>… → 유지 → 더 보기 → 그래도 계속</b>입니다.</li>
+              <li>브라우저가 파일을 막으면 계속 받는 쪽을 고르세요. Edge에서는 파일 옆의 <b>… → 유지 → 더 보기 → 그래도 계속</b>입니다.</li>
               <li>파일을 열 때 <b>Windows의 PC 보호</b>가 뜨면 <b>추가 정보 → 실행</b>을 누르세요.</li>
               <li>설치 화면을 따라가세요. 내 계정에만 설치됩니다.</li>
             </ol>
@@ -215,7 +216,7 @@
   </dialog>
   <dialog id="viewer">
     <form method="dialog"><button class="icon-button" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <img src="images/window-ko-light.png" alt="">
+    <div class="picture"><img src="images/window-ko-light.png" alt=""></div>
   </dialog>
 </body>
 </html>

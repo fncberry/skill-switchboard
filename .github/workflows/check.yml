@@ -5,9 +5,9 @@ name: Check
 on:
   push:
     branches: ["**"]
-    paths-ignore: ["**.md", "docs/**", "site/**", "LICENSE"]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
-    paths-ignore: ["**.md", "docs/**", "site/**", "LICENSE"]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
 
 # Nothing by default. Each job asks for what it needs.
 permissions: {}

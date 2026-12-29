@@ -2,7 +2,7 @@
   <defs>
     <path id="piece" d="M12 21h9c6 0-2-6 0-11 2-9 18-9 20 0 2 5-6 11 0 11h9q5 0 5 5v8c0 6 5-2 10 0 9 3 8 17 0 19-6 2-10-6-10 0v7q0 5-5 5h-9c-5 0 2-5 0-11-3-9-18-9-20 0-2 6 5 11 0 11h-9q-5 0-5-5V26q0-5 5-5Z"/>
   </defs>
-  <g transform="translate(3 -3) rotate(13 36 36) scale(.92)" stroke="#302236" stroke-width="2.7">
+  <g transform="translate(3 0) rotate(13 36 36) scale(.92)" stroke="#302236" stroke-width="2.7">
     <use href="#piece" y="4" x="3" fill="#302236"/>
     <use href="#piece" fill="#bba0e8"/>
     <path d="M14 35v-6h6" fill="none" stroke="#fdf1ff" stroke-linecap="round"/>

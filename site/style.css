@@ -260,7 +260,9 @@ dialog::backdrop { background: #180f21ad; }
 body:has(dialog[open]) { overflow: hidden; }
 #viewer { width: fit-content; max-width: 94vw; padding: 0; }
 #viewer form { display: flex; justify-content: flex-end; padding: 4px; }
-#viewer img { display: block; width: min(94vw - 4px, 130vh, 2080px); }
+/* Never so small that the text in it cannot be read. Then it scrolls. */
+.picture { overflow: auto; max-height: calc(92vh - 60px); }
+.picture img { display: block; width: max(1040px, min(94vw - 4px, 130vh, 2080px)); }
 
 /* Narrow windows and phones */
 @media (max-width: 1100px) {

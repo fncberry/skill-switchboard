@@ -7,11 +7,15 @@ on:
     branches: [main]
     paths: ["site/**", "scripts/site.mjs", ".github/workflows/site.yml"]
   release:
-    types: [published]
+    types: [released]
   workflow_dispatch:
 
 # Nothing by default. Each job asks for what it needs.
 permissions: {}
+
+# One at a time, so that an older site never replaces a newer one.
+concurrency:
+  group: site-${{ github.event_name == 'release' && 'release' || 'publish' }}
 
 jobs:
   # A release runs on its tag, which holds the site as it was then, and GitHub Pages only
@@ -28,20 +32,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MAIN: ${{ github.event.repository.default_branch }}
 
-  publish:
+  build:
     if: github.event_name != 'release'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # One at a time, and a run that has started is allowed to finish.
-    concurrency:
-      group: site
+    timeout-minutes: 5
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,5 +51,25 @@ jobs:
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
-      - id: pages
+
+  # A job of its own, because the upload is sometimes not found right away
+  # (github.com/actions/deploy-pages/issues/451), and only this way it can be run again.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.first.outputs.page_url || steps.second.outputs.page_url }}
+    steps:
+      - id: first
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        continue-on-error: true
+      - if: steps.first.outcome == 'failure'
+        run: sleep 60
+      - id: second
+        if: steps.first.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
