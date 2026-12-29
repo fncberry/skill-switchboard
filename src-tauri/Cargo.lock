@@ -2982,7 +2982,7 @@ dependencies = [
 
 [[package]]
 name = "skill-switchboard"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "jsonc-parser",
  "junction",
@@ -2997,6 +2997,7 @@ dependencies = [
  "tempfile",
  "time",
  "toml_edit",
+ "windows",
 ]
 
 [[package]]

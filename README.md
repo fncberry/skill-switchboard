@@ -1,96 +1,184 @@
 # Skill Switchboard
 
-Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 켜고 끄는 데스크톱 앱입니다.
+English | [한국어](README.ko.md)
 
-아직 만드는 중이라 설치 파일은 없습니다. 영어 README는 설치 파일과 함께 추가합니다.
+A desktop app that shows the skills installed for Claude Code, Codex and Antigravity in one window, and switches each of them on or off.
 
-## 실행
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-en-dark.png">
+  <img src="docs/images/window-en-light.png" width="1040" alt="The window in three columns: the tools on the left, the list of skills with the pinned ones on top, and the page of the selected skill with one switch each for Claude Code, Antigravity and Codex.">
+</picture>
 
-[Node.js](https://nodejs.org) 22 이상, [Rust](https://rustup.rs), 그리고 운영체제별로 [Tauri가 요구하는 것](https://tauri.app/start/prerequisites/)이 필요합니다.
+*The skills in this picture are made up.*
+
+- **One list for three tools.** A skill that several tools have gets a switch for each. Switching it in one tool leaves the others alone.
+- **Claude Code plugins.** Switch a whole plugin, and see first what goes on and off with it: skills, commands, agents, hooks and MCP servers.
+- **Pins.** Keep the skills and plugins you switch often at the top of the list.
+- **Reasons.** If something can't be switched here, the app says why and where you can do it.
+
+The app only changes settings. It does not install, move or delete skills, and it makes no network requests. The window is in English or Korean.
+
+## Install
+
+Download the file for your system from [Releases](https://github.com/fncberry/skill-switchboard/releases).
+
+| System | File name ends in |
+|---|---|
+| Windows 10 or 11 | `_x64-setup.exe` |
+| macOS 13.3 or later, on Apple Silicon or Intel | `_universal.dmg` |
+| Ubuntu 24.04 or later, Debian 13 or later | `_amd64.deb` |
+| Fedora | `.x86_64.rpm` |
+
+**The installers are not signed**, because the certificates cost money every year. That is why Windows and macOS warn you. The warning means that they don't know the app, not that they found something in it. Only continue if you downloaded the file from the page above.
+
+### Windows
+
+1. If the browser holds the file back, keep it. In Edge: **…** next to the file > **Keep** > **Show more** > **Keep anyway**.
+2. Open the file. If **Windows protected your PC** appears, click **More info**, then **Run anyway**.
+3. Follow the installer. It installs for your account only and needs no administrator password. If WebView2, which shows the window, is missing on your PC, the installer downloads it from Microsoft.
+
+If Windows 11 says that **Smart App Control** blocked the app, there is no "Run anyway". Microsoft offers [no exception for single apps](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions): the app only runs with Smart App Control turned off, and that removes this protection for every app on the PC.
+
+More from Microsoft: [SmartScreen and unsigned files](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+
+### macOS
+
+Open the `.dmg` file and drag Skill Switchboard into Applications. What comes next depends on your macOS version.
+
+**macOS 15 or later**
+
+1. Open the app. macOS says that it was not opened. Click **Done**, not **Move to Trash**.
+2. Open System Settings > **Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the name of the app. The button is there for about an hour after step 1.
+3. Confirm, and enter your password.
+
+**macOS 13.3 to 14:** In the Finder, open the Applications folder and Control-click the app. Choose **Open**, then click **Open** once more. This does not work in Launchpad.
+
+You do this once. More from Apple: [Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
+
+### Linux
+
+In the folder with the downloaded file, run the line for your system. This also installs what the app needs.
 
 ```sh
-npm install
-npm run app:demo   # 가짜 스킬이 든 임시 홈으로 실행. 처음에는 이걸로 써 보세요.
-npm run app        # 내 실제 스킬로 실행. 스위치를 누르면 실제 설정이 바뀝니다.
+sudo apt install ./Skill.Switchboard_*_amd64.deb    # Ubuntu, Debian
+sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 ```
 
-왼쪽 아래(창이 좁으면 위쪽)에 지금 임시 홈을 쓰는지 실제 설정을 쓰는지 항상 나옵니다.
+For other systems there is no file yet, so [build it yourself](#build-it-yourself).
 
-## 화면
+### Check the file
 
-목록에서 스킬이나 플러그인을 고르면 오른쪽에 설명, 폴더, 스위치가 나옵니다.
+Next to each file, the release page shows its SHA-256 value. To compare, run `Get-FileHash <file>` in PowerShell, `shasum -a 256 <file>` on macOS, or `sha256sum <file>` on Linux.
 
-- **전체**: 세 도구의 스킬을 모두 모은 목록입니다. 도구마다 따로 켜고 끕니다. 폴더 이름이 같으면 같은 스킬로 묶고, `SKILL.md` 내용이 다르면 "내용 다름"이라고 표시합니다.
-- **도구별 탭**: 그 도구의 스킬 목록입니다. 목록에서 바로 켜고 끌 수 있고, 아래쪽에서 설정 파일을 최근 백업으로 되돌릴 수 있습니다.
-- **설정**: 언어, 색 테마, 도구 폴더를 바꿉니다. 테마는 VS Code에서 많이 쓰는 Modern, Solarized, Monokai, Nord, Dracula, Gruvbox의 색을 글자가 잘 보이게 조금 고친 것과 이 앱의 잉크 블루입니다. 밝은 색과 어두운 색 중 무엇을 쓸지는 운영체제를 따릅니다.
+### Remove the app
 
-스킬은 만든 곳에 따라 모아서 보여줍니다: 직접 추가한 스킬, Anthropic 제공 스킬, claude.ai 계정 스킬, 플러그인, Codex 기본 스킬. 직접 만든 스킬과 내려받은 스킬은 파일만 보고 구분할 수 없어서 둘 다 "직접 추가한 스킬"에 들어갑니다. 자물쇠가 붙은 스킬은 하나씩 바꿀 수 없고, 어디서 바꾸는지는 오른쪽에 나옵니다.
+Removing the app does not change your skills: what you switched off stays off. If you want it back on, switch it on in the app first.
 
-**플러그인**: Claude Code 플러그인은 묶음 제목의 스위치로 켜고 끕니다. 안에 든 스킬, 명령, 에이전트, 훅, MCP 서버가 한꺼번에 켜지고 꺼지며, 무엇이 몇 개인지 제목 아래에 나옵니다. 스킬을 하나씩 끌 수는 없습니다. 켜져 있는 다른 플러그인이 필요로 하는 플러그인은 끄지 않고 이유를 알려줍니다. claude.ai 계정에서 동기화된 플러그인은 볼 수만 있습니다.
+- **Windows:** Settings > Apps > Installed apps > **…** next to Skill Switchboard > Uninstall. Leave **Delete the application data** unticked if you want to keep the backups. With the tick, the uninstaller asks once more: **Yes** deletes all backups and the copies of your original settings, **No** keeps them and all other data of the app.
+- **macOS:** Move Skill Switchboard from Applications to the Trash. The [backup folder](#where-the-backups-are) stays.
+- **Linux:** `sudo apt remove skill-switchboard` or `sudo dnf remove skill-switchboard`. The backup folder stays.
 
-**고정**: 자주 쓰는 스킬과 플러그인은 오른쪽의 "고정" 버튼으로 목록 맨 위에 모아둘 수 있습니다. 전체 탭에서도 거기서 바로 켜고 끕니다. 고정 목록은 앱만 기억하고 도구의 설정은 바꾸지 않습니다.
+## What it changes
 
-도구를 찾지 못하면 설정에서 폴더를 직접 고르세요. 앱은 직접 고른 폴더, 환경 변수(`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), 기본 위치 순서로 찾습니다. 환경 변수를 셸 설정 파일에만 적었다면 아이콘으로 실행한 앱에는 보이지 않습니다.
+A switch changes one settings file of that tool, and only the entry for that skill. Skill folders and links are never touched.
 
-## 무엇을 바꾸나요
-
-스위치를 누르면 그 도구의 설정 파일 하나만 바뀝니다. 스킬 폴더와 링크는 옮기거나 지우지 않습니다.
-
-| 도구 | 바꾸는 파일 | 바꾸는 곳 |
+| Tool | File | Entry |
 |---|---|---|
-| Claude Code | `~/.claude/settings.json` | 스킬은 `skillOverrides`, 플러그인은 `enabledPlugins` |
+| Claude Code | `~/.claude/settings.json` | `skillOverrides` for skills, `enabledPlugins` for plugins |
 | Codex | `~/.codex/config.toml` | `[[skills.config]]` |
 | Antigravity | `~/.gemini/config/skills.json` | `exclude` |
 
-- `CLAUDE_CONFIG_DIR`이나 `CODEX_HOME`으로 폴더를 옮겼거나 설정에서 폴더를 직접 골랐다면 그곳의 파일을 씁니다.
-- 설정 파일이 없으면 스킬을 끄거나 플러그인을 켤 때 새로 만듭니다.
-- 설정 파일에 문법 오류가 있으면 쓰지 않고, 어디가 잘못됐는지 보여줍니다.
-- 설정 파일이 링크면 연결된 실제 파일을 고치고 링크는 그대로 둡니다. 홈 폴더 밖으로 이어지는 링크면 쓰지 않고 이유를 보여줍니다.
+`~` is your home folder, on Windows `C:\Users\<your name>`.
 
-알아둘 점:
+- If you moved a folder with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, or picked one in the settings, the file there is changed.
+- If the file does not exist yet, it is made when you switch a skill off or a plugin on.
+- If the file has a syntax error, nothing is written, and the app shows where the error is.
+- If the file is a link, the real file is changed and the link stays. If the link leads out of your home folder, nothing is written.
 
-- Claude Code는 프로젝트 설정(`.claude/settings.json`, `.claude/settings.local.json`)을 이 앱이 바꾸는 전역 설정보다 우선합니다. 스킬이나 플러그인을 앱에서 껐는데 어떤 프로젝트에서만 켜져 있다면 그 프로젝트의 설정을 보세요.
-- 특정 프로젝트에만 설치한 플러그인은 목록에 나오지 않습니다. 그런 플러그인, 프로젝트 설정에서만 켠 플러그인, claude.ai에서 동기화된 플러그인이 다른 플러그인을 필요로 하는지는 앱이 확인하지 못합니다. 필요한 플러그인을 꺼도 막지 않으니 주의하세요.
-- 플러그인을 바꾸면 이미 열린 Claude Code 세션에는 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 적용됩니다.
-- Codex는 재시작해야 바뀐 설정을 읽습니다.
-- Antigravity는 폴더 이름으로 스킬을 숨깁니다. 이름이 같은 스킬은 프로젝트 안에 있는 것까지 함께 숨겨집니다. CLI와 앱에서 확인했고, VS Code 확장은 아직 확인하지 못했습니다.
+The app itself remembers your pins, language, theme and picked folders in its own folder.
 
-## 백업과 되돌리기
+**When a change takes effect:** Restart Codex. For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one.
 
-설정 파일을 바꾸기 직전에 그때의 파일을 앱 데이터 폴더에 복사해 둡니다. 파일마다 최근 10개까지 남습니다.
+## Going back
 
-앱이 처음 바꾸기 직전의 원본은 이 10개와 별도로 하나 더 두고, 지우거나 덮어쓰지 않습니다. 이름으로 구분할 수 있습니다.
+Right before each change, the app copies the settings file to a backup folder on your computer.
 
-| 파일 이름 | 내용 |
+- **Switch it back on:** This is enough in most cases. It only changes the entry for that skill or plugin. Everything else in the file stays.
+- **One step back:** Open the tab of the tool and click **Restore last backup** at the bottom right. This brings the whole file back, so later changes by other programs are gone too. The current file is backed up first, so restoring twice takes you back to where you were.
+- **The very first file:** See [Back to the very first file](#back-to-the-very-first-file). You lose newer settings that way.
+
+| In the backup folder | What it is |
 |---|---|
-| `original.json`, `original.toml` | 앱이 처음 바꾸기 직전의 원본 |
-| `original-no-file.txt` | 원래 설정 파일이 없어서 앱이 새로 만들었다는 표시 |
-| `2026-01-31T09-30-00.000000Z.json` | 그 시각에 바꾸기 직전의 파일 (최근 10개) |
+| `original.json`, `original.toml` | From right before the app's first change. Never deleted or overwritten. |
+| `original-no-file.txt` | There was no settings file, and the app made it. |
+| `2026-01-31T09-30-00.000000Z.json` | From right before a change at that time (UTC). The ten newest are kept. |
 
-- **최근 백업으로 되돌리기**: 설정 파일 전체를 가장 최근 백업의 내용으로 바꿉니다. 백업 뒤에 다른 프로그램이 바꾼 내용도 함께 사라지지만, 되돌리기 직전의 파일도 백업하므로 한 번 더 되돌리면 방금 전으로 돌아갑니다.
-- **백업 폴더 열기**: 원본이나 더 오래된 백업으로 돌아가거나 설정 파일에 문법 오류가 있어 앱이 되돌리지 못할 때는 이 폴더의 파일을 직접 복사하세요. 파일 이름의 시각은 세계 표준시(UTC)입니다.
+> [!WARNING]
+> **Backups can contain secrets.** They are exact copies, so keys you keep in the settings, for example under `env` in `settings.json`, are in them too. They stay on this computer, but a program that backs up or syncs your whole computer may copy them. Do not attach a backup file to a bug report.
 
-> **백업에는 비밀 값이 들어 있을 수 있습니다.** 백업은 설정 파일을 그대로 복사한 것이라서, `settings.json`의 `env` 등에 적어둔 API 키도 함께 들어갑니다. 백업은 이 PC에만 저장되고 앱은 어디로도 전송하지 않습니다. 다만 PC 전체를 백업하거나 동기화하는 다른 프로그램을 쓰면 그 프로그램이 이 폴더도 복사할 수 있습니다. 문제를 신고할 때 백업 파일을 그대로 첨부하지 마세요.
+### Back to the very first file
 
-백업 폴더의 위치:
+`original.json` or `original.toml` is the settings file from right before the app's first change. The app does not put it back for you, because that is rarely what you want: **everything that you or a program changed in the file since then is lost**, such as permissions, the model or MCP servers.
 
-| 운영체제 | 위치 |
+Do this for each tool you want to go back:
+
+1. Open the tab of the tool and click **Open backup folder** at the bottom right.
+2. Copy the current settings file to a safe place. [What it changes](#what-it-changes) says where it is. The app makes no backup of what you do by hand.
+3. Copy the original over the current settings file, and give it the name of that file, such as `settings.json`.
+
+If there is an `original-no-file.txt` instead, there was no settings file back then. Only delete the current one if nothing in it is yours.
+
+### Where the backups are
+
+| System | Folder |
 |---|---|
 | Windows | `%LOCALAPPDATA%\io.github.fncberry.skillswitchboard\backups` |
 | macOS | `~/Library/Application Support/io.github.fncberry.skillswitchboard/backups` |
 | Linux | `~/.local/share/io.github.fncberry.skillswitchboard/backups` |
 
-## 개인정보
+Each settings file has a folder of its own in there, named after the place of the file:
 
-네트워크 요청을 하지 않고 사용 기록을 모으지 않습니다. `SKILL.md`의 내용은 글자로만 보여주고 실행하지 않습니다.
+| Tool | Folder inside `backups` |
+|---|---|
+| Claude Code | `~/.claude/settings.json/` |
+| Codex | `~/.codex/config.toml/` |
+| Antigravity | `~/.gemini/config/skills.json/` |
 
-## 개발
+If your settings file is a link or in another folder, the path of the real file is used instead. Here, `~` and `settings.json` are the names of folders. If the `~` folder looks empty, show hidden files: Command-Shift-Period on macOS, Ctrl+H in most Linux file managers. Do not use `~` for this folder in a terminal, because there it means your real home folder.
 
-`npm run check`가 타입 검사, clippy, 모든 테스트를 돌립니다. 테스트는 임시 폴더만 쓰고 실제 설정을 건드리지 않습니다. 요구사항과 도구별로 확인한 동작은 [docs/SPEC.md](docs/SPEC.md)에 있습니다.
+## Good to know
 
-## 나중에 할 것
+- **A tool is not found:** Pick its folder in the settings. The app looks at the folder you picked, then at the environment variables, then at the usual place. Variables that are only set in your shell's startup file are not visible to an app that is started by its icon.
+- **Project settings win in Claude Code.** If a skill or plugin is off here but on in one project, look at `.claude/settings.json` and `.claude/settings.local.json` in that project.
+- **Plugins that need each other:** The app does not switch off a plugin that another one needs. It can't see this for plugins that are installed or switched on only for a project, or synced from claude.ai.
+- **Antigravity goes by folder name.** A project skill with the same folder name is hidden as well. This was checked in the CLI and the app, not yet in the VS Code extension.
+- **Skills with a lock** can't be switched one by one here. For skills inside a plugin, switch the whole plugin. Skills and plugins synced from claude.ai, the ones built into Codex, and those in older or CLI-only Antigravity folders can only be looked at. The page of each skill says why.
 
-- 프로젝트별 스킬, WSL, 스킬 설치와 삭제, 도구 추가 화면
-- Codex와 Antigravity의 플러그인, Codex 관리자 폴더(`/etc/codex/skills`)
-- Claude Code 동기화 스킬과 동기화 플러그인, Antigravity 레거시 폴더의 켜기/끄기
-- Antigravity의 버전별 폴더와 `skills.json`의 `entries`, `inherits`로 불러온 스킬
+## Privacy
+
+No network requests, no usage data. The text of a `SKILL.md` is only shown and never run.
+
+## Build it yourself
+
+You need [Node.js](https://nodejs.org) 24 or later, [Rust](https://rustup.rs) 1.101 or later, and [what Tauri needs on your system](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+npm install
+npm run app:demo   # with made-up skills in a temporary home folder
+npm run app        # with your real skills: a switch changes your real settings
+npm run check      # type check, clippy and all tests, in temporary folders only
+npx tauri build    # makes an installer
+```
+
+The requirements and how each tool behaves are described in [docs/SPEC.md](docs/SPEC.md) (in Korean).
+
+## Not there yet
+
+- Skills of single projects, WSL, installing and deleting skills, adding other tools
+- Plugins of Codex (planned next) and Antigravity, and the Codex admin folder (`/etc/codex/skills`)
+- Switching skills and plugins that are synced from claude.ai, and skills in older Antigravity folders
+- Antigravity skills in version folders, or loaded with `entries` and `inherits` in `skills.json`
+
+## License
+
+[MIT](LICENSE)

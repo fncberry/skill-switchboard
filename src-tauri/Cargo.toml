@@ -1,10 +1,11 @@
 [package]
 name = "skill-switchboard"
-version = "0.1.0"
 description = "See and switch the agent skills installed for Claude Code, Codex and Antigravity"
 license = "MIT"
 repository = "https://github.com/fncberry/skill-switchboard"
 edition = "2024"
+# For trim-paths below.
+rust-version = "1.101"
 
 [lib]
 # The `_lib` suffix keeps the library and the binary from clashing on Windows.
@@ -38,6 +39,15 @@ sys-locale = "0.3"
 tempfile = "3"
 time = "0.3"
 
+# The version that Tauri uses. Only for the icon of the window.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [target.'cfg(windows)'.dev-dependencies]
 junction = "2"
 
@@ -47,3 +57,5 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+# Otherwise the program contains folder names of the computer it was built on.
+trim-paths = "object"
