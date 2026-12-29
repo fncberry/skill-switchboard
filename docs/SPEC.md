@@ -1,7 +1,7 @@
 # Skill Switchboard 요구사항
 
 Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 켜고 끄는 데스크톱 앱.
-특정 PC 전용이 아니라 누구나 설치해서 쓸 수 있어야 한다. 관리하는 사람이 Rust에 익숙하지 않으므로 Rust 코드는 얇고 읽기 쉽게 짠다.
+특정 PC 전용이 아니라 누구나 설치해서 쓸 수 있어야 한다. Rust 코드는 얇고 읽기 쉽게 짠다.
 
 처음 요구사항에서 바뀐 부분은 본문에 바로 반영했고, 무엇이 왜 바뀌었는지는 맨 아래 [바뀐 결정](#바뀐-결정)에 적었다.
 
@@ -271,7 +271,7 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 
 - 이 폴더에는 이미 `.git`이 있다. Tauri 프로젝트를 생성할 때 폴더를 비우거나 덮어쓰지 말고, 임시 폴더에 만든 뒤 옮긴다.
 - 코드를 만들기 전에 `.gitignore`부터 만든다 (`node_modules`, `dist`, `src-tauri/target`, `.env` 등). `Cargo.lock`과 패키지 락 파일은 커밋한다.
-- 이 요구사항 전체는 `docs/SPEC.md`에, `CLAUDE.md`에는 핵심 규칙과 SPEC.md 위치만 짧게 적는다.
+- 이 요구사항 전체는 `docs/SPEC.md`에, `AGENTS.md`에는 핵심 규칙과 SPEC.md 위치만 짧게 적는다. `CLAUDE.md`는 `AGENTS.md`를 불러오기만 한다.
 - 단계마다 브랜치를 만들어 작업하고, 작은 단위로 커밋한다. main 병합과 push는 사용자가 확인한 다음에 한다.
 - 이 레포는 나중에 MIT 라이선스로 공개한다. 커밋에 실제 설정, 스킬 내용, PC 경로, 키를 넣지 말고 테스트 데이터는 전부 가짜로 만든다.
 
