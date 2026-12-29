@@ -141,12 +141,13 @@ jobs:
       - name: Put the installers into the draft release
         run: |
           mapfile -d '' files < <(find installers -type f -print0)
-          # Where publishing the draft puts the tag. A tag that is there already stays.
+          # Where publishing the draft puts the tag. Not needed for a tag that is there already,
+          # and GitHub may refuse it then.
           target=()
           if [ "$GITHUB_REF_TYPE" = branch ]; then target=(--target "$GITHUB_SHA"); fi
           case "$(gh release view "$VERSION" --json isDraft --jq .isDraft || true)" in
             true) # From an earlier run. Notes that were changed by hand stay.
-              gh release edit "$VERSION" --draft "${target[@]}"
+              if [ "$GITHUB_REF_TYPE" = branch ]; then gh release edit "$VERSION" --draft "${target[@]}"; fi
               gh release upload "$VERSION" --clobber "${files[@]}" ;;
             false)
               echo "::error::$VERSION was published in the meantime."
