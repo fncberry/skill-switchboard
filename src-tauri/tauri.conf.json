@@ -37,6 +37,7 @@
     "copyright": "Copyright (c) 2026 fncberry",
     "category": "DeveloperTool",
     "shortDescription": "Switches the skills of Claude Code, Codex and Antigravity on and off",
+    "longDescription": "Shows the skills installed for Claude Code, Codex and Antigravity in one window and switches each of them on or off. It only changes the settings files of these tools and keeps backups of them. Skills are never moved or deleted.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
