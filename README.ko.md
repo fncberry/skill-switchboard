@@ -14,7 +14,7 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 *그림 속 스킬은 전부 가짜입니다.*
 
 - **세 도구를 한 목록에서.** 여러 도구에 있는 스킬은 도구마다 스위치가 따로 있습니다. 한 도구에서 꺼도 다른 도구는 그대로입니다.
-- **Claude Code 플러그인.** 플러그인을 통째로 켜고 끕니다. 함께 켜지고 꺼지는 스킬, 명령, 에이전트, 훅, MCP 서버를 먼저 볼 수 있습니다.
+- **플러그인.** 세 도구의 플러그인을 통째로 켜고 끕니다. 함께 켜지고 꺼지는 스킬, 에이전트, 훅, MCP 서버 등을 먼저 볼 수 있습니다.
 - **고정.** 자주 바꾸는 스킬과 플러그인을 목록 맨 위에 모아 둡니다.
 - **이유.** 여기서 바꿀 수 없는 것은 왜 안 되는지, 어디서 바꾸는지 알려줍니다.
 
@@ -33,7 +33,7 @@ Anthropic, OpenAI, Google과 관련 없는 독립 프로젝트입니다. 세 회
 | Ubuntu 24.04 이상, Debian 13 이상 | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
-**macOS용은 자동 테스트만 통과했고, 실제 Mac에서는 아직 확인하지 못했습니다.** macOS든 다른 운영체제든 문제를 발견하면 [Issues](https://github.com/fncberry/skill-switchboard/issues)에 알려 주세요. 설정 파일, 백업, 키는 올리지 마세요. 설정 파일과 백업에는 키가 들어 있을 수 있습니다.
+macOS용은 베타 사용자가 실제 Mac에서 확인했습니다. 어느 운영체제에서든 문제를 발견하면 [Issues](https://github.com/fncberry/skill-switchboard/issues)에 알려 주세요. 설정 파일, 백업, 키는 올리지 마세요. 설정 파일과 백업에는 키가 들어 있을 수 있습니다.
 
 **설치 파일에 서명이 없습니다.** 인증서에 해마다 비용이 들기 때문입니다. 그래서 Windows와 macOS가 경고합니다. 경고는 처음 보는 앱이라는 뜻이고, 문제를 찾았다는 뜻은 아닙니다. 위 페이지에서 받은 파일일 때만 계속하세요.
 
@@ -86,31 +86,32 @@ sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 
 ## 무엇을 바꾸나요
 
-스위치를 누르면 그 도구의 설정 파일 하나에서 그 스킬에 해당하는 부분만 바뀝니다. 스킬 폴더와 링크는 건드리지 않습니다.
+스위치를 누르면 그 도구의 설정 파일 하나에서 그 스킬이나 플러그인에 해당하는 부분만 바뀝니다. 스킬 폴더와 링크는 건드리지 않습니다.
 
 | 도구 | 바꾸는 파일 | 바꾸는 곳 |
 |---|---|---|
 | Claude Code | `~/.claude/settings.json` | 스킬은 `skillOverrides`, 플러그인은 `enabledPlugins` |
-| Codex | `~/.codex/config.toml` | `[[skills.config]]` |
-| Antigravity | `~/.gemini/config/skills.json` | `exclude` |
+| Codex | `~/.codex/config.toml` | 스킬은 `[[skills.config]]`, 플러그인은 `[plugins."<이름>@<마켓플레이스>"]`의 `enabled` |
+| Antigravity 스킬 | `~/.gemini/config/skills.json` | `exclude` |
+| Antigravity 플러그인 | `~/.gemini/config/config.json` | `plugins` 안의 `enabled` |
 
 `~`는 홈 폴더입니다. Windows에서는 `C:\Users\<사용자 이름>`입니다.
 
 - `CLAUDE_CONFIG_DIR`이나 `CODEX_HOME`으로 폴더를 옮겼거나 앱 설정에서 폴더를 직접 골랐다면 그곳의 파일을 바꿉니다.
-- 파일이 아직 없으면 스킬을 끄거나 플러그인을 켤 때 새로 만듭니다.
+- 파일이 아직 없으면 처음 바꿀 때 새로 만듭니다.
 - 파일에 문법 오류가 있으면 쓰지 않고, 어디가 잘못됐는지 보여줍니다.
 - 파일이 링크면 연결된 실제 파일을 고치고 링크는 그대로 둡니다. 홈 폴더 밖으로 이어지는 링크면 쓰지 않습니다.
 
 고정 목록, 언어, 테마, 직접 고른 폴더는 앱의 자체 폴더에만 저장합니다.
 
-**언제 적용되나요:** Codex는 재시작해야 합니다. Claude Code 플러그인은 이미 열린 세션에 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 합니다.
+**언제 적용되나요:** Codex는 재시작해야 합니다. Claude Code 플러그인은 이미 열린 세션에 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 합니다. Antigravity 플러그인은 새 대화부터 적용됩니다.
 
 ## 되돌리기
 
 앱은 설정 파일을 바꾸기 직전에 그 파일을 이 PC의 백업 폴더에 복사해 둡니다.
 
 - **앱에서 다시 켜기:** 대부분은 이것으로 충분합니다. 그 스킬이나 플러그인에 해당하는 부분만 바뀌고 나머지는 그대로입니다.
-- **방금 전으로:** 그 도구의 탭을 열고 오른쪽 아래의 **최근 백업으로 되돌리기**를 누르세요. 파일 전체를 되돌리므로 그 뒤에 다른 프로그램이 바꾼 내용도 함께 사라집니다. 지금 파일도 먼저 백업하니, 한 번 더 되돌리면 방금 전으로 돌아옵니다.
+- **방금 전으로:** 그 도구의 탭을 열고 오른쪽 아래의 **최근 백업으로 되돌리기**를 누르세요. 파일 전체를 되돌리므로 그 뒤에 다른 프로그램이 바꾼 내용도 함께 사라집니다. 지금 파일도 먼저 백업하니, 한 번 더 되돌리면 방금 전으로 돌아옵니다. Antigravity는 파일이 둘이라서 마지막에 바꾼 파일을 되돌리고, 어느 파일인지 먼저 보여줍니다.
 - **맨 처음 파일로:** [맨 처음 파일로 되돌리기](#맨-처음-파일로-되돌리기)를 보세요. 그 뒤에 바뀐 다른 설정은 사라집니다.
 
 | 백업 폴더의 파일 | 내용 |
@@ -148,17 +149,19 @@ sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 |---|---|
 | Claude Code | `~/.claude/settings.json/` |
 | Codex | `~/.codex/config.toml/` |
-| Antigravity | `~/.gemini/config/skills.json/` |
+| Antigravity 스킬 | `~/.gemini/config/skills.json/` |
+| Antigravity 플러그인 | `~/.gemini/config/config.json/` |
 
 설정 파일이 링크거나 다른 폴더에 있다면 실제 파일의 위치를 씁니다. 여기서는 `~`와 `settings.json`도 폴더 이름입니다. `~` 폴더가 비어 보이면 숨김 파일을 표시하세요. macOS는 Command+Shift+마침표, Linux 파일 관리자는 대부분 Ctrl+H입니다. 터미널에서는 `~`가 진짜 홈 폴더를 뜻하니 이 폴더를 `~`로 적지 마세요.
 
 ## 알아둘 점
 
 - **도구를 찾지 못할 때:** 앱 설정에서 폴더를 직접 고르세요. 앱은 직접 고른 폴더, 환경 변수, 기본 위치 순서로 찾습니다. 셸 설정 파일에만 적은 환경 변수는 아이콘으로 실행한 앱에 보이지 않습니다.
-- **Claude Code에서는 프로젝트 설정이 이깁니다.** 여기서 껐는데 어떤 프로젝트에서만 켜져 있다면 그 프로젝트의 `.claude/settings.json`과 `.claude/settings.local.json`을 보세요.
+- **프로젝트 설정이 이깁니다.** Claude Code의 스킬이나 플러그인을 여기서 껐는데 어떤 프로젝트에서만 켜져 있다면 그 프로젝트의 `.claude/settings.json`과 `.claude/settings.local.json`을 보세요. Codex 플러그인도 신뢰한 프로젝트의 `.codex/config.toml`에 값이 있으면 그 값이 이깁니다.
 - **서로 필요한 플러그인:** 다른 플러그인이 필요로 하는 플러그인은 끄지 않습니다. 특정 프로젝트에만 설치하거나 켠 플러그인과 claude.ai에서 동기화된 플러그인이 무엇을 필요로 하는지는 앱이 알 수 없습니다.
-- **Antigravity는 폴더 이름으로 끕니다.** 폴더 이름이 같은 프로젝트 스킬도 함께 숨겨집니다. CLI와 앱에서 확인했고, VS Code 확장은 아직 확인하지 못했습니다.
-- **자물쇠가 붙은 스킬**은 여기서 하나씩 켜고 끌 수 없습니다. 플러그인에 든 스킬은 플러그인을 통째로 켜고 끄세요. claude.ai에서 동기화된 스킬과 플러그인, Codex 기본 스킬, Antigravity의 예전 폴더나 CLI 전용 폴더에 있는 스킬은 볼 수만 있습니다. 이유는 스킬마다 앱에 나옵니다.
+- **Antigravity는 폴더 이름으로 끕니다.** 폴더 이름이 같은 프로젝트 스킬과 플러그인도 함께 꺼집니다. 스킬은 CLI와 앱에서, 플러그인은 CLI에서만 확인했습니다. VS Code 확장은 아직 확인하지 못했습니다.
+- **먼저 입력할 것이 있는 Antigravity 플러그인:** API 키처럼 입력할 값이나 확인할 권한이 있는 플러그인은 여기서 켜지 않습니다. 설정 파일로 켜면 그 단계를 건너뛰기 때문입니다. Antigravity의 **Plugins > Installed**나 CLI의 `/plugin`에서 켜세요. 끄는 것은 여기서도 됩니다.
+- **자물쇠가 붙은 스킬**은 여기서 하나씩 켜고 끌 수 없습니다. 플러그인에 든 스킬은 플러그인을 통째로 켜고 끄세요. claude.ai에서 동기화된 스킬과 플러그인, ChatGPT 계정에 설치한 Codex 플러그인, Codex 기본 스킬, Antigravity의 예전 폴더나 CLI 전용 폴더에 있는 스킬은 볼 수만 있습니다. 이유는 스킬마다 앱에 나옵니다.
 
 ## 개인정보
 
@@ -181,8 +184,8 @@ npx tauri build    # 설치 파일 만들기
 ## 아직 없는 것
 
 - 프로젝트별 스킬, WSL, 스킬 설치와 삭제, 다른 도구 추가
-- Codex 플러그인(다음에 만들 예정)과 Antigravity 플러그인, Codex 관리자 폴더(`/etc/codex/skills`)
-- claude.ai에서 동기화된 스킬과 플러그인, Antigravity의 예전 폴더에 있는 스킬 켜고 끄기
+- 플러그인 안의 스킬을 하나씩 켜고 끄기, Codex 관리자 폴더(`/etc/codex/skills`)
+- claude.ai에서 동기화된 스킬과 플러그인, ChatGPT 계정에 설치한 Codex 플러그인, Antigravity의 예전 폴더에 있는 스킬 켜고 끄기
 - Antigravity의 버전별 폴더와 `skills.json`의 `entries`, `inherits`로 불러온 스킬
 
 ## 라이선스

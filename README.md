@@ -14,7 +14,7 @@ A desktop app that shows the skills installed for Claude Code, Codex and Antigra
 *The skills in this picture are made up.*
 
 - **One list for three tools.** A skill that several tools have gets a switch for each. Switching it in one tool leaves the others alone.
-- **Claude Code plugins.** Switch a whole plugin, and see first what goes on and off with it: skills, commands, agents, hooks and MCP servers.
+- **Plugins.** Switch whole plugins of all three tools, and see first what goes on and off with them: skills, agents, hooks, MCP servers and more.
 - **Pins.** Keep the skills and plugins you switch often at the top of the list.
 - **Reasons.** If something can't be switched here, the app says why and where you can do it.
 
@@ -33,7 +33,7 @@ Download the file for your system from [Releases](https://github.com/fncberry/sk
 | Ubuntu 24.04 or later, Debian 13 or later | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
-**The macOS version has only passed automated tests.** It has not been checked on a real Mac yet. If you find a problem, on macOS or any other system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues). Do not attach settings files, backups or keys: settings files and their backups can contain keys.
+The macOS version was checked by a beta user on a real Mac. If you find a problem on any system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues). Do not attach settings files, backups or keys: settings files and their backups can contain keys.
 
 **The installers are not signed**, because the certificates cost money every year. That is why Windows and macOS warn you. The warning means that they don't know the app, not that they found something in it. Only continue if you downloaded the file from the page above.
 
@@ -86,31 +86,32 @@ Removing the app does not change your skills: what you switched off stays off. I
 
 ## What it changes
 
-A switch changes one settings file of that tool, and only the entry for that skill. Skill folders and links are never touched.
+A switch changes one settings file of that tool, and only the entry for that skill or plugin. Skill folders and links are never touched.
 
 | Tool | File | Entry |
 |---|---|---|
 | Claude Code | `~/.claude/settings.json` | `skillOverrides` for skills, `enabledPlugins` for plugins |
-| Codex | `~/.codex/config.toml` | `[[skills.config]]` |
-| Antigravity | `~/.gemini/config/skills.json` | `exclude` |
+| Codex | `~/.codex/config.toml` | `[[skills.config]]` for skills, `enabled` in `[plugins."<name>@<marketplace>"]` for plugins |
+| Antigravity skills | `~/.gemini/config/skills.json` | `exclude` |
+| Antigravity plugins | `~/.gemini/config/config.json` | `enabled` inside `plugins` |
 
 `~` is your home folder, on Windows `C:\Users\<your name>`.
 
 - If you moved a folder with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, or picked one in the settings, the file there is changed.
-- If the file does not exist yet, it is made when you switch a skill off or a plugin on.
+- If the file does not exist yet, it is made with the first change.
 - If the file has a syntax error, nothing is written, and the app shows where the error is.
 - If the file is a link, the real file is changed and the link stays. If the link leads out of your home folder, nothing is written.
 
 The app itself remembers your pins, language, theme and picked folders in its own folder.
 
-**When a change takes effect:** Restart Codex. For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one.
+**When a change takes effect:** Restart Codex. For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one. Antigravity plugins change with the next new conversation.
 
 ## Going back
 
 Right before each change, the app copies the settings file to a backup folder on your computer.
 
 - **Switch it back on:** This is enough in most cases. It only changes the entry for that skill or plugin. Everything else in the file stays.
-- **One step back:** Open the tab of the tool and click **Restore last backup** at the bottom right. This brings the whole file back, so later changes by other programs are gone too. The current file is backed up first, so restoring twice takes you back to where you were.
+- **One step back:** Open the tab of the tool and click **Restore last backup** at the bottom right. This brings the whole file back, so later changes by other programs are gone too. The current file is backed up first, so restoring twice takes you back to where you were. Antigravity has two files: the one that was changed last is brought back, and the app shows first which one that is.
 - **The very first file:** See [Back to the very first file](#back-to-the-very-first-file). You lose newer settings that way.
 
 | In the backup folder | What it is |
@@ -148,17 +149,19 @@ Each settings file has a folder of its own in there, named after the place of th
 |---|---|
 | Claude Code | `~/.claude/settings.json/` |
 | Codex | `~/.codex/config.toml/` |
-| Antigravity | `~/.gemini/config/skills.json/` |
+| Antigravity skills | `~/.gemini/config/skills.json/` |
+| Antigravity plugins | `~/.gemini/config/config.json/` |
 
 If your settings file is a link or in another folder, the path of the real file is used instead. Here, `~` and `settings.json` are the names of folders. If the `~` folder looks empty, show hidden files: Command-Shift-Period on macOS, Ctrl+H in most Linux file managers. Do not use `~` for this folder in a terminal, because there it means your real home folder.
 
 ## Good to know
 
 - **A tool is not found:** Pick its folder in the settings. The app looks at the folder you picked, then at the environment variables, then at the usual place. Variables that are only set in your shell's startup file are not visible to an app that is started by its icon.
-- **Project settings win in Claude Code.** If a skill or plugin is off here but on in one project, look at `.claude/settings.json` and `.claude/settings.local.json` in that project.
+- **Project settings win.** If a skill or plugin of Claude Code is off here but on in one project, look at `.claude/settings.json` and `.claude/settings.local.json` in that project. For Codex plugins, the `.codex/config.toml` of a trusted project wins in the same way.
 - **Plugins that need each other:** The app does not switch off a plugin that another one needs. It can't see this for plugins that are installed or switched on only for a project, or synced from claude.ai.
-- **Antigravity goes by folder name.** A project skill with the same folder name is hidden as well. This was checked in the CLI and the app, not yet in the VS Code extension.
-- **Skills with a lock** can't be switched one by one here. For skills inside a plugin, switch the whole plugin. Skills and plugins synced from claude.ai, the ones built into Codex, and those in older or CLI-only Antigravity folders can only be looked at. The page of each skill says why.
+- **Antigravity goes by folder name.** A project skill or plugin with the same folder name goes off as well. For skills this was checked in the CLI and the app, for plugins only in the CLI. The VS Code extension has not been checked yet.
+- **Antigravity plugins that ask you something first:** The app does not switch on a plugin that needs a value from you, such as an API key, or your consent. Switching it on in the settings file would skip that step. Use **Plugins > Installed** in Antigravity or `/plugin` in its CLI. Switching it off works here.
+- **Skills with a lock** can't be switched one by one here. For skills inside a plugin, switch the whole plugin. Skills and plugins synced from claude.ai, Codex plugins installed in your ChatGPT account, the skills built into Codex, and skills in older or CLI-only Antigravity folders can only be looked at. The page of each skill says why.
 
 ## Privacy
 
@@ -181,8 +184,8 @@ The requirements and how each tool behaves are described in [docs/SPEC.md](docs/
 ## Not there yet
 
 - Skills of single projects, WSL, installing and deleting skills, adding other tools
-- Plugins of Codex (planned next) and Antigravity, and the Codex admin folder (`/etc/codex/skills`)
-- Switching skills and plugins that are synced from claude.ai, and skills in older Antigravity folders
+- Switching single skills inside a plugin, and the Codex admin folder (`/etc/codex/skills`)
+- Switching skills and plugins that are synced from claude.ai, Codex plugins installed in your ChatGPT account, and skills in older Antigravity folders
 - Antigravity skills in version folders, or loaded with `entries` and `inherits` in `skills.json`
 
 ## License
