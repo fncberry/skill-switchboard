@@ -1,4 +1,10 @@
-﻿; Asks once more before the uninstaller deletes the backups, because nothing brings them back.
+﻿; Tauri puts this file into the script of the installer.
+
+; The space for the side picture has another shape in every language, because it depends on the
+; font. This keeps the picture from being squashed.
+!define MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH AspectFitHeight
+
+; Asks once more before the uninstaller deletes the backups, because nothing brings them back.
 ; Tauri runs this before it deletes anything. Without a window there is nobody to ask, so the
 ; backups stay, even with /DELETEAPPDATA.
 !macro NSIS_HOOK_PREUNINSTALL

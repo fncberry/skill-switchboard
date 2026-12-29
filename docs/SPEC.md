@@ -265,8 +265,9 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 - Linux용은 `.deb`와 `.rpm`만 만든다. AppImage를 만드는 도구는 Tauri가 해시를 확인하지 않고 내려받아서, 액션을 커밋 해시로 고정하는 것과 맞지 않는다.
 - macOS용은 `signingIdentity`를 `-`로 둔다. 이름 없는 서명이라 경고는 그대로 나오지만, 이것이 없으면 "손상되었습니다"가 나오고 여는 버튼도 없다 (Apple과 Tauri 문서).
 - macOS 13.3부터 지원한다. Tailwind CSS 4와 Vite 8이 만드는 화면에 Safari 16.4가 필요하다.
-- Windows에서 앱을 제거할 때 "애플리케이션 데이터 삭제하기"를 체크하면 백업 폴더와 원본까지 지워진다. 그래서 지우기 전에 한 번 더 묻고, 기본 선택은 남기기다. 남기기를 고르면 백업뿐 아니라 앱 데이터 전체가 남는다. 창 없이 제거하면(`/S`, `/P`) `/DELETEAPPDATA`를 붙여도 남긴다. `src-tauri/windows/uninstall.nsh`에 있다.
+- Windows에서 앱을 제거할 때 "애플리케이션 데이터 삭제하기"를 체크하면 백업 폴더와 원본까지 지워진다. 그래서 지우기 전에 한 번 더 묻고, 기본 선택은 남기기다. 남기기를 고르면 백업뿐 아니라 앱 데이터 전체가 남는다. 창 없이 제거하면(`/S`, `/P`) `/DELETEAPPDATA`를 붙여도 남긴다. `src-tauri/windows/installer.nsh`에 있다.
 - 아이콘의 원본은 `src-tauri/icons/source/`의 SVG다. 작은 크기는 크기마다 따로 그렸으니 고친 뒤에는 `tauri icon` 대신 `node scripts/icons.mjs`로 만든다. macOS용은 둥근 네모 바탕에 올린다.
+- Windows 설치 창 왼쪽의 그림도 같은 폴더의 `installer.svg`에서 같은 명령으로 만든다. 그림 칸의 비율이 언어마다 달라서, 비율을 지키며 높이에 맞춘다.
 
 ## Git
 

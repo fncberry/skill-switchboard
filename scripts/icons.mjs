@@ -1,4 +1,5 @@
-// Makes the app icons from the drawings in src-tauri/icons/source. Run it after changing one:
+// Makes the app icons and the picture in the installer for Windows from the drawings in
+// src-tauri/icons/source. Run it after changing one:
 //
 //   node scripts/icons.mjs
 //
@@ -95,6 +96,28 @@ function ico(files) {
   return Buffer.concat([head, ...layers.map(([, data]) => data)]);
 }
 
+/** The left part of a square picture as a 24 bit .bmp, the only kind the installer can show. */
+function bmp(png, size, width) {
+  const rgba = pixels(png, size);
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const out = Buffer.alloc(54 + row * size);
+  out.write("BM");
+  out.writeUInt32LE(out.length, 2);
+  out.writeUInt32LE(54, 10);
+  out.writeUInt32LE(40, 14);
+  out.writeInt32LE(width, 18);
+  out.writeInt32LE(size, 22);
+  out.writeUInt16LE(1, 26);
+  out.writeUInt16LE(24, 28);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = ((size - 1 - y) * size + x) * 4; // The last row comes first.
+      out.set([rgba[from + 2], rgba[from + 1], rgba[from]], 54 + y * row + x * 3);
+    }
+  }
+  return out;
+}
+
 try {
   // At a display scale of 100, 125, 150 and 200 %, Windows asks for 16, 20, 24 and 32 in the
   // title bar, for 24, 30, 36 and 48 in the taskbar and for 32, 40, 48 and 64 elsewhere.
@@ -125,6 +148,11 @@ try {
   copyFileSync(file(512), `${icons}/icon.png`);
   // Without sizes, `tauri icon` makes the file for macOS, too.
   copyFileSync(join(draw("macos"), "icon.icns"), `${icons}/icon.icns`);
+  // The installer shows 164 x 314 at a display scale of 100 %. Windows resizes the picture
+  // without smoothing, and three times that size looks best on most displays. The drawing is
+  // square, because `tauri icon` takes nothing else. Only its left part is used.
+  const side = readFileSync(join(draw("installer", 942), "942x942.png"));
+  writeFileSync(`${icons}/installer.bmp`, bmp(side, 942, 492));
 } finally {
   rmSync(work, { recursive: true });
 }
