@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="7" height="7">
+      <circle r="1.15" cx="3" cy="3" fill="#39273c" opacity=".32"/>
+    </pattern>
+    <path id="piece" d="M0 18Q0 0 18 0H64C84 0 57-20 64-41C73-71 129-69 136-39C141-17 116 0 136 0H182Q200 0 200 18V65C200 85 220 58 241 65C271 75 269 129 239 137C217 142 200 117 200 137V182Q200 200 182 200H18Q0 200 0 182Z"/>
+    <path id="spark" d="M0-22Q3-3 17 0Q3 3 0 22Q-3 3-17 0Q-3-3 0-22Z"/>
+  </defs>
+  <g stroke="#302236" stroke-width="2.6" stroke-linejoin="round">
+    <g transform="translate(532 64) rotate(12)">
+      <use href="#piece" fill="#ffcf66"/>
+      <use href="#piece" fill="url(#dots)" stroke="none"/>
+    </g>
+    <g transform="translate(276 484) rotate(165) scale(.92)">
+      <use href="#piece" fill="#bda7e5"/>
+      <use href="#piece" fill="url(#dots)" stroke="none"/>
+    </g>
+    <use href="#spark" transform="translate(63 78) rotate(-12) scale(1.15)" fill="#ffcc59"/>
+    <use href="#spark" transform="translate(103 58) scale(.56)" fill="#ea4763"/>
+    <use href="#spark" transform="translate(743 502) rotate(9)" fill="#ec4862"/>
+    <use href="#spark" transform="translate(704 533) scale(.68)" fill="#ffcc59"/>
+  </g>
+</svg>

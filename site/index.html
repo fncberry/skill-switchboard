@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Skill Switchboard</title>
+  <link rel="icon" href="images/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="github" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.24c-3.34.72-4.04-1.42-4.04-1.42-.55-1.38-1.34-1.75-1.34-1.75-1.09-.75.09-.73.09-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.3-1.55 3.3-1.23 3.3-1.23.66 1.65.25 2.87.12 3.17a4.64 4.64 0 0 1 1.24 3.22c0 4.61-2.81 5.62-5.49 5.92.43.37.81 1.1.81 2.22v3.3c0 .32.22.69.83.58A12 12 0 0 0 12 .5Z"/>
+    </symbol>
+    <symbol id="download" viewBox="0 0 24 24">
+      <path d="M12 3v12m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/>
+    </symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5H7m12 0v12"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img width="36" height="36" src="images/icon.png" alt="">Skill Switchboard</a>
+      <nav>
+        <a href="#features"><span lang="ko">주요 기능</span><span lang="en">Features</span></a>
+        <a href="#install"><span lang="ko">설치 안내</span><span lang="en">Installation</span></a>
+        <a class="inline" href="https://github.com/fncberry/skill-switchboard">
+          <svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg class="small" aria-hidden="true"><use href="#external"/></svg>
+        </a>
+      </nav>
+      <div class="controls">
+        <div class="languages" role="group" aria-label="한국어 / English">
+          <button data-lang="ko" aria-label="한국어">KO</button>
+          <button data-lang="en" aria-label="English">EN</button>
+        </div>
+        <button class="icon-button" id="theme">
+          <svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z"/></svg>
+          <svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="wrap intro">
+        <div class="copy">
+          <h1 id="title">Skill <svg class="switch" aria-hidden="true" viewBox="0 0 116 64">
+            <g stroke="var(--outline)" stroke-width="3">
+              <rect x="3" y="16" width="88" height="45" rx="23" fill="var(--outline)"/>
+              <rect x="2" y="13" width="88" height="45" rx="23" fill="#e9425d"/>
+              <circle cx="67" cy="35.5" r="16" fill="#fff9ef"/>
+            </g>
+            <path stroke="currentColor" stroke-width="4" d="m86 10 4-8m6 15 12-9m-8 20 12-2"/>
+          </svg><br>Switchboard</h1>
+          <p class="lead" lang="ko">Claude Code, Codex, Antigravity에 설치된 스킬을 한&nbsp;화면에서 보고 하나씩 켜고 끄는 데스크톱 앱입니다.</p>
+          <p class="lead" lang="en">See installed skills for Claude Code, Codex and Antigravity in one desktop app and switch them on or off individually.</p>
+          <div class="primary">
+            <span id="phone" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>
+              <span lang="ko">PC에서 다운로드해 주세요</span><span lang="en">Download on your computer</span>
+            </span>
+            <span class="version">v0.1.0</span>
+          </div>
+          <div class="others">
+            <a data-os="windows" href="https://github.com/fncberry/skill-switchboard/releases/download/v0.1.0/Skill.Switchboard_0.1.0_x64-setup.exe">Windows</a>
+            <a data-os="mac" href="https://github.com/fncberry/skill-switchboard/releases/download/v0.1.0/Skill.Switchboard_0.1.0_universal.dmg">macOS</a>
+            <a data-os="deb" title="Ubuntu 24.04+ / Debian 13+" href="https://github.com/fncberry/skill-switchboard/releases/download/v0.1.0/Skill.Switchboard_0.1.0_amd64.deb">Linux .deb</a>
+            <a data-os="rpm" title="Fedora" href="https://github.com/fncberry/skill-switchboard/releases/download/v0.1.0/Skill.Switchboard-0.1.0-1.x86_64.rpm">Linux .rpm</a>
+          </div>
+          <p class="mac-note" hidden><span lang="ko">실제 Mac에서는 아직 확인하지 못했습니다.</span><span lang="en">Not yet tested on a real Mac.</span></p>
+        </div>
+        <figure>
+          <img class="pieces" src="images/pieces.svg" alt="">
+          <button class="preview" aria-haspopup="dialog">
+            <span class="titlebar" aria-hidden="true">
+              <i></i>Skill Switchboard
+              <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg>
+            </span>
+            <img id="screen" src="images/window-ko-light.png" alt="스킬 목록과 도구별 스위치" width="2080" height="1280">
+          </button>
+          <figcaption><span lang="ko">화면 속 스킬은 모두 예시입니다.</span><span lang="en">All skills shown are fictional.</span></figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="features">
+      <div class="wrap features">
+        <article>
+          <img src="images/switches.svg" width="68" height="68" alt="">
+          <div lang="ko"><h2>도구마다 따로 켜기</h2><p>같은 스킬도 도구마다 스위치가 따로 있어요. 한 곳에서 꺼도 나머지는 그대로예요.</p></div>
+          <div lang="en"><h2>One switch per tool</h2><p>Turn off a shared skill in one tool and leave it on in the others.</p></div>
+        </article>
+        <article>
+          <img src="images/plugin.svg" width="68" height="68" alt="">
+          <div lang="ko"><h2>플러그인 한 번에 전환</h2><p>Claude Code 플러그인과 함께 켜지고 꺼지는 항목을 미리 확인할 수 있어요.</p></div>
+          <div lang="en"><h2>Switch entire plugins</h2><p>See which skills, commands, agents, hooks and MCP servers will switch with a Claude Code plugin.</p></div>
+        </article>
+        <article>
+          <img src="images/pin.svg" width="68" height="68" alt="">
+          <div lang="ko"><h2>자주 쓰는 항목 고정</h2><p>자주 바꾸는 스킬과 플러그인을 목록 맨 위에 고정해 바로 찾을 수 있어요.</p></div>
+          <div lang="en"><h2>Pin your favorites</h2><p>Keep the skills and plugins you switch most often at the top of the list.</p></div>
+        </article>
+      </div>
+    </section>
+    <div class="wrap reference">
+      <section id="install">
+        <h2><span lang="ko">설치 안내</span><span lang="en">Installation</span></h2>
+        <p lang="ko">설치 파일에 서명이 없어 Windows와 macOS에서 경고가 뜹니다. <a href="https://github.com/fncberry/skill-switchboard/releases/tag/v0.1.0">GitHub 릴리스</a>에서 받은 파일일 때만 계속하세요.</p>
+        <p lang="en">The installers are unsigned, so Windows and macOS show a warning. Only proceed with files from the <a href="https://github.com/fncberry/skill-switchboard/releases/tag/v0.1.0">GitHub release</a>.</p>
+        <p class="notice"><strong lang="ko">macOS용은 자동 테스트만 통과했고 실제 Mac에서는 아직 확인하지 못했습니다.</strong><strong lang="en">The macOS build has passed automated tests only. It hasn’t been tested on a real Mac yet.</strong></p>
+        <details id="windows">
+          <summary>Windows 10 / 11 <code>.exe</code></summary>
+          <div lang="ko">
+            <ol>
+              <li>Edge에서 파일을 막으면 파일 옆의 <b>… → 유지 → 더 보기 → 그래도 계속</b>을 선택하세요.</li>
+              <li>파일을 열 때 <b>Windows의 PC 보호</b>가 뜨면 <b>추가 정보 → 실행</b>을 누르세요.</li>
+              <li>설치 화면을 따라가세요. 내 계정에만 설치됩니다.</li>
+            </ol>
+            <p>Windows 11의 스마트 앱 컨트롤이 차단하면 실행 버튼이 없습니다. 앱 하나만 예외로 둘 수 없으며, 이 기능을 끄면 모든 앱의 보호가 해제됩니다.</p>
+          </div>
+          <div lang="en">
+            <ol>
+              <li>If Edge blocks the file, choose <b>… → Keep → Show more → Keep anyway</b> next to it.</li>
+              <li>Open the file. If you see <b>Windows protected your PC</b>, choose <b>More info → Run anyway</b>.</li>
+              <li>Follow the installer. It installs for your account only.</li>
+            </ol>
+            <p>If Windows 11 Smart App Control blocks it, there is no Run anyway option. It has no per-app exceptions. Turning it off removes this protection for all apps.</p>
+          </div>
+        </details>
+        <details id="mac">
+          <summary>macOS 13.3+ <code>.dmg</code></summary>
+          <div lang="ko">
+            <p>Apple Silicon과 Intel 모두 .dmg 파일을 열고 앱을 응용 프로그램 폴더로 드래그하세요.</p>
+            <p><b>macOS 15 이상</b></p>
+            <ol>
+              <li>앱을 열고 경고 창에서 <b>완료</b>를 누르세요.</li>
+              <li>약 1시간 안에 <b>시스템 설정 → 개인정보 보호 및 보안 → 보안</b>에서 앱 옆의 <b>그래도 열기</b>를 누르세요.</li>
+              <li>다시 확인하고 암호를 입력하세요.</li>
+            </ol>
+            <p><b>macOS 13.3~14</b>에서는 Finder의 응용 프로그램 폴더에서 앱을 Control-클릭하고 <b>열기 → 열기</b>를 선택하세요.</p>
+          </div>
+          <div lang="en">
+            <p>On Apple Silicon or Intel, open the .dmg and drag the app to Applications.</p>
+            <p><b>macOS 15 or later</b></p>
+            <ol>
+              <li>Open the app and click <b>Done</b> in the warning.</li>
+              <li>Within about an hour, go to <b>System Settings → Privacy &amp; Security → Security</b> and click <b>Open Anyway</b> next to the app.</li>
+              <li>Confirm and enter your password.</li>
+            </ol>
+            <p><b>macOS 13.3–14</b> — In Finder, Control-click the app in Applications. Choose <b>Open</b>, then <b>Open</b> again.</p>
+          </div>
+        </details>
+        <details id="deb">
+          <summary>Ubuntu 24.04+ / Debian 13+ <code>.deb</code></summary>
+          <p lang="ko">다운로드한 폴더에서 이 명령을 실행하세요.</p>
+          <p lang="en">Run this in the folder where you downloaded the file.</p>
+          <code>sudo apt install ./Skill.Switchboard_*_amd64.deb</code>
+        </details>
+        <details id="rpm">
+          <summary>Fedora <code>.rpm</code></summary>
+          <p lang="ko">다운로드한 폴더에서 이 명령을 실행하세요.</p>
+          <p lang="en">Run this in the folder where you downloaded the file.</p>
+          <code>sudo dnf install ./Skill.Switchboard-*.x86_64.rpm</code>
+        </details>
+      </section>
+      <section id="settings">
+        <h2><span lang="ko">설정 파일과 되돌리기</span><span lang="en">Settings and backups</span></h2>
+        <p lang="ko">스위치를 누르면 해당 도구의 설정에서 그 항목만 바뀝니다. 스킬 폴더와 링크는 그대로 두고 네트워크 요청이나 사용 기록 수집은 하지 않습니다.</p>
+        <p lang="en">Each switch changes only the matching entry in that tool’s settings. The app leaves skill folders and links alone, makes no network requests and collects no usage data.</p>
+        <dl>
+          <div><dt>Claude Code</dt><dd><code>~/.claude/settings.json</code></dd></div>
+          <div><dt>Codex</dt><dd><code>~/.codex/config.toml</code></dd></div>
+          <div><dt>Antigravity</dt><dd><code>~/.gemini/config/skills.json</code></dd></div>
+        </dl>
+        <p lang="ko">기본 경로에서 <code>~</code>는 홈 폴더입니다. 설정 폴더를 따로 지정했다면 그곳의 파일을 바꿉니다.</p>
+        <p lang="en">These are the default paths. <code>~</code> is your home folder. If you chose a different settings folder, the app uses the file there.</p>
+        <div lang="ko">
+          <h3>변경을 취소하려면</h3>
+          <p>한 항목만 되돌리려면 스위치를 원래대로 돌리세요. 앱은 변경 직전에 설정 파일을 이 PC에 백업합니다.</p>
+          <p>도구 탭 오른쪽 아래의 <b>최근 백업으로 되돌리기</b>는 파일 전체를 복원합니다. 그 뒤에 다른 프로그램이 바꾼 설정도 사라집니다.</p>
+        </div>
+        <div lang="en">
+          <h3>Undo a change</h3>
+          <p>To undo one change, flip that switch back. The app backs up the settings file on this computer before each edit.</p>
+          <p>Choose <b>Restore last backup</b> at the bottom right of the tool’s tab to restore the whole file. This also discards later edits by other programs.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap bar">
+      <p lang="ko">Skill Switchboard는 독립 프로젝트입니다. Anthropic, OpenAI, Google이 제작하거나 보증하거나 지원하지 않습니다.</p>
+      <p lang="en">Skill Switchboard is an independent project. It is not made, endorsed or supported by Anthropic, OpenAI or Google.</p>
+      <a class="inline" href="https://github.com/fncberry/skill-switchboard"><svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg class="small" aria-hidden="true"><use href="#external"/></svg></a>
+    </div>
+  </footer>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="bar">
+      <h2 id="guide-title"></h2>
+      <form method="dialog"><button class="icon-button" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    </div>
+    <div class="instructions"></div>
+  </dialog>
+  <dialog id="viewer">
+    <form method="dialog"><button class="icon-button" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    <img src="images/window-ko-light.png" alt="">
+  </dialog>
+</body>
+</html>
