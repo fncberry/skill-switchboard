@@ -7,7 +7,7 @@
 // It stops when a license is new to us or a text is missing, because then a person has to look.
 import { execFileSync } from "node:child_process";
 import { existsSync, globSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 const OUTPUT = "THIRD-PARTY-LICENSES.txt";
 /** Texts that we keep ourselves, because the packages do not bring them. */
@@ -21,19 +21,22 @@ const SYSTEMS = [
   "x86_64-unknown-linux-gnu",
 ];
 
-/** Those that fit an app under the MIT license. If a package offers several, the first is used. */
+/**
+ * Those that fit an app under the MIT license, with what their files are called and what their
+ * texts say. If a package offers several, the first one whose text it brings is used.
+ */
 const LICENSES = {
-  MIT: /mit/i,
-  Zlib: /zlib/i,
-  "BSD-3-Clause": /bsd-3/i,
-  "Unicode-3.0": /unicode/i,
-  "CC0-1.0": /cc0/i,
-  "Apache-2.0": /apache/i,
+  MIT: { file: /mit/i, text: /Permission is hereby granted, free of charge/ },
+  Zlib: { file: /zlib/i, text: /provided 'as-is'/ },
+  "BSD-3-Clause": { file: /bsd-3/i, text: /Redistribution and use[^]+Neither the name/ },
+  "Unicode-3.0": { file: /unicode/i, text: /UNICODE LICENSE V3/ },
+  "CC0-1.0": { file: /cc0/i, text: /CC0 1\.0 Universal/ },
+  "Apache-2.0": { file: /apache/i, text: /TERMS AND CONDITIONS FOR USE/ },
   // Needs the text and a link to the source code, which are both in the file.
-  "MPL-2.0": /mpl/i,
+  "MPL-2.0": { file: /mpl/i, text: /Mozilla Public License Version 2\.0/i },
 };
 /** Offered by some packages next to one of those above. We do not use them. */
-const NOT_USED = { "0BSD": /0bsd/i, Unlicense: /^unlicense/i, LLVM: /llvm/i };
+const NOT_USED = [/0bsd/i, /^unlicense/i, /llvm/i];
 
 /** Crates without a license file, by their repository. The texts are from there. */
 const KEPT_BY_REPOSITORY = {
@@ -43,8 +46,37 @@ const KEPT_BY_REPOSITORY = {
   "https://github.com/wravery/webview2-rs": "webview2-rs.txt",
 };
 
+/**
+ * Crates also bring texts for code that they took from others: in one of their folders, or as a
+ * comment in the code. The script looks for whole texts and stops at one in neither list.
+ */
+const TAKEN_FROM_OTHERS = {
+  brotli: ["src/enc/entropy_encode.rs"],
+  "brotli-decompressor": ["src/context.rs"],
+  "futures-channel": ["src/mpsc/queue.rs"],
+  glib: ["src/lib.rs"],
+  "granit-parser": [".licenses/ChenYuheng-MIT", ".licenses/Ethiraric-MIT"],
+  "is-wsl": ["src/lib.rs"],
+  memoffset: ["src/raw_field.rs"],
+  "regex-syntax": ["src/unicode_tables/LICENSE-UNICODE"],
+  tao: ["src/keyboard.rs"],
+};
+const NOT_IN_THE_APP = {
+  // The app uses the D-Bus of the system. This is only built with the feature "vendored".
+  "libdbus-sys": /^vendor\//,
+  // Only without the feature "gtk3".
+  rfd: /^src\/backend\/xdg_desktop_portal\//,
+  // Only without the feature "std".
+  "tracing-core": /^src\/spin\//,
+};
+
 /** Only used for building, but a little of their own code or CSS ends up in the window. */
 const BUILD_TOOLS = ["tailwindcss", "vite", "rolldown"];
+
+const LICENSE_FILE = /^(un)?licen[cs]e|^copying|^copyright|^notice/i;
+const CODE_FILE = /\.(rs|[chm]|cc|cpp|hpp|mm|s|asm|js)$/i;
+const WHOLE_LICENSE =
+  /permission is hereby granted|redistribution and use in|text of this notice|'as-is'|general public license/i;
 
 const problems = [];
 
@@ -57,51 +89,79 @@ function read(file) {
 }
 
 /**
- * The licenses to follow for an expression such as "(MIT OR Apache-2.0) AND Unicode-3.0", or
- * null if it leaves only ones that we do not know.
+ * What an expression such as "(MIT OR Apache-2.0) AND Unicode-3.0" lets us choose from, best
+ * first: [["MIT", "Unicode-3.0"], ["Apache-2.0", "Unicode-3.0"]]. Licenses that we do not know
+ * are left out, so nothing may be left.
  */
-function choose(expression) {
+function choices(expression) {
   const words = expression.replaceAll("/", " OR ").match(/[()]|[^\s()]+/g) ?? [];
   const names = Object.keys(LICENSES);
   const either = () => {
-    const choices = [both()];
-    while (words[0] === "OR") choices.push((words.shift(), both()));
-    const worst = (choice) => Math.max(...choice.map((name) => names.indexOf(name)));
-    return choices.filter(Boolean).sort((a, b) => worst(a) - worst(b))[0] ?? null;
+    const all = both();
+    while (words[0] === "OR") all.push(...(words.shift(), both()));
+    return all;
   };
   const both = () => {
-    let needed = one();
+    let all = one();
     while (words[0] === "AND") {
       const next = (words.shift(), one());
-      needed = needed && next && [...needed, ...next];
+      all = all.flatMap((some) => next.map((more) => [...some, ...more]));
     }
-    return needed;
+    return all;
   };
   const one = () => {
     const word = words.shift();
     if (word === "(") {
       const inside = either();
-      words.shift();
-      return inside;
+      return words.shift() === ")" ? inside : [];
     }
-    if (words[0] === "WITH") return (words.splice(0, 2), null);
-    return names.includes(word) ? [word] : null;
+    if (words[0] === "WITH") return (words.splice(0, 2), []);
+    return names.includes(word) ? [[word]] : [];
   };
-  return either();
+  const all = either();
+  const worst = (choice) => Math.max(...choice.map((name) => names.indexOf(name)));
+  return words.length > 0 ? [] : all.sort((a, b) => worst(a) - worst(b));
 }
 
-/** The texts in the folder of a package, without those of licenses that we do not use. */
+/** The texts at the top of a package, without those of licenses that we do not use. */
 function textsIn(folder, used) {
-  const files = readdirSync(folder)
-    .filter((name) => /^(un)?licen[cs]e|^copying|^copyright|^notice/i.test(name))
-    .filter((name) => !name.endsWith(".spdx"))
-    .sort();
-  const known = Object.entries({ ...LICENSES, ...NOT_USED });
-  const others = known.filter(([name]) => !used.includes(name)).map(([, pattern]) => pattern);
-  const wanted = files.filter((file) => !others.some((pattern) => pattern.test(file)));
-  // A package can offer two licenses, but bring only the text of one.
-  const enough = wanted.some((file) => !/^copyright|^notice/i.test(file));
-  return (enough ? wanted : files).map((file) => read(join(folder, file)));
+  const others = Object.keys(LICENSES).filter((name) => !used.includes(name));
+  const unwanted = [...NOT_USED, ...others.map((name) => LICENSES[name].file)];
+  return readdirSync(folder)
+    .filter((name) => LICENSE_FILE.test(name) && !name.endsWith(".spdx"))
+    .filter((name) => !unwanted.some((pattern) => pattern.test(name)))
+    .sort()
+    .map((name) => read(join(folder, name)));
+}
+
+/** Of a file with code the comments about a license, of any other file everything. */
+function notices(file, about) {
+  const text = read(file);
+  if (!CODE_FILE.test(file)) return text;
+  // A block of //, of /// or //!, or between /* and */.
+  const blocks = /(?:^[ \t]*\/\/(?![/!]).*\n?)+|(?:^[ \t]*\/\/[/!].*\n?)+|\/\*[^]*?\*\//gm;
+  const comments = text.match(blocks) ?? [];
+  return comments
+    .filter((comment) => about.test(comment))
+    .map((comment) => comment.replace(/^[ \t]*(?:\/\/[/!]?|\/?\*+\/?) ?/gm, "").trim())
+    .join("\n\n");
+}
+
+/** Stops at a text in a folder or in the code of a crate that nobody has looked at yet. */
+function lookForMore({ name, version, folder }, texts) {
+  const onOneLine = (text) => text.replace(/\s+/g, " ");
+  const known = onOneLine(texts);
+  const entries = readdirSync(folder, { recursive: true, withFileTypes: true });
+  for (const entry of entries.filter((entry) => entry.isFile())) {
+    const file = join(entry.parentPath, entry.name);
+    const path = relative(folder, file).replaceAll("\\", "/");
+    if (!path.includes("/") || /^(tests?|benches|examples)\//.test(path)) continue;
+    if (TAKEN_FROM_OTHERS[name]?.includes(path) || NOT_IN_THE_APP[name]?.test(path)) continue;
+    if (!CODE_FILE.test(path) && !LICENSE_FILE.test(entry.name)) continue;
+    if (!known.includes(onOneLine(notices(file, WHOLE_LICENSE)))) {
+      problems.push(`${name} ${version} has another license in ${path}. Is that in the app?`);
+    }
+  }
 }
 
 function cargo(...args) {
@@ -156,8 +216,8 @@ function npmPackages() {
 }
 
 /**
- * Parts that no lock file knows, because they come with a tool. The name of each file has the
- * version it was written for, so that it is looked at again when the tool is replaced.
+ * Parts that no lock file knows, because they come with a tool. A version in the name of a file
+ * is the one it was written for, so that it is looked at again when the tool is replaced.
  */
 function keptParts() {
   const version = (text, pattern) => text.match(pattern)[1];
@@ -168,6 +228,7 @@ function keptParts() {
     `rust-${version(workflow, /RUST_VERSION: "(.+)"/)}.txt`,
     `webview2-com-sys-${version(lock, /name = "webview2-com-sys"\nversion = "(.+)"/)}.txt`,
     `tauri-cli-${packages["node_modules/@tauri-apps/cli"].version}.txt`,
+    "esbuild.txt",
   ];
   return names.flatMap((name) => {
     const file = `${KEPT}/${name}`;
@@ -179,19 +240,29 @@ function keptParts() {
 
 /** Packages with the same text share one part of the file. */
 const parts = new Map();
-for (const { name, version, license, address, folder, kept } of [...crates(), ...npmPackages()]) {
-  const used = license && choose(license);
-  if (!used) {
+for (const one of [...crates(), ...npmPackages()]) {
+  const { name, version, license, address, folder, kept } = one;
+  const allowed = choices(license ?? "");
+  if (allowed.length === 0) {
     problems.push(`${name} ${version} is under "${license}". If that fits, add it to LICENSES.`);
     continue;
   }
-  let texts = textsIn(folder, used);
-  if (texts.length === 0 && kept) texts = [read(`${KEPT}/${kept}`)];
-  if (texts.length === 0) {
-    problems.push(`${name} ${version} brings no text. Add the one of its repository to ${KEPT}.`);
+  const taken = TAKEN_FROM_OTHERS[name] ?? [];
+  const more = taken.map((file) => notices(join(folder, file), /copyright/i));
+  const texts = allowed.map((used) => {
+    const own = textsIn(folder, used);
+    if (own.length === 0 && kept) own.push(read(`${KEPT}/${kept}`));
+    // After the license of Vite come those of what it is made of, which is not in the app.
+    const [start] = own.join("\n\n").split("\n\n# Licenses of bundled dependencies");
+    const text = [start, ...more].join("\n\n");
+    return used.every((license) => LICENSES[license].text.test(text)) ? text : null;
+  });
+  const text = texts.find(Boolean);
+  if (!text) {
+    problems.push(`${name} ${version} brings no text for "${license}". Add the one of its repository to ${KEPT}.`);
+    continue;
   }
-  // After the license of Vite come those of what it is made of, which is not in the app.
-  const [text] = texts.join("\n\n").split("\n\n# Licenses of bundled dependencies");
+  if (address.startsWith("https://crates.io/")) lookForMore(one, text);
   parts.set(text, [...(parts.get(text) ?? []), `${name} ${version} (${license})\n  ${address}`]);
 }
 
