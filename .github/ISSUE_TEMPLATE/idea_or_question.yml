@@ -1,0 +1,15 @@
+name: Idea or question / 제안·질문
+description: Something you would like to see or know / 바라는 점이나 궁금한 점이 있어요
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not attach or paste settings files, backups or keys.** Settings files and their backups can contain keys, and everyone can read what you write here. Make sure that no keys can be seen in screenshots.
+
+        **설정 파일, 백업, 키를 올리지 마세요.** 설정 파일과 백업에는 키가 들어 있을 수 있고, 여기에 쓴 내용은 누구나 볼 수 있습니다. 화면 캡처에 키가 보이지 않는지도 확인해 주세요.
+  - type: textarea
+    id: text
+    attributes:
+      label: Your idea or question / 제안이나 질문
+    validations:
+      required: true

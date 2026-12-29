@@ -1,0 +1,2 @@
+# Both forms warn about keys. A blank issue would not.
+blank_issues_enabled: false
