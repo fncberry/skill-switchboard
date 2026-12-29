@@ -20,7 +20,7 @@ pub fn run() {
             // Without it, the icon is only a little blurred, so the app starts anyway.
             #[cfg(windows)]
             if let Some(window) = tauri::Manager::get_webview_window(_app, "main") {
-                let _ = window_icon::set(window.hwnd()?);
+                let _ = window.hwnd().map(window_icon::set);
             }
             Ok(())
         })

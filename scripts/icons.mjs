@@ -96,13 +96,25 @@ function ico(files) {
 }
 
 try {
-  // Windows asks for 16, 20, 24 and 32 in the title bar and for twice that in the taskbar,
-  // depending on the scale of the display.
-  const from = { 16: "16", 20: "20", 24: "24", 32: "32", 40: "20", 48: "24", 64: "32", 256: "32" };
+  // At a display scale of 100, 125, 150 and 200 %, Windows asks for 16, 20, 24 and 32 in the
+  // title bar, for 24, 30, 36 and 48 in the taskbar and for 32, 40, 48 and 64 elsewhere.
+  const from = {
+    16: "16",
+    20: "20",
+    24: "24",
+    30: "30",
+    32: "32",
+    36: "24",
+    40: "20",
+    48: "24",
+    64: "32",
+    256: "32",
+  };
   const drawn = {
     16: draw("16", 16),
     20: draw("20", 20, 40),
-    24: draw("24", 24, 48),
+    24: draw("24", 24, 36, 48),
+    30: draw("30", 30),
     32: draw("32", 32, 64, 128, 256, 512),
   };
   const file = (size) => join(drawn[from[size] ?? "32"], `${size}x${size}.png`);

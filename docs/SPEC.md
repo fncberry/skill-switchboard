@@ -266,6 +266,7 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 - macOS용은 `signingIdentity`를 `-`로 둔다. 이름 없는 서명이라 경고는 그대로 나오지만, 이것이 없으면 "손상되었습니다"가 나오고 여는 버튼도 없다 (Apple과 Tauri 문서).
 - macOS 13.3부터 지원한다. Tailwind CSS 4와 Vite 8이 만드는 화면에 Safari 16.4가 필요하다.
 - Windows에서 앱을 제거할 때 "애플리케이션 데이터 삭제하기"를 체크하면 백업 폴더와 원본까지 지워진다. 기본은 체크하지 않은 상태다 (Tauri의 설치 스크립트에서 확인함). README에 적는다.
+- 아이콘의 원본은 `src-tauri/icons/source/`의 SVG다. 작은 크기는 크기마다 따로 그렸으니 고친 뒤에는 `tauri icon` 대신 `node scripts/icons.mjs`로 만든다. macOS용은 둥근 네모 바탕에 올린다.
 
 ## Git
 

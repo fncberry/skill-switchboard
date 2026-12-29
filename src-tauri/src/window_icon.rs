@@ -1,5 +1,7 @@
-//! Gives Windows the icon in both sizes it shows: small in the title bar and large in the
-//! taskbar. Tauri only sets one, and Windows blurs it when it needs the other.
+//! Gives Windows the icon in the two sizes a window has: small for the title bar and large for
+//! places like Alt+Tab. Tauri only sets one, and Windows blurs it when it needs the other.
+//! This happens once, at the start. On a display with another scale, Windows resizes the icon
+//! until the app starts again.
 
 use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
