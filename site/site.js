@@ -39,8 +39,6 @@ function showGuide(os) {
 
 for (const link of installers) {
   const os = link.dataset.os;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
   link.setAttribute("aria-haspopup", "dialog");
   link.addEventListener("click", () => showGuide(os));
   if (os === platform || (platform === "linux" && ["deb", "rpm"].includes(os))) {
@@ -61,7 +59,7 @@ function render() {
   for (const button of document.querySelectorAll("dialog button")) {
     button.setAttribute("aria-label", ko ? "닫기" : "Close");
   }
-  preview.setAttribute("aria-label", ko ? "앱 화면 확대" : "Enlarge app screenshot");
+  preview.setAttribute("aria-label", ko ? "Skill Switchboard 화면 확대" : "Skill Switchboard, enlarge the screenshot");
   viewer.setAttribute("aria-label", ko ? "앱 화면" : "App screenshot");
   screenImage.src = "images/window-" + root.lang + "-" + root.dataset.theme + ".png";
   screenImage.alt = ko
@@ -72,10 +70,11 @@ function render() {
   for (const link of installers) {
     const os = link.dataset.os;
     const name = names[os];
-    let label = ko ? name + "용 다운로드" : "Download for " + name;
-    if (link.title) label = (ko ? name + " 다운로드" : "Download " + name) + " (" + link.title + ")";
-    link.setAttribute("aria-label", label);
     const caption = link.querySelector("span");
+    let label = ko ? name + " 다운로드" : "Download " + name;
+    if (link.title) label += " (" + link.title + ")";
+    else if (caption) label = ko ? name + "용 다운로드" : "Download for " + name;
+    link.setAttribute("aria-label", label);
     if (!caption) continue;
     caption.textContent = label;
     if (platform === "linux") {

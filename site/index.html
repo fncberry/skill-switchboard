@@ -5,6 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Skill Switchboard</title>
+  <meta name="description" content="Claude Code, Codex, Antigravity의 스킬을 한 화면에서 보고 켜고 끄는 데스크톱 앱. See and switch your skills in one desktop app.">
+  <link rel="canonical" href="https://fncberry.github.io/skill-switchboard/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://fncberry.github.io/skill-switchboard/">
+  <meta property="og:title" content="Skill Switchboard">
+  <meta property="og:description" content="Claude Code, Codex, Antigravity의 스킬을 한 화면에서 보고 켜고 끄는 데스크톱 앱. See and switch your skills in one desktop app.">
+  <meta property="og:image" content="https://fncberry.github.io/skill-switchboard/images/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Skill Switchboard: Claude Code, Codex, Antigravity">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="images/icon.png">
   <link rel="stylesheet" href="style.css">
   <script defer src="site.js"></script>
@@ -32,8 +43,8 @@
       </nav>
       <div class="controls">
         <div class="languages" role="group" aria-label="한국어 / English">
-          <button data-lang="ko" aria-label="한국어">KO</button>
-          <button data-lang="en" aria-label="English">EN</button>
+          <button data-lang="ko" aria-label="KO 한국어">KO</button>
+          <button data-lang="en" aria-label="EN English">EN</button>
         </div>
         <button class="icon-button" id="theme">
           <svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.7 14A9 9 0 0 1 10 3.3 9 9 0 1 0 20.7 14Z"/></svg>
@@ -93,7 +104,7 @@
         </article>
         <article>
           <img src="images/plugin.svg" width="68" height="68" alt="">
-          <div lang="ko"><h2>플러그인 한 번에 전환</h2><p>Claude Code 플러그인과 함께 켜지고 꺼지는 항목을 미리 확인할 수 있어요.</p></div>
+          <div lang="ko"><h2>플러그인은 통째로 전환</h2><p>Claude Code 플러그인과 함께 켜지고 꺼지는 스킬, 명령, 에이전트, 훅, MCP 서버를 미리 볼 수 있어요.</p></div>
           <div lang="en"><h2>Switch entire plugins</h2><p>See which skills, commands, agents, hooks and MCP servers will switch with a Claude Code plugin.</p></div>
         </article>
         <article>
@@ -106,14 +117,14 @@
     <div class="wrap reference">
       <section id="install">
         <h2><span lang="ko">설치 안내</span><span lang="en">Installation</span></h2>
-        <p lang="ko">설치 파일에 서명이 없어 Windows와 macOS에서 경고가 뜹니다. <a href="https://github.com/fncberry/skill-switchboard/releases/tag/v0.1.0">GitHub 릴리스</a>에서 받은 파일일 때만 계속하세요.</p>
-        <p lang="en">The installers are unsigned, so Windows and macOS show a warning. Only proceed with files from the <a href="https://github.com/fncberry/skill-switchboard/releases/tag/v0.1.0">GitHub release</a>.</p>
+        <p lang="ko">설치 파일에 서명이 없어 Windows와 macOS에서 경고가 뜹니다. <a href="https://github.com/fncberry/skill-switchboard/releases/latest">GitHub 릴리스</a>에서 받은 파일일 때만 계속하세요.</p>
+        <p lang="en">The installers are unsigned, so Windows and macOS show a warning. Only proceed with files from the <a href="https://github.com/fncberry/skill-switchboard/releases/latest">GitHub release</a>.</p>
         <p class="notice"><strong lang="ko">macOS용은 자동 테스트만 통과했고 실제 Mac에서는 아직 확인하지 못했습니다.</strong><strong lang="en">The macOS build has passed automated tests only. It hasn’t been tested on a real Mac yet.</strong></p>
         <details id="windows">
           <summary>Windows 10 / 11 <code>.exe</code></summary>
           <div lang="ko">
             <ol>
-              <li>Edge에서 파일을 막으면 파일 옆의 <b>… → 유지 → 더 보기 → 그래도 계속</b>을 선택하세요.</li>
+              <li>브라우저가 파일을 막으면 <b>유지</b>를 고르세요. Edge에서는 파일 옆의 <b>… → 유지 → 더 보기 → 그래도 계속</b>입니다.</li>
               <li>파일을 열 때 <b>Windows의 PC 보호</b>가 뜨면 <b>추가 정보 → 실행</b>을 누르세요.</li>
               <li>설치 화면을 따라가세요. 내 계정에만 설치됩니다.</li>
             </ol>
@@ -121,7 +132,7 @@
           </div>
           <div lang="en">
             <ol>
-              <li>If Edge blocks the file, choose <b>… → Keep → Show more → Keep anyway</b> next to it.</li>
+              <li>If the browser holds the file back, keep it. In Edge, choose <b>… → Keep → Show more → Keep anyway</b> next to the file.</li>
               <li>Open the file. If you see <b>Windows protected your PC</b>, choose <b>More info → Run anyway</b>.</li>
               <li>Follow the installer. It installs for your account only.</li>
             </ol>
