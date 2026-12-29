@@ -157,7 +157,7 @@ pub struct ConfigError {
     pub file: String,
     /// Where the parser stopped, if it got that far.
     pub position: Option<Position>,
-    /// The parser's own words, in English.
+    /// What the mistake is, in the parser's words and in English. Never a piece of the file.
     pub message: String,
 }
 
