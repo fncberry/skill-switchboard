@@ -18,6 +18,8 @@ A desktop app that shows the skills installed for Claude Code, Codex and Antigra
 
 The app only changes settings. It does not install, move or delete skills, and it makes no network requests. The window is in English or Korean.
 
+This is an independent project, not affiliated with Anthropic, OpenAI or Google. They do not make, endorse or support it.
+
 ## Install
 
 Download the file for your system from [Releases](https://github.com/fncberry/skill-switchboard/releases).
@@ -29,7 +31,7 @@ Download the file for your system from [Releases](https://github.com/fncberry/sk
 | Ubuntu 24.04 or later, Debian 13 or later | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
-**The macOS version has only passed automated tests.** It has not been checked on a real Mac yet. If you find a problem, on macOS or any other system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues).
+**The macOS version has only passed automated tests.** It has not been checked on a real Mac yet. If you find a problem, on macOS or any other system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues). Do not attach settings files, backups or keys: settings files and their backups can contain keys.
 
 **The installers are not signed**, because the certificates cost money every year. That is why Windows and macOS warn you. The warning means that they don't know the app, not that they found something in it. Only continue if you downloaded the file from the page above.
 
@@ -168,7 +170,7 @@ You need [Node.js](https://nodejs.org) 24 or later, [Rust](https://rustup.rs) 1.
 npm install
 npm run app:demo   # with made-up skills in a temporary home folder
 npm run app        # with your real skills: a switch changes your real settings
-npm run check      # type check, clippy and all tests, in temporary folders only
+npm run check      # type check, clippy, license notices and all tests, in temporary folders only
 npx tauri build    # makes an installer
 ```
 
@@ -183,4 +185,4 @@ The requirements and how each tool behaves are described in [docs/SPEC.md](docs/
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The app also contains software by others. Their licenses are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), which is installed with the app.

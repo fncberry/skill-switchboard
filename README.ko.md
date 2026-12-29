@@ -18,6 +18,8 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 
 앱은 설정만 바꿉니다. 스킬을 설치하거나 옮기거나 지우지 않고, 네트워크 요청도 하지 않습니다. 화면은 한국어와 영어를 지원합니다.
 
+Anthropic, OpenAI, Google과 관련 없는 독립 프로젝트입니다. 세 회사가 만들거나 보증하거나 지원하지 않습니다.
+
 ## 설치
 
 [Releases](https://github.com/fncberry/skill-switchboard/releases)에서 운영체제에 맞는 파일을 받으세요.
@@ -29,7 +31,7 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 | Ubuntu 24.04 이상, Debian 13 이상 | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
-**macOS용은 자동 테스트만 통과했고, 실제 Mac에서는 아직 확인하지 못했습니다.** macOS든 다른 운영체제든 문제를 발견하면 [Issues](https://github.com/fncberry/skill-switchboard/issues)에 알려 주세요.
+**macOS용은 자동 테스트만 통과했고, 실제 Mac에서는 아직 확인하지 못했습니다.** macOS든 다른 운영체제든 문제를 발견하면 [Issues](https://github.com/fncberry/skill-switchboard/issues)에 알려 주세요. 설정 파일, 백업, 키는 올리지 마세요. 설정 파일과 백업에는 키가 들어 있을 수 있습니다.
 
 **설치 파일에 서명이 없습니다.** 인증서에 해마다 비용이 들기 때문입니다. 그래서 Windows와 macOS가 경고합니다. 경고는 처음 보는 앱이라는 뜻이고, 문제를 찾았다는 뜻은 아닙니다. 위 페이지에서 받은 파일일 때만 계속하세요.
 
@@ -168,7 +170,7 @@ sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 npm install
 npm run app:demo   # 가짜 스킬이 든 임시 홈 폴더로 실행
 npm run app        # 내 실제 스킬로 실행. 스위치를 누르면 실제 설정이 바뀝니다.
-npm run check      # 타입 검사, clippy, 모든 테스트. 임시 폴더만 씁니다.
+npm run check      # 타입 검사, clippy, 라이선스 고지 검사, 모든 테스트. 임시 폴더만 씁니다.
 npx tauri build    # 설치 파일 만들기
 ```
 
@@ -183,4 +185,4 @@ npx tauri build    # 설치 파일 만들기
 
 ## 라이선스
 
-[MIT](LICENSE)
+[MIT](LICENSE)입니다. 앱에 들어 있는 다른 소프트웨어의 라이선스는 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt)에 있고, 앱과 함께 설치됩니다.

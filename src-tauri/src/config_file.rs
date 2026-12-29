@@ -4,9 +4,9 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use jsonc_parser::ParseOptions;
 use jsonc_parser::cst::{CstObject, CstRootNode};
-use jsonc_parser::errors::ParseError;
+use jsonc_parser::errors::{ParseError, ParseErrorKind};
+use jsonc_parser::{ParseOptions, ParseStringErrorKind};
 use serde_json::{Map, Value};
 use toml_edit::Document;
 
@@ -35,7 +35,8 @@ pub const STRICT: ParseOptions = ParseOptions {
     allow_extended_string_escapes: false,
 };
 
-/// What a parser said, and the byte it stopped at.
+/// What the mistake is, and the byte the parser stopped at. Never a piece of the file:
+/// it can hold keys, and people send these errors to others. See `tests/adapters/keys.rs`.
 pub struct SyntaxError {
     pub message: String,
     pub offset: Option<usize>,
@@ -66,8 +67,16 @@ pub fn editable_json(
 }
 
 fn json_error(error: ParseError) -> SyntaxError {
+    let message = match error.kind() {
+        // The only two kinds that can repeat what the file says.
+        ParseErrorKind::String(ParseStringErrorKind::InvalidUnicodeEscapeSequence(_)) => {
+            "Invalid unicode escape sequence".to_string()
+        }
+        ParseErrorKind::Custom(_) => "Invalid value".to_string(),
+        kind => kind.to_string(),
+    };
     SyntaxError {
-        message: error.to_string(),
+        message,
         offset: Some(error.range().start),
     }
 }
@@ -75,7 +84,8 @@ fn json_error(error: ParseError) -> SyntaxError {
 /// This kind of document remembers where in the text everything is.
 pub fn parse_toml(text: &str) -> Result<Document<String>, SyntaxError> {
     Document::parse(text.to_string()).map_err(|error| SyntaxError {
-        message: error.to_string(),
+        // `to_string` would add the whole line.
+        message: error.message().to_string(),
         offset: error.span().map(|span| span.start),
     })
 }

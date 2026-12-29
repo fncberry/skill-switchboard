@@ -54,7 +54,7 @@ fn change(
     let shown = places.display(file);
     let failed = |error: io::Error| ChangeError::Failed {
         file: shown.clone(),
-        message: error.to_string(),
+        message: reason(&error),
     };
     let target = settings_target(places, file)?;
 
@@ -104,8 +104,16 @@ pub fn save_own_file(places: &Places, name: &str, text: &str) -> Result<(), Chan
     let target = own_target(places, &file)?;
     write_file(&target, text).map_err(|error| ChangeError::Failed {
         file: places.display(&file),
-        message: error.to_string(),
+        message: reason(&error),
     })
+}
+
+/// `tempfile` adds the full path of the draft, which has the name of the user in it. People
+/// send these errors to others, and the app already names the file next to the reason.
+fn reason(error: &io::Error) -> String {
+    let text = error.to_string();
+    let end = text.find(" at path \"").unwrap_or(text.len());
+    text[..end].to_string()
 }
 
 /// Only the settings file of a tool may be changed, and only where the user would
@@ -201,7 +209,7 @@ fn back_up(places: &Places, file: &Path, text: &str) -> Result<(), ChangeError> 
     write_file(&folder.join(backups::new_name(file)), text).map_err(|error| {
         ChangeError::Failed {
             file: shown,
-            message: error.to_string(),
+            message: reason(&error),
         }
     })?;
     let extra = (copies.len() + 1).saturating_sub(BACKUPS_PER_FILE);
@@ -235,7 +243,7 @@ fn keep_original(
     };
     write_file(&kept, text).map_err(|error| ChangeError::Failed {
         file: places.display(&kept),
-        message: error.to_string(),
+        message: reason(&error),
     })?;
     Ok(Some(kept))
 }

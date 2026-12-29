@@ -58,6 +58,7 @@ jobs:
             ~/.cargo/registry/cache
             src-tauri/target
           key: rust-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm run licenses -- --check
       - run: cargo fmt --check
         working-directory: src-tauri
       - run: cargo clippy --locked --all-targets -- -D warnings
