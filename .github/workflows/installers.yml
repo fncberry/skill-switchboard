@@ -43,17 +43,29 @@ jobs:
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          SYSTEM: ${{ inputs.system || 'all' }}
+          MAIN: ${{ github.event.repository.default_branch }}
         run: |
+          stop() { echo "::error::$1"; exit 1; }
           name="v$(jq -r .version src-tauri/tauri.conf.json)"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$name" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but tauri.conf.json says $name."
-            exit 1
+            stop "The tag is $GITHUB_REF_NAME, but tauri.conf.json says $name."
+          fi
+          # GitHub refuses a release of a commit whose workflows differ from those on main.
+          if [ "$GITHUB_REF_TYPE" = branch ] && [ "$SYSTEM" = all ] && [ "$GITHUB_REF_NAME" != "$MAIN" ]; then
+            stop "The draft release is only made from $MAIN. Here, start one system at a time."
           fi
           # Without the right to write, only published releases can be seen here.
           published=false
           if gh release view "$name" > /dev/null 2>&1; then
             published=true
             echo "::notice::$name is already published, so nothing is built. For a new one, raise the version in tauri.conf.json."
+          fi
+          # The release would show the source code of the tag, not the one it was built from.
+          if [ "$GITHUB_REF_TYPE" = branch ] && [ "$SYSTEM" = all ] && [ "$published" = false ] &&
+            tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$name" --jq .sha 2> /dev/null) &&
+            [ "$tagged" != "$GITHUB_SHA" ]; then
+            stop "The tag $name is on another commit. Raise the version, or delete the tag and push it again."
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "published=$published" >> "$GITHUB_OUTPUT"
@@ -129,15 +141,18 @@ jobs:
       - name: Put the installers into the draft release
         run: |
           mapfile -d '' files < <(find installers -type f -print0)
+          # Where publishing the draft puts the tag. A tag that is there already stays.
+          target=()
+          if [ "$GITHUB_REF_TYPE" = branch ]; then target=(--target "$GITHUB_SHA"); fi
           case "$(gh release view "$VERSION" --json isDraft --jq .isDraft || true)" in
             true) # From an earlier run. Notes that were changed by hand stay.
-              gh release edit "$VERSION" --draft --target "$GITHUB_SHA"
+              gh release edit "$VERSION" --draft "${target[@]}"
               gh release upload "$VERSION" --clobber "${files[@]}" ;;
             false)
               echo "::error::$VERSION was published in the meantime."
               exit 1 ;;
             *)
-              gh release create "$VERSION" --draft --target "$GITHUB_SHA" \
+              gh release create "$VERSION" --draft "${target[@]}" \
                 --title "Skill Switchboard ${VERSION#v}" --notes-file .github/release-notes.md \
                 "${files[@]}" ;;
           esac
