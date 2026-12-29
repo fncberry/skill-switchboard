@@ -48,7 +48,7 @@ impl ToolAdapter for Codex {
         // Codex follows links, and loads a skill once even if two folders lead to it.
         let mut seen = HashSet::new();
         for (label, root) in [("shared", &places.shared_skills), ("personal", &own_skills)] {
-            for path in find_skills(root) {
+            for path in find_skills(root, |_| true) {
                 if seen.insert(real_path(&path)) {
                     let inside = path.strip_prefix(root).unwrap_or(&path);
                     let id = format!("codex/{label}/{}", with_slashes(inside));
@@ -104,11 +104,66 @@ impl ToolAdapter for Codex {
     }
 }
 
-/// The config, if Codex can start with it.
+/// The config, if Codex can start with it. One value of the wrong kind is enough for all of
+/// its commands to fail, so this checks everything that the app reads.
 fn read_config(text: &str) -> Result<Document<String>, SyntaxError> {
     let config = parse_toml(text)?;
     plugins::check(&config)?;
+    check_skills(&config)?;
     Ok(config)
+}
+
+fn check_skills(config: &Document<String>) -> Result<(), SyntaxError> {
+    let skills = config.get("skills");
+    expect(skills, Item::is_table_like, "a table in `skills`")?;
+    let bundled = skills.and_then(|skills| skills.get("bundled"));
+    expect(bundled, Item::is_table_like, "a table in `skills`")?;
+    let enabled = bundled.and_then(|bundled| bundled.get("enabled"));
+    expect(enabled, Item::is_bool, "true or false in `skills`")?;
+
+    let not_a_rule = |span| expected("a list of tables in `skills.config`", span);
+    let mut rules: Vec<(&dyn TableLike, Option<Range<usize>>)> = Vec::new();
+    match rules_item(config) {
+        None => {}
+        Some(Item::ArrayOfTables(tables)) => {
+            rules.extend(tables.iter().map(|table| (table as _, table.span())));
+        }
+        Some(item) => {
+            for rule in item.as_array().ok_or_else(|| not_a_rule(item.span()))? {
+                let table = rule.as_inline_table();
+                let table = table.ok_or_else(|| not_a_rule(rule.span()))?;
+                rules.push((table, rule.span()));
+            }
+        }
+    }
+    for (rule, span) in rules {
+        for key in ["path", "name"] {
+            expect(rule.get(key), Item::is_str, "text in `skills.config`")?;
+        }
+        let what = "`enabled` with true or false in `skills.config`";
+        expect(rule.get("enabled"), Item::is_bool, what)?;
+        rule.get("enabled").ok_or_else(|| expected(what, span))?;
+    }
+    Ok(())
+}
+
+/// Fails if there is a value of another kind.
+fn expect(
+    value: Option<&Item>,
+    is_right: impl Fn(&Item) -> bool,
+    what: &str,
+) -> Result<(), SyntaxError> {
+    match value {
+        Some(value) if !is_right(value) => Err(expected(what, value.span())),
+        _ => Ok(()),
+    }
+}
+
+fn expected(what: &str, span: Option<Range<usize>>) -> SyntaxError {
+    SyntaxError {
+        message: format!("expected {what}"),
+        offset: span.map(|span| span.start),
+    }
 }
 
 fn codex_skill(places: &Places, id: String, path: &Path, rules: Option<&[Rule]>) -> Skill {
@@ -130,8 +185,9 @@ fn codex_skill(places: &Places, id: String, path: &Path, rules: Option<&[Rule]>)
     skill
 }
 
-/// Unlike the other tools, Codex also finds skills in nested folders.
-fn find_skills(root: &Path) -> Vec<PathBuf> {
+/// Unlike the other tools, Codex also finds skills in nested folders. Folders that
+/// `may_enter` says no to are left out.
+fn find_skills(root: &Path, may_enter: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut found = Vec::new();
     // Guards against links that lead back to a parent folder.
     let mut visited = HashSet::new();
@@ -148,7 +204,7 @@ fn find_skills(root: &Path) -> Vec<PathBuf> {
         }
         for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
             let hidden = entry.file_name().to_string_lossy().starts_with('.');
-            if !hidden && entry.path().is_dir() {
+            if !hidden && entry.path().is_dir() && may_enter(&entry.path()) {
                 queue.push((entry.path(), depth + 1));
             }
         }

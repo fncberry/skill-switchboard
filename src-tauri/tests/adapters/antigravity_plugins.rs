@@ -256,7 +256,7 @@ fn a_rule_in_plugins_json_wins() {
         let result = home.switch_plugin(TOOL, folder, true);
         // The file to look at is not the one with the switch.
         assert!(
-            matches!(result, Err(ChangeError::OtherRule { file }) if file.ends_with("plugins.json"))
+            matches!(result, Err(ChangeError::OtherRule { file, .. }) if file.ends_with("plugins.json"))
         );
     }
     assert!(!home.path(CONFIG).exists());

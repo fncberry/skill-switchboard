@@ -7,7 +7,7 @@ use jsonc_parser::json;
 use serde_json::Value;
 
 use super::{excluded_names, matches};
-use crate::adapters::plugin_files::{PluginFiles, folders, markdown_in, one_or_more};
+use crate::adapters::plugin_files::{PluginFiles, folders, markdown_in, name_of, one_or_more};
 use crate::adapters::read_skill;
 use crate::config_file::{self, RELAXED, STRICT, SyntaxError, editable_json, parse_json};
 use crate::model::{
@@ -36,7 +36,11 @@ pub fn list(places: &Places, config: Option<&Value>) -> (Vec<Plugin>, Vec<Skill>
             let mut skill = read_skill(places, id, &folder, &path);
             skill.source = Source::Plugin;
             skill.plugin = Some(found.folder.clone());
-            skill.state = state;
+            skill.state = if found.leaves_out(&folder, &path) {
+                SkillState::Off
+            } else {
+                state
+            };
             skill.read_only = Some(ReadOnly::Plugin);
             skills.push(skill);
         }
@@ -129,7 +133,7 @@ pub fn switched(
         expected["plugins"][&plugin.key]["enabled"] = Value::from(*on);
         if found.is_on(&expected) != *on {
             let file = places.display(&rules_file(places));
-            return Err(about(ChangeError::OtherRule { file }));
+            return Err(about(ChangeError::OtherRule { file, rule: None }));
         }
     }
     // The app keeps other settings in this file. None of them may be different.
@@ -209,10 +213,13 @@ impl Installed {
         };
         entry["disabledForReview"] == true
             || self.variables().iter().any(is_empty)
+            // Names sidecars that are somewhere else. The app does not follow it.
+            || self.files.root.join("sidecars.json").is_file()
             || self.sidecars().iter().any(|name| {
                 let file = format!("sidecars/{name}/sidecar.json");
                 let sidecar = self.files.json(&file, &RELAXED);
-                !sidecar["agent_permissions"].is_null() || !sidecar["arguments"].is_null()
+                let asks = ["agent_permissions", "agentPermissions", "arguments"];
+                asks.iter().any(|key| !sidecar[key].is_null())
             })
     }
 
@@ -259,39 +266,72 @@ impl Installed {
     }
 
     fn parts(&self) -> PluginParts {
-        let mut agents = markdown_in(&self.files.root.join("agents"));
-        agents.extend(self.folders_with("agents", "agent.md"));
-        let hooks = self.files.json("hooks.json", &RELAXED);
         PluginParts {
-            agents,
-            // Here every hook has a name.
-            hooks: hooks
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(name, _)| name.clone())
-                .collect(),
+            agents: self.agents(),
+            hooks: self.hooks(),
             mcp_servers: self.servers().into_iter().map(|(name, _)| name).collect(),
-            rules: markdown_in(&self.files.root.join("rules")),
+            rules: self.markdown_in("rules"),
             sidecars: self.sidecars(),
             ..PluginParts::default()
         }
     }
 
-    fn skills(&self) -> Vec<(String, PathBuf)> {
-        let mut places = vec![self.files.root.join("skills")];
+    /// `agents/<name>.md` or `agents/<name>/agent.md`, or the name that is in the file.
+    fn agents(&self) -> Vec<String> {
+        let files = self.markdown_in("agents").into_iter();
+        let files = files.map(|name| (format!("agents/{name}.md"), name));
+        let folders = self.folders_with("agents", "agent.md").into_iter();
+        let folders = folders.map(|name| (format!("agents/{name}/agent.md"), name));
+        let own_name = |file: &str| skill_file::name_in(&self.files.inside(file)?);
+        let agents = files.chain(folders);
+        agents
+            .map(|(file, name)| own_name(&file).unwrap_or(name))
+            .collect()
+    }
+
+    /// Every hook has a name, except in the other format. There the event has to do.
+    fn hooks(&self) -> Vec<String> {
+        let hooks = self.files.json("hooks.json", &RELAXED);
         if !self.is_agent_plugin() {
-            places.extend(self.files.paths(&self.manifest["skills"]));
+            let hooks = hooks.as_object().into_iter().flatten();
+            return hooks.map(|(name, _)| name.clone()).collect();
+        }
+        let events = hooks["hooks"].as_object().into_iter().flatten();
+        events
+            .flat_map(|(event, hooks)| one_or_more(hooks).map(|_| event.clone()))
+            .collect()
+    }
+
+    fn markdown_in(&self, folder: &str) -> Vec<String> {
+        let folder = self.files.inside(folder);
+        folder.map_or_else(Vec::new, |folder| markdown_in(&folder))
+    }
+
+    fn skills(&self) -> Vec<(String, PathBuf)> {
+        let mut found = skill_file::folders_in(&self.files.root.join("skills"));
+        if !self.is_agent_plugin() {
+            for path in self.files.paths(&self.manifest["skills"]) {
+                // Either a skill or a folder with skills.
+                if path.join(skill_file::FILE_NAME).is_file() {
+                    found.push((name_of(&path), path.clone()));
+                }
+                found.extend(skill_file::folders_in(&path));
+            }
         }
         let mut skills: Vec<(String, PathBuf)> = Vec::new();
-        for place in places {
-            for (folder, path) in skill_file::folders_in(&place) {
-                let known = skills.iter().any(|(known, _)| *known == folder);
-                if !known && self.files.allows(&path) {
-                    skills.push((folder, path));
-                }
+        for (folder, path) in found {
+            let known = skills.iter().any(|(known, _)| *known == folder);
+            if !known && self.files.allows(&path) {
+                skills.push((folder, path));
             }
         }
         skills
+    }
+
+    /// The plugin can leave out some of its own skills.
+    fn leaves_out(&self, folder: &str, path: &Path) -> bool {
+        let rules = self.files.json("skills.json", &RELAXED);
+        let excluded = excluded_names(&rules);
+        excluded.iter().any(|name| matches(name, folder, path))
     }
 }

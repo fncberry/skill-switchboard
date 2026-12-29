@@ -146,7 +146,7 @@ fn a_plugin_stays_off_when_all_plugins_are() {
     home.write(CONFIG, config);
     let result = home.switch_plugin(TOOL, "tools", true);
     assert!(
-        matches!(result, Err(ChangeError::OtherRule { file }) if file.ends_with("config.toml"))
+        matches!(result, Err(ChangeError::OtherRule { file, .. }) if file.ends_with("config.toml"))
     );
     assert_eq!(home.read(CONFIG), config);
 }
@@ -160,6 +160,15 @@ fn values_of_the_wrong_kind_are_an_error_in_the_file() {
         "[plugins]\n\"tools@market\" = true\n",
         "[plugins._default]\nenabled = \"no\"\n",
         "plugins = false\n",
+        "[features]\nplugins = \"no\"\n",
+        "skills = 1\n",
+        "[skills]\nbundled = false\n",
+        "[skills.bundled]\nenabled = \"no\"\n",
+        "[skills]\nconfig = [\"a\"]\n",
+        "[skills.config]\nname = \"a\"\nenabled = false\n",
+        "[[skills.config]]\nname = \"a\"\n",
+        "[[skills.config]]\nname = \"a\"\nenabled = \"secret-value\"\n",
+        "[[skills.config]]\npath = 5\nenabled = false\n",
         "[plugins.\"tools@market\"]\nenabled = true\n[plugins.\"tools@market\"]\nenabled = true\n",
     ];
     for config in broken {
@@ -290,6 +299,8 @@ fn everything_that_goes_off_with_a_plugin_is_named() {
     let own = json!({ "mcpServers": { "own": {} }, "hooks": [], "apps": "./other.json" });
     manifest(&home, &folder, own);
     let expected = PluginParts {
+        // An empty list says nothing, so the usual file counts.
+        hooks: names(&["Stop", "Stop"]),
         mcp_servers: names(&["own"]),
         ..PluginParts::default()
     };

@@ -82,7 +82,7 @@ test("two quick clicks on one switch are one change, other switches still work",
 test("a failed change goes back and says why", async () => {
   let answer = () => {};
   const until = new Promise<void>((resolve) => (answer = resolve));
-  const refuse = { kind: "other-rule", file: "~/rules" } as const;
+  const refuse = { kind: "other-rule", file: "~/rules", rule: "off = true" } as const;
   showSwitchable([report({ skills: [skill("a")] })], { refuse, until });
   await userEvent.click(await switchOf("a"));
   expect(await switchOf("a")).not.toBeChecked();

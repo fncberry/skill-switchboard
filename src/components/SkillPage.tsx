@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { Plugin, Skill, ToolId, ToolReport } from "../api";
-import { pluginReason, sourceLabel, useMessages } from "../i18n";
+import { leftOutReason, pluginReason, sourceLabel, useMessages } from "../i18n";
 import {
   canChange,
   type Entry,
@@ -133,7 +133,7 @@ function ToolPart(props: PartProps) {
       {skill.readOnly && (
         <p className="mt-1 text-soft">
           {/* Not all plugins can be switched here, either. */}
-          {(plugin && pluginReason(text, tool, plugin)) ??
+          {(plugin && (pluginReason(text, tool, plugin) ?? leftOutReason(text, tool, plugin, skill))) ??
             text.readOnlyReason[skill.readOnly](skill.plugin ?? "")}
         </p>
       )}

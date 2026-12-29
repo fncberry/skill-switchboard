@@ -250,7 +250,8 @@ fn own_target(places: &Places, file: &Path) -> Result<PathBuf, ChangeError> {
     }
 }
 
-fn read_if_there(file: &Path) -> io::Result<Option<String>> {
+/// `None` if there is no file. A file that cannot be read is an error, and never the same.
+pub fn read_if_there(file: &Path) -> io::Result<Option<String>> {
     match fs::read_to_string(file) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),

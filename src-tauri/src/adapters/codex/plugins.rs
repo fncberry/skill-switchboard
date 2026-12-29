@@ -9,8 +9,8 @@ use semver::Version;
 use serde_json::Value;
 use toml_edit::{Document, Item};
 
-use super::{Rule, find_skills, is_enabled, parse_again, with_slashes};
-use crate::adapters::plugin_files::{PluginFiles, each_hook, folders, name_of};
+use super::{Rule, expect, find_skills, is_enabled, parse_again, with_slashes};
+use crate::adapters::plugin_files::{PluginFiles, each_hook, folders, name_of, one_or_more};
 use crate::adapters::read_skill;
 use crate::config_file::{STRICT, SyntaxError};
 use crate::model::{
@@ -79,21 +79,15 @@ pub fn list(
 
 /// With one value of the wrong kind in here, Codex does not start at all.
 pub fn check(config: &Document<String>) -> Result<(), SyntaxError> {
-    let Some(plugins) = config.get("plugins") else {
-        return Ok(());
-    };
-    let expected = |what: &str, item: &Item| SyntaxError {
-        message: format!("expected {what} in `plugins`"),
-        offset: item.span().map(|span| span.start),
-    };
-    let entries = plugins.as_table_like();
-    for (_, entry) in entries.ok_or_else(|| expected("tables", plugins))?.iter() {
-        let values = entry.as_table_like();
-        let enabled = values.ok_or_else(|| expected("a table", entry))?;
-        match enabled.get("enabled") {
-            Some(value) if !value.is_bool() => return Err(expected("true or false", value)),
-            _ => {}
-        }
+    let feature = config.get("features").and_then(|all| all.get("plugins"));
+    expect(feature, Item::is_bool, "true or false in `features`")?;
+    let plugins = config.get("plugins");
+    expect(plugins, Item::is_table_like, "tables in `plugins`")?;
+    let entries = plugins.and_then(Item::as_table_like);
+    for (_, entry) in entries.into_iter().flat_map(|entries| entries.iter()) {
+        expect(Some(entry), Item::is_table_like, "a table in `plugins`")?;
+        let enabled = entry.get("enabled");
+        expect(enabled, Item::is_bool, "true or false in `plugins`")?;
     }
     Ok(())
 }
@@ -125,9 +119,9 @@ fn with_value(text: &str, key: &str, on: bool, file: &str) -> Result<String, Cha
     new_text.replace_range(place, &value);
 
     if is_on(&parse_again(&new_text)?, key) != on {
-        // `features.plugins` switches them all off.
         return Err(ChangeError::OtherRule {
             file: file.to_string(),
+            rule: Some("[features] plugins = false".to_string()),
         });
     }
     Ok(new_text)
@@ -205,11 +199,14 @@ fn installed(places: &Places, config: Option<&Document<String>>) -> Vec<Installe
 
 /// The version that Codex uses if there are several: `local`, or else the highest.
 fn newest_version(plugin: &Path) -> Option<PathBuf> {
+    // Codex passes over all others, such as "1.0.0 - Copy".
+    let allowed = |letter: char| letter.is_ascii_alphanumeric() || "-_.+".contains(letter);
     let entries = fs::read_dir(plugin).ok()?.flatten();
     entries
-        // Codex passes over links here.
+        // And over links.
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|entry| entry.path())
+        .filter(|path| name_of(path).chars().all(allowed))
         .max_by(|one, other| {
             let (one, other) = (name_of(one), name_of(other));
             let is_local = (one == "local").cmp(&(other == "local"));
@@ -286,27 +283,31 @@ impl Installed {
     }
 
     fn parts(&self) -> PluginParts {
+        let names = |found: Vec<(String, Value)>| found.into_iter().map(|(name, _)| name);
+        if self.agent_plugin {
+            let extension = &self.manifest["extensions"]["com.openai"];
+            let servers = Value::from("mcp.json");
+            return PluginParts {
+                hooks: each_hook(self.files.declared("hooks", &accepted(extension, "hooks"))),
+                mcp_servers: names(self.files.declared("mcpServers", &[&servers])).collect(),
+                ..PluginParts::default()
+            };
+        }
         // What the manifest says replaces the usual file.
         let declared = |key: &str, usual_file: &str| {
             let usual = Value::from(usual_file);
-            let own = Some(&self.manifest[key]).filter(|own| !own.is_null());
-            self.files.declared(key, &[own.unwrap_or(&usual)])
+            let mut own = accepted(&self.manifest, key);
+            if own.is_empty() {
+                own.push(&usual);
+            }
+            self.files.declared(key, &own)
         };
-        let names = |found: Vec<(String, Value)>| found.into_iter().map(|(name, _)| name);
-        let servers = if self.agent_plugin {
-            "mcp.json"
-        } else {
-            ".mcp.json"
-        };
-        let mut parts = PluginParts {
-            mcp_servers: names(declared("mcpServers", servers)).collect(),
+        PluginParts {
+            hooks: each_hook(declared("hooks", "hooks/hooks.json")),
+            mcp_servers: names(declared("mcpServers", ".mcp.json")).collect(),
+            apps: names(declared("apps", ".app.json")).collect(),
             ..PluginParts::default()
-        };
-        if !self.agent_plugin {
-            parts.hooks = each_hook(declared("hooks", "hooks/hooks.json"));
-            parts.apps = names(declared("apps", ".app.json")).collect();
         }
-        parts
     }
 
     fn skills(&self) -> Vec<PathBuf> {
@@ -318,22 +319,45 @@ impl Installed {
                 .filter(|path| self.files.allows(path))
                 .collect();
         }
-        let mut roots = self.files.paths(&self.manifest["skills"]);
-        if roots.is_empty() {
-            roots.push(usual);
-        }
+        let own = accepted(&self.manifest, "skills");
+        let mut roots = if own.is_empty() {
+            vec![usual]
+        } else {
+            let own = own.into_iter().flat_map(|path| self.files.paths(path));
+            own.collect()
+        };
         // Codex makes skills of the commands of a plugin when it installs it.
         roots.extend(self.files.inside(".codex-plugin/migrated-command-skills"));
         let mut skills = Vec::new();
         for root in roots {
+            if !self.files.allows(&root) {
+                continue;
+            }
             if root.join(FILE_NAME).is_file() {
                 skills.push(root.clone());
             }
-            skills.extend(find_skills(&root));
+            skills.extend(find_skills(&root, |folder| self.files.allows(folder)));
         }
-        skills.retain(|path| self.files.allows(path));
         skills.sort();
         skills.dedup();
         skills
     }
+}
+
+/// What a manifest says under this key, without what Codex passes over: paths that do not
+/// start with `./` or that lead out of the plugin, and values of another kind.
+fn accepted<'a>(manifest: &'a Value, key: &str) -> Vec<&'a Value> {
+    let value = &manifest[key];
+    if value.is_array() && !["skills", "hooks"].contains(&key) {
+        return Vec::new();
+    }
+    let is_accepted = |value: &&Value| match value {
+        Value::Object(_) => ["hooks", "mcpServers"].contains(&key),
+        Value::String(path) => path.strip_prefix("./").is_some_and(|path| {
+            let mut folders = path.split(['/', '\\']);
+            !path.is_empty() && folders.all(|folder| folder != "..")
+        }),
+        _ => false,
+    };
+    one_or_more(value).filter(is_accepted).collect()
 }

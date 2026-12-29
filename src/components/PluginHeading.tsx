@@ -95,14 +95,14 @@ export function PluginHeading(props: Props) {
           // Reaches over the whole heading, except for its other two buttons.
           className="min-w-0 truncate rounded-control py-1.5 text-left font-semibold after:absolute after:inset-0"
         >
-          {text.category.plugin(line.title)}
+          {text.category.plugin(line.title, tool)}
         </button>
       </h2>
       <div className="z-1 pl-2">
         {canChange(plugin) ? (
           <Switch
             state={state}
-            labelledBy={`${id}-name ${id}-tool`}
+            labelledBy={`${id}-name`}
             describedBy={`${id}-parts`}
             tabIndex={current ? 0 : -1}
             // A second click has to wait until the first one is saved.
@@ -116,11 +116,6 @@ export function PluginHeading(props: Props) {
         )}
       </div>
       <p id={`${id}-parts`} className="col-span-2 col-start-2 truncate text-note text-soft">
-        {tool && (
-          <>
-            <span id={`${id}-tool`}>{tool}</span> ·{" "}
-          </>
-        )}
         {isOn({ state }) && plugin.missing.length > 0 && (
           <span className="text-bad">{text.notLoaded} · </span>
         )}

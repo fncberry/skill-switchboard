@@ -212,11 +212,12 @@ test("the arrow keys reach a plugin, and Tab its switch", async () => {
 
 test("the tab for all tools has the same headings", async () => {
   const sent = showSwitchable(withTools(), { view: "all" });
-  expect(await screen.findByText(/· 스킬 2 · 명령 1/)).toHaveTextContent(/^Claude Code · 스킬 2/);
-  await userEvent.click(await switchOfPlugin("tools Claude Code"));
+  expect(await screen.findByText(/^스킬 2 · 명령 1/)).toBeVisible();
+  const name = "Claude Code 플러그인 · tools";
+  await userEvent.click(screen.getByRole("switch", { name }));
   expect(sent).toEqual([{ id: "test/plugins/tools", on: false }]);
   expect(await within(await row("review")).findByText("모두 꺼짐")).toBeVisible();
-  await userEvent.click(await heading());
+  await userEvent.click(screen.getByRole("button", { name }));
   // Selected in the tab of its tool as well.
   await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
   expect(page().getByRole("heading", { level: 2, name: "tools" })).toBeVisible();
@@ -245,17 +246,17 @@ const everywhere = (): ToolReport[] =>
 
 test("plugins with the same name in several tools are told apart", async () => {
   const sent = showSwitchable(everywhere(), { view: "all" });
-  expect(await screen.findAllByRole("button", { name: "플러그인 · tools" })).toHaveLength(3);
-  const names = (await list()).getAllByRole("switch").map((one) => one.getAttribute("aria-labelledby"));
-  expect(new Set(names).size).toBe(3);
-  // Each has its own skill below it.
-  const headings = screen.getAllByRole("button", { name: "플러그인 · tools" });
-  const tools = ["claude-code", "antigravity", "codex"];
-  headings.forEach((heading, index) =>
-    expect(heading.closest("section")).toHaveTextContent(`from-${tools[index]}`),
-  );
+  const tools = { "Claude Code": "claude-code", Antigravity: "antigravity", Codex: "codex" };
+  for (const [tool, id] of Object.entries(tools)) {
+    const name = `${tool} 플러그인 · tools`;
+    // Each has its own skill below it.
+    const heading = await screen.findByRole("button", { name });
+    expect(heading.closest("section")).toHaveTextContent(`from-${id}`);
+    expect(screen.getByRole("switch", { name })).toBeChecked();
+    expect(screen.getByRole("button", { name: `${name} 스킬 목록` })).toBeVisible();
+  }
 
-  await userEvent.click(await switchOfPlugin("tools Codex"));
+  await userEvent.click(screen.getByRole("switch", { name: "Codex 플러그인 · tools" }));
   expect(sent).toEqual([{ id: "codex/test/plugins/tools", on: false }]);
   expect(within(await row("from-codex")).getByText("모두 꺼짐")).toBeVisible();
   expect(within(await row("from-antigravity")).getByText("Antigravity에서 켜짐")).toBeVisible();
