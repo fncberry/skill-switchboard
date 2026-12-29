@@ -183,4 +183,4 @@ The requirements and how each tool behaves are described in [docs/SPEC.md](docs/
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The app also contains software by others. Their licenses are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), which is installed with the app.

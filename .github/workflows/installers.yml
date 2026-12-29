@@ -98,6 +98,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev
       - run: npm ci
+      # Once is enough, because the file covers all systems.
+      - if: runner.os == 'Linux'
+        run: npm run licenses -- --check
       # The check workflow only runs on Linux.
       - name: Test on this system
         if: runner.os != 'Linux'

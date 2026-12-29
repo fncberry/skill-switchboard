@@ -21,4 +21,5 @@ Claude Code, Codex, Antigravity의 스킬을 한 화면에서 보고 켜고 끄�
 - `npm run app:demo`: 가짜 임시 홈으로 실행. 개발 중 확인은 이것으로 한다. `broken`, `empty`, `links`, `moved`를 붙이면 설정 파일이 깨진 경우, 도구가 없는 경우, 설정 폴더가 링크인 경우, Codex 폴더를 설정에서 직접 골라야 하는 경우를 본다.
 - `npm test`: 화면 테스트
 - `npm run test:rust`: Rust 테스트
-- `npm run check`: 타입 검사, clippy, 모든 테스트
+- `npm run licenses`: 의존성을 바꾼 뒤 `THIRD-PARTY-LICENSES.txt`를 다시 만든다.
+- `npm run check`: 타입 검사, clippy, 라이선스 고지 검사, 모든 테스트
