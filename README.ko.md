@@ -29,6 +29,8 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 | Ubuntu 24.04 이상, Debian 13 이상 | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
+**macOS용은 자동 테스트만 통과했고, 실제 Mac에서는 아직 확인하지 못했습니다.** macOS든 다른 운영체제든 문제를 발견하면 [Issues](https://github.com/fncberry/skill-switchboard/issues)에 알려 주세요.
+
 **설치 파일에 서명이 없습니다.** 인증서에 해마다 비용이 들기 때문입니다. 그래서 Windows와 macOS가 경고합니다. 경고는 처음 보는 앱이라는 뜻이고, 문제를 찾았다는 뜻은 아닙니다. 위 페이지에서 받은 파일일 때만 계속하세요.
 
 ### Windows

@@ -29,6 +29,8 @@ Download the file for your system from [Releases](https://github.com/fncberry/sk
 | Ubuntu 24.04 or later, Debian 13 or later | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
+**The macOS version has only passed automated tests.** It has not been checked on a real Mac yet. If you find a problem, on macOS or any other system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues).
+
 **The installers are not signed**, because the certificates cost money every year. That is why Windows and macOS warn you. The warning means that they don't know the app, not that they found something in it. Only continue if you downloaded the file from the page above.
 
 ### Windows
