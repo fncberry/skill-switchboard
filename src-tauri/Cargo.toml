@@ -4,6 +4,8 @@ description = "See and switch the agent skills installed for Claude Code, Codex 
 license = "MIT"
 repository = "https://github.com/fncberry/skill-switchboard"
 edition = "2024"
+# For trim-paths below.
+rust-version = "1.101"
 
 [lib]
 # The `_lib` suffix keeps the library and the binary from clashing on Windows.
@@ -46,3 +48,5 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+# Otherwise the program contains folder names of the computer it was built on.
+trim-paths = "object"

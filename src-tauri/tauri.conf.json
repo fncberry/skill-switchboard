@@ -30,10 +30,10 @@
       "nsis",
       "dmg",
       "deb",
-      "rpm",
-      "appimage"
+      "rpm"
     ],
     "publisher": "fncberry",
+    "homepage": "https://github.com/fncberry/skill-switchboard",
     "copyright": "Copyright (c) 2026 fncberry",
     "category": "DeveloperTool",
     "shortDescription": "Switches the skills of Claude Code, Codex and Antigravity on and off",
@@ -46,6 +46,8 @@
     ],
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "languages": [
           "English",
           "Korean"
@@ -53,6 +55,7 @@
       }
     },
     "macOS": {
+      "minimumSystemVersion": "13.3",
       "signingIdentity": "-"
     }
   }
