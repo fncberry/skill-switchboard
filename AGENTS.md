@@ -12,6 +12,7 @@ Claude Code, Codex, Antigravity의 스킬을 한 화면에서 보고 켜고 끄�
 - 네트워크 요청과 사용 기록 수집은 없다.
 - Rust는 얇고 읽기 쉽게. 도구별 차이는 `src-tauri/src/adapters/` 안에만 둔다.
 - 색, 간격, 글자 크기는 `src/styles/tokens.css`에만 둔다. 화면 문구는 `src/i18n/`에 한국어와 영어를 함께 넣는다.
+- 소개 사이트는 `site/`에 있다. main에 push하면 GitHub Pages에 바로 공개된다. 다운로드 링크는 배포할 때 `scripts/site.mjs`가 최신 릴리스로 바꾼다. 외부 요청, 쿠키, 외부 글꼴과 스크립트를 넣지 않는다.
 - 공개될 레포다. 실제 설정, 스킬 내용, PC 경로, 키를 커밋하지 않는다.
 - 단계마다 브랜치에서 작업한다. main 병합과 push는 사용자가 확인한 뒤에 한다.
 

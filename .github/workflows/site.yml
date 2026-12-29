@@ -1,0 +1,59 @@
+# Publishes the folder site/ on GitHub Pages, with links to the files of the newest release.
+# Runs when the site changes on main and when a release is published.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/site.mjs", ".github/workflows/site.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+jobs:
+  # A release runs on its tag, which holds the site as it was then, and GitHub Pages only
+  # takes sites from main. So this starts the workflow again on main.
+  release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref "$MAIN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.event.repository.default_branch }}
+
+  publish:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # One at a time, and a run that has started is allowed to finish.
+    concurrency:
+      group: site
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Link to the newest release
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
+          node scripts/site.mjs "$RUNNER_TEMP/release.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
