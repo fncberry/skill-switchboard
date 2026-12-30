@@ -189,7 +189,7 @@ export type ChangeError =
         | "no-backup";
     }
   | { kind: "needs-plugins" | "needed-by-plugins"; plugins: string[] }
-  | { kind: "other-rule"; file: string }
+  | { kind: "other-rule"; file: string; rule: string | null }
   | { kind: "leads-outside"; target: string }
   | ({ kind: "broken-settings" } & ConfigError)
   | { kind: "failed"; file: string; message: string };
@@ -235,13 +235,19 @@ export const asChangeError = (error: unknown): ChangeError =>
   typeof error === "object" && error !== null && "kind" in error
     ? (error as ChangeError)
     : { kind: "failed", file: "", message: String(error) };
-/** What the system said, or where a link leads. */
-export const detailOf = (error: ChangeError): string | null =>
-  error.kind === "leads-outside"
-    ? error.target
-    : error.kind === "failed"
-      ? `${error.file} ${error.message}`.trim()
-      : null;
+/** What the system or the rule in the way says, or where a link leads. */
+export function detailOf(error: ChangeError): string | null {
+  switch (error.kind) {
+    case "leads-outside":
+      return error.target;
+    case "other-rule":
+      return error.rule;
+    case "failed":
+      return `${error.file} ${error.message}`.trim();
+    default:
+      return null;
+  }
+}
 /** Rust opens the dialog. Resolves to false when it was cancelled, rejects with a FolderError. */
 export const pickFolder = (tool: ToolId) => invoke<boolean>("pick_folder", { tool });
 export const forgetFolder = (tool: ToolId) => invoke<void>("forget_folder", { tool });

@@ -50,10 +50,11 @@ export const ko = {
   },
 
   dateTime: (date: Date) => date.toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "medium" }),
-  lastBackup: (time: string) => `가장 최근 백업: ${time}`,
+  lastBackup: (time: string, files: string) =>
+    `가장 최근 백업: ${time}${files && ` (${files})`}`,
   noBackup: "되돌릴 백업이 아직 없어요. 설정 파일은 바꾸기 직전에 백업해요.",
-  restoreByHand:
-    "설정 파일을 읽을 수 없어서 앱이 되돌리지 않아요. 백업 폴더의 파일을 직접 복사하세요.",
+  restoreByHand: (file: string) =>
+    `${file} 파일을 읽을 수 없어서 앱이 되돌리지 않아요. 고치거나 백업 폴더의 파일을 직접 복사하세요.`,
   restoreLast: "최근 백업으로 되돌리기",
   restoreQuestion: (file: string, time: string) =>
     `${file} 전체를 ${time} 백업으로 되돌릴까요? 그 뒤에 바뀐 내용은 사라져요. 지금 파일은 먼저 백업해요.`,
@@ -104,7 +105,8 @@ export const ko = {
     own: "직접 추가한 스킬",
     anthropic: "Anthropic 제공 스킬",
     account: "claude.ai 계정 스킬",
-    plugin: (name: string) => `플러그인 · ${name}`,
+    /** The tool only in the tab for all of them. */
+    plugin: (name: string, tool?: string) => `${tool ? `${tool} ` : ""}플러그인 · ${name}`,
     system: "Codex 기본 스킬",
   },
   state: {
@@ -118,7 +120,7 @@ export const ko = {
   readOnly: "읽기 전용",
   readOnlyReason: {
     plugin: (plugin: string) =>
-      `플러그인 스킬은 하나씩 끌 수 없어요. 목록에서 ${plugin} 플러그인을 통째로 켜거나 끄세요.`,
+      `플러그인 스킬은 여기서 하나씩 끌 수 없어요. 목록에서 ${plugin} 플러그인을 통째로 켜거나 끄세요.`,
     account: () =>
       "claude.ai 계정에서 동기화된 스킬이에요. claude.ai의 스킬 설정에서 켜거나 끄세요. Anthropic 기본 스킬 일부는 항상 동기화돼요.",
     system: () =>
@@ -134,6 +136,13 @@ export const ko = {
     "shown-only": () =>
       "앱에서 바꿔도 도구가 따르는지 확인되지 않아서 읽기 전용으로 뒀어요. Antigravity 앱의 Plugins > Installed나 CLI의 /plugin에서 켜거나 끄세요.",
   },
+  /** For a skill that is off although its plugin is on. */
+  leftOut: {
+    "claude-code": null,
+    antigravity: "플러그인이 자기 skills.json에서 이 스킬을 빼 두었어요.",
+    codex:
+      "플러그인은 켜져 있어요. Codex의 config.toml에 있는 [[skills.config]] 규칙이 이 스킬을 끄고 있어요. 바꾸려면 그 규칙을 고치세요.",
+  } as Record<ToolId, string | null>,
   problem: {
     unreadable: "SKILL.md를 읽을 수 없어요.",
     "missing-frontmatter": "SKILL.md 맨 위에 ---로 감싼 정보가 없어요.",

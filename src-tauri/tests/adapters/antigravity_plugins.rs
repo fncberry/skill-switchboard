@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use skill_switchboard_lib::adapters::{self, Change, Item, make, restore};
+use skill_switchboard_lib::backups;
 use skill_switchboard_lib::model::{ChangeError, PluginParts, ReadOnly, SkillState, ToolId};
 
 use crate::home::FakeHome;
@@ -256,7 +257,7 @@ fn a_rule_in_plugins_json_wins() {
         let result = home.switch_plugin(TOOL, folder, true);
         // The file to look at is not the one with the switch.
         assert!(
-            matches!(result, Err(ChangeError::OtherRule { file }) if file.ends_with("plugins.json"))
+            matches!(result, Err(ChangeError::OtherRule { file, .. }) if file.ends_with("plugins.json"))
         );
     }
     assert!(!home.path(CONFIG).exists());
@@ -390,4 +391,162 @@ fn files_that_were_changed_together_go_back_together() {
     restore(&home.places, TOOL).unwrap();
     assert_eq!(home.read(CONFIG), config);
     assert_eq!(home.find(TOOL, "mine").state, SkillState::On);
+}
+
+/// What was changed last cannot go back, and nothing else may go back in its place.
+#[test]
+fn a_broken_file_is_not_passed_over_for_the_other_one() {
+    let breaking: [&[u8]; 2] = [b"{ broken", b"\xff\xfe{\0}\0"];
+    for broken in breaking {
+        let home = FakeHome::new();
+        home.skill(".gemini/config/skills/mine");
+        install(&home, "tools");
+        home.switch(TOOL, "mine", false).unwrap();
+        home.switch_plugin(TOOL, "tools", false).unwrap();
+        let skills = home.read(SKILLS);
+
+        std::fs::write(home.path(CONFIG), broken).unwrap();
+        let report = home.report(TOOL);
+        assert_eq!(report.last_backup, None);
+        assert_eq!(report.config_errors.len(), 1);
+        assert!(restore(&home.places, TOOL).is_err());
+        assert_eq!(home.read(SKILLS), skills);
+        assert_eq!(std::fs::read(home.path(CONFIG)).unwrap(), broken);
+
+        // The other way round, the broken one does not matter.
+        home.switch(TOOL, "mine", true).unwrap();
+        let last = home.report(TOOL).last_backup.unwrap();
+        assert!(last.files[0].ends_with("skills.json"));
+        restore(&home.places, TOOL).unwrap();
+        assert_eq!(home.read(SKILLS), skills);
+        assert_eq!(std::fs::read(home.path(CONFIG)).unwrap(), broken);
+    }
+}
+
+#[test]
+fn each_of_the_two_files_keeps_its_own_original() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/mine");
+    install(&home, "tools");
+    let texts = [(SKILLS, "{ \"entries\": [], }\n"), (CONFIG, "{}")];
+    for (file, text) in texts {
+        home.write(file, text);
+    }
+    for step in 0..12 {
+        home.switch(TOOL, "mine", step % 2 == 1).unwrap();
+        home.switch_plugin(TOOL, "tools", step % 2 == 1).unwrap();
+    }
+    for (file, text) in texts {
+        let folder = backups::folder_for(&home.places, &home.path(file));
+        let original = std::fs::read_to_string(folder.join("original.json"));
+        assert_eq!(original.unwrap(), text, "{file}");
+        assert_eq!(backups::list(&folder).len(), 10, "{file}");
+    }
+}
+
+/// These are the other ways in which a plugin asks for something.
+#[test]
+fn a_plugin_with_sidecars_that_ask_for_more_is_not_switched_on() {
+    let asks = [
+        (
+            "sidecars/worker/sidecar.json",
+            r#"{ "agentPermissions": {} }"#,
+        ),
+        ("sidecars/worker/sidecar.json", r#"{ "arguments": [] }"#),
+        ("sidecars.json", "{}"),
+    ];
+    for (file, text) in asks {
+        let home = FakeHome::new();
+        install(&home, "tools");
+        home.write(&format!("{PLUGINS}/tools/{file}"), text);
+        home.write(
+            CONFIG,
+            r#"{ "plugins": { "tools": { "enabled": false } } }"#,
+        );
+        let plugin = home.find_plugin(TOOL, "tools");
+        assert_eq!(plugin.read_only, Some(ReadOnly::NeedsSetup), "{text}");
+        let result = home.switch_plugin(TOOL, "tools", true);
+        assert_eq!(result, Err(ChangeError::ReadOnly), "{text}");
+    }
+}
+
+#[test]
+fn a_plugin_can_leave_out_one_of_its_own_skills() {
+    let home = FakeHome::new();
+    manifest(&home, "tools", json!({}));
+    for skill in ["a", "b", "c"] {
+        home.skill(&format!("{PLUGINS}/tools/skills/{skill}"));
+    }
+    let rules = r#"{ "exclude": ["a", "skills/b"], } // fine here"#;
+    home.write(&format!("{PLUGINS}/tools/skills.json"), rules);
+    let states = ["a", "b", "c"].map(|skill| home.find(TOOL, skill).state);
+    assert_eq!(states, [SkillState::Off, SkillState::Off, SkillState::On]);
+    assert_eq!(home.find_plugin(TOOL, "tools").state, SkillState::On);
+}
+
+/// Nothing outside the plugin is read, whatever is linked in it.
+#[test]
+fn a_plugin_names_its_parts_itself_and_cannot_lead_out() {
+    let home = FakeHome::new();
+    let folder = format!("{PLUGINS}/tools");
+    // One of these is a skill itself, the other one a folder with skills.
+    manifest(&home, "tools", json!({ "skills": ["./single", "./more"] }));
+    home.skill(&format!("{folder}/single"));
+    home.skill(&format!("{folder}/more/b"));
+    let named = "---\nname: reviewer\n---\nChecks";
+    home.write(&format!("{folder}/agents/one.md"), named);
+    home.write(&format!("{folder}/agents/two/agent.md"), "No name");
+    let report = home.report(TOOL);
+    let skills: Vec<_> = report.skills.iter().map(|skill| &skill.folder).collect();
+    assert_eq!(skills, ["b", "single"]);
+    assert_eq!(report.plugins[0].parts.agents, names(&["reviewer", "two"]));
+
+    home.skill("elsewhere/secret");
+    home.write("elsewhere/secret.md", "Not for this app");
+    install(&home, "linked");
+    for place in ["agents", "rules", "skills/more"] {
+        home.link(&format!("{PLUGINS}/linked/{place}"), "elsewhere");
+    }
+    home.link(
+        &format!("{PLUGINS}/linked/skills/secret"),
+        "elsewhere/secret",
+    );
+    let plugin = home.find_plugin(TOOL, "linked");
+    assert_eq!(plugin.parts, PluginParts::default());
+    let skills = home.report(TOOL).skills.into_iter();
+    let skills = skills.filter(|skill| skill.plugin.as_deref() == Some("linked"));
+    let skills: Vec<_> = skills.map(|skill| skill.folder).collect();
+    assert_eq!(skills, ["linked-skill"]);
+}
+
+/// The format of agent-plugins.org has other places and other hooks.
+#[test]
+fn a_plugin_in_the_other_format_is_read_by_its_own_rules() {
+    let home = FakeHome::new();
+    let folder = format!("{PLUGINS}/tools");
+    let schema = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+    let own = json!({ "$schema": schema, "name": "tools", "skills": "./more" });
+    manifest(&home, "tools", own);
+    home.skill(&format!("{folder}/skills/a"));
+    home.skill(&format!("{folder}/more/b"));
+    let files = [
+        (
+            "hooks.json",
+            json!({ "hooks": { "Stop": [{}], "PreToolUse": [{}, {}] } }),
+        ),
+        ("mcp.json", json!({ "mcpServers": { "right": {} } })),
+        ("mcp_config.json", json!({ "mcpServers": { "wrong": {} } })),
+    ];
+    for (file, content) in files {
+        home.write(&format!("{folder}/{file}"), &content.to_string());
+    }
+    let report = home.report(TOOL);
+    assert_eq!(report.skills.len(), 1);
+    assert_eq!(report.skills[0].folder, "a");
+    let expected = PluginParts {
+        hooks: names(&["PreToolUse", "PreToolUse", "Stop"]),
+        mcp_servers: names(&["right"]),
+        ..PluginParts::default()
+    };
+    assert_eq!(report.plugins[0].parts, expected);
 }

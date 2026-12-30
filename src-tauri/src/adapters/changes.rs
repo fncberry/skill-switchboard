@@ -1,7 +1,6 @@
 //! Switches skills and plugins, and goes back to a backup. However much is switched at
 //! once, every settings file is written a single time.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -10,7 +9,7 @@ use crate::backups::{self, Backup};
 use crate::config_file::{describe, without_bom};
 use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, SkillState, ToolId, ToolReport};
 use crate::paths::Places;
-use crate::safe_write::{Edit, Stopped, change_files, check_files};
+use crate::safe_write::{Edit, Stopped, change_files, check_files, read_if_there};
 
 /// A skill or plugin from `list`, and whether it should be on.
 #[derive(Clone, Copy)]
@@ -241,19 +240,21 @@ impl Edit for Older<'_> {
 /// What `restore` brings back: the newest version of the settings that differs from the
 /// current one. A backup made just before a failed change, for example, would bring
 /// nothing back. With two files, both of them if they were last changed together.
+///
+/// A file that cannot be read counts, too. If it was changed last, the other file must not
+/// go back in its place. It is not replaced either: see `readable`.
 pub fn last_backup<'a>(adapter: &dyn ToolAdapter, places: &'a Places) -> Vec<Older<'a>> {
     let mut found: Vec<Older> = adapter
         .files(places)
         .into_iter()
         .filter_map(|(kind, file)| {
-            let current = fs::read_to_string(&file).ok();
+            let current = read_if_there(&file).ok();
+            let nothing_set = || backups::nothing_set(&file).to_string();
+            let current = current.map(|text| text.unwrap_or_else(nothing_set));
             let works = |text: &str| adapter.check(kind, without_bom(text)).is_ok();
-            // A broken file is never replaced. See `readable`.
-            if current.as_deref().is_some_and(|text| !works(text)) {
-                return None;
-            }
-            let current = current.as_deref().unwrap_or(backups::nothing_set(&file));
-            let backup = backups::newest(places, &file, |text| text != current && works(text))?;
+            let backup = backups::newest(places, &file, |text| {
+                current.as_deref() != Some(text) && works(text)
+            })?;
             Some(Older {
                 places,
                 tool: adapter.id(),

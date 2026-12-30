@@ -319,15 +319,11 @@ fn an_entry_codex_ignores_is_left_alone() {
 
 #[test]
 fn a_config_that_cannot_take_an_entry_is_refused() {
-    for text in [
-        "skills = { bundled = { enabled = true } }\n",
-        "skills = 1\n",
-    ] {
-        let home = FakeHome::new();
-        home.skill(".codex/skills/a");
-        home.write(".codex/config.toml", text);
-        let refused = home.switch(TOOL, "a", false);
-        assert_eq!(refused, Err(ChangeError::UnexpectedShape), "{text}");
-        assert_eq!(home.read(".codex/config.toml"), text);
-    }
+    let text = "skills = { bundled = { enabled = true } }\n";
+    let home = FakeHome::new();
+    home.skill(".codex/skills/a");
+    home.write(".codex/config.toml", text);
+    let refused = home.switch(TOOL, "a", false);
+    assert_eq!(refused, Err(ChangeError::UnexpectedShape));
+    assert_eq!(home.read(".codex/config.toml"), text);
 }

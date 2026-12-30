@@ -158,7 +158,10 @@ fn switched(text: &str, skill: &Skill, on: bool, file: &str) -> Result<String, C
         } else {
             exclude.append(json!(skill.folder.as_str()));
         }
+        // Not if the user has a comment in there.
+        let has_comment = exclude.children().iter().any(CstNode::is_comment);
         if exclude.elements().is_empty()
+            && !has_comment
             && let Some(empty) = manifest.get("exclude")
         {
             empty.remove();
@@ -176,7 +179,10 @@ fn switched(text: &str, skill: &Skill, on: bool, file: &str) -> Result<String, C
     };
     match (on, skill.paths.iter().all(hidden)) {
         // A path pattern the user wrote still hides it.
-        (true, true) => Err(ChangeError::OtherRule { file: file.into() }),
+        (true, true) => Err(ChangeError::OtherRule {
+            file: file.into(),
+            rule: None,
+        }),
         (false, false) => Err(ChangeError::UnexpectedShape),
         _ => Ok(new_text),
     }

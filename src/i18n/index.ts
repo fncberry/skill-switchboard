@@ -44,6 +44,12 @@ export function presetProblem(text: Messages, error: PresetError): string {
   return [reason, detailOf(error.error)].filter(Boolean).join(" ");
 }
 
+/** Why a skill is off although its plugin is on. Null if it is not like that. */
+export const leftOutReason = (text: Messages, tool: ToolId, plugin: Plugin, skill: Skill) =>
+  plugin.state === "on" && plugin.missing.length === 0 && skill.state === "off"
+    ? text.leftOut[tool]
+    : null;
+
 export type { Messages };
 export const MessagesContext = createContext<Messages>(en);
 export const useMessages = () => useContext(MessagesContext);

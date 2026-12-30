@@ -52,10 +52,10 @@ export const en: Messages = {
   },
 
   dateTime: (date) => date.toLocaleString("en", { dateStyle: "medium", timeStyle: "medium" }),
-  lastBackup: (time) => `Last backup: ${time}`,
+  lastBackup: (time, files) => `Last backup: ${time}${files && ` (${files})`}`,
   noBackup: "No backup to go back to yet. A settings file is backed up right before it changes.",
-  restoreByHand:
-    "The settings file can't be read, so the app will not replace it. Copy a file from the backup folder yourself.",
+  restoreByHand: (file) =>
+    `${file} can't be read, so the app will not replace it. Fix it, or copy a file from the backup folder yourself.`,
   restoreLast: "Restore last backup",
   restoreQuestion: (file, time) =>
     `Bring all of ${file} back to the backup from ${time}? Later changes will be gone. The current file is backed up first.`,
@@ -85,7 +85,7 @@ export const en: Messages = {
     "Project settings override these global ones. The /skills menu in Claude Code saves to project settings too.",
   antigravityNote:
     "Turning skills off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project skill with the same name is hidden as well.",
-  configError: (file) => `${file} could not be read, so it is unknown which skills are on.`,
+  configError: (file) => `${file} could not be read, so it is unknown what is on.`,
   configErrorNear: (line, column) => `The problem is near line ${line}, character ${column}.`,
   configErrorDetails: "Original error",
   showFile: "Show file",
@@ -104,7 +104,7 @@ export const en: Messages = {
     own: "Added by you",
     anthropic: "From Anthropic",
     account: "claude.ai account",
-    plugin: (name) => `Plugin · ${name}`,
+    plugin: (name, tool) => `${tool ? `${tool} plugin` : "Plugin"} · ${name}`,
     system: "Built into Codex",
   },
   state: {
@@ -118,7 +118,7 @@ export const en: Messages = {
   readOnly: "Read-only",
   readOnlyReason: {
     plugin: (plugin) =>
-      `Plugin skills can't be switched one by one. Turn the whole plugin ${plugin} on or off in the list.`,
+      `Plugin skills can't be switched one by one here. Turn the whole plugin ${plugin} on or off in the list.`,
     account: () =>
       "Synced from your claude.ai account. Switch it in your skill settings on claude.ai. Some of Anthropic's own skills always sync.",
     system: () =>
@@ -128,11 +128,17 @@ export const en: Messages = {
     "not-loaded": () =>
       "The tool does not load this skill, so it can't be switched. Fix its SKILL.md and refresh.",
     "broken-settings": () =>
-      "The settings file can't be read, so nothing can be changed. Fix the file and refresh.",
+      "The settings file can't be read, so this can't be changed. Fix the file and refresh.",
     "needs-setup": () =>
       "Before this plugin can be on, Antigravity needs you to fill something in or to agree to something. Turning it on here would skip that step, so the app does not. Turn it on in the Antigravity app under Plugins > Installed, or with /plugin in the CLI.",
     "shown-only": () =>
       "It is read-only, because it could not be checked that the tool follows a change made here. Switch it in the Antigravity app under Plugins > Installed, or with /plugin in the CLI.",
+  },
+  leftOut: {
+    "claude-code": null,
+    antigravity: "The plugin itself leaves this skill out in its skills.json.",
+    codex:
+      "The plugin is on. A [[skills.config]] rule in the config.toml of Codex keeps this skill off. Change it there.",
   },
   problem: {
     unreadable: "SKILL.md can't be read.",

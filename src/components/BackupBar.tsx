@@ -17,7 +17,7 @@ export function BackupBar({ report, busy, onRestore }: Props) {
   const [asking, setAsking] = useState(false);
   const [openFailed, setOpenFailed] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
-  const { lastBackup, configErrors } = report;
+  const { lastBackup, configErrors, settingsFiles } = report;
   const time = lastBackup && text.dateTime(new Date(lastBackup.time));
 
   // The button with the focus goes away, so the focus has to go somewhere.
@@ -44,11 +44,20 @@ export function BackupBar({ report, busy, onRestore }: Props) {
   return (
     <Bar>
       <p className="min-w-36 flex-1">
-        {time
-          ? text.lastBackup(time)
-          : configErrors.length > 0
-            ? text.restoreByHand
-            : text.noBackup}
+        {lastBackup && time
+          ? text.lastBackup(
+              time,
+              // Which one is only a question for a tool with two of them.
+              settingsFiles.skills === settingsFiles.plugins
+                ? ""
+                : lastBackup.files.map((file) => file.split(/[\\/]/).pop()).join(", "),
+            )
+          : configErrors.length === 0 && text.noBackup}
+        {configErrors.map(({ file }) => (
+          <span key={file} className="block">
+            {text.restoreByHand(file)}
+          </span>
+        ))}
         {openFailed && <span role="alert"> {text.openBackupsFailed}</span>}
       </p>
       <div className="ml-auto flex flex-wrap gap-2">

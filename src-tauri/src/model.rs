@@ -279,6 +279,8 @@ pub enum ChangeError {
     /// A rule the user wrote in this file still applies, and we do not touch those.
     OtherRule {
         file: String,
+        /// What it says, if that is always the same.
+        rule: Option<String>,
     },
     /// The plugin does not load, because these plugins are off or missing.
     NeedsPlugins {

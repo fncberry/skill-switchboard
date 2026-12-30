@@ -158,7 +158,15 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
         .sort_by_cached_key(|skill| (skill.name.to_lowercase(), skill.id.clone()));
     let (folder, folder_source) = places.folder(adapter.id());
     let shown = |kind| places.display(&adapter.settings_file(places, kind));
-    let backups = changes::last_backup(adapter, places);
+    let mut backups = changes::last_backup(adapter, places);
+    let is_broken = |file: &PathBuf| {
+        let file = places.display(file);
+        listing.config_errors.iter().any(|error| error.file == file)
+    };
+    if backups.iter().any(|older| is_broken(&older.file)) {
+        // The user has to repair that file first.
+        backups.clear();
+    }
     ToolReport {
         tool: adapter.id(),
         installed,

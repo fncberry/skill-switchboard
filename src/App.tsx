@@ -132,7 +132,9 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     startOver();
     if (await skills.restore(report)) {
       setRestored(report.tool);
-      changed(report, report.plugins.length > 0, text.restored);
+      const files = report.lastBackup?.files ?? [];
+      const plugins = report.plugins.length > 0 && files.includes(report.settingsFiles.plugins);
+      changed(report, plugins, text.restored);
     }
   };
 
@@ -311,6 +313,8 @@ export function App({ initialView = "all" }: { initialView?: View }) {
       current && hasPlugin(current)
         ? canChange(current.plugin) && text.pluginNote[current.report.tool]
         : report &&
+          // These are about the skills of the user.
+          !current?.skills[0].plugin &&
           { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
             report.tool
           ];
