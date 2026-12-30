@@ -1,7 +1,7 @@
 //! A settings file can hold keys. People send what the app says about a broken file to
 //! others, so none of it may repeat a piece of the file.
 
-use skill_switchboard_lib::adapters::{all, overview, restore};
+use skill_switchboard_lib::adapters::{Change, Item, make, overview, restore, switch};
 use skill_switchboard_lib::config_file::{RELAXED, STRICT, SyntaxError, parse_json, parse_toml};
 use skill_switchboard_lib::model::{ChangeError, ToolId};
 
@@ -73,16 +73,20 @@ fn nothing_the_window_gets_repeats_a_broken_file() {
             home.write(settings, &broken);
             let lists = overview(&home.places);
             let report = lists.tools.iter().find(|report| report.tool == tool);
-            let error = report.unwrap().config_error.as_ref();
+            let error = report.unwrap().config_errors.first();
             let error = error.unwrap_or_else(|| panic!("{broken:?} was read"));
             assert!(!error.message.is_empty() && error.position.is_some());
             assert_no_key(&serde_json::to_string(&lists).unwrap(), &broken);
 
             // As if the file broke after the list was read, just before the change.
-            let adapter = all().into_iter().find(|one| one.id() == tool).unwrap();
+            let change = Change {
+                item: Item::Skill(&skill),
+                on: false,
+            };
+            let make = make(&home.places, &[(tool, vec![change])], &mut Vec::new());
             let answers = [
                 home.switch(tool, "a", false),
-                adapter.switch(&home.places, &skill, false),
+                make.map_err(|stopped| stopped.refusal.error),
                 restore(&home.places, tool),
             ];
             for answer in answers {
@@ -91,6 +95,29 @@ fn nothing_the_window_gets_repeats_a_broken_file() {
                 assert_no_key(&serde_json::to_string(&error).unwrap(), &broken);
             }
         }
+    }
+}
+
+/// Antigravity keeps what plugins need, such as keys, in the file with their switches.
+#[test]
+fn a_broken_file_with_plugins_is_not_repeated_either() {
+    let wrong_kinds = [
+        r#"{"plugins": {"a": {"enabled": "KEY"}}}"#,
+        r#"{"plugins": {"a": "KEY"}}"#,
+        r#"{"plugins": "KEY"}"#,
+        r#"{"plugins": {}, "KEY": 1, "KEY": 2}"#,
+    ];
+    for text in BROKEN_JSON.iter().chain(&wrong_kinds) {
+        let home = FakeHome::new();
+        home.write(".gemini/config/plugins/a/plugin.json", "{}");
+        let broken = text.replace("KEY", KEY);
+        home.write(".gemini/config/config.json", &broken);
+        let lists = overview(&home.places);
+        assert_eq!(lists.tools[1].config_errors.len(), 1, "{broken}");
+        assert_no_key(&serde_json::to_string(&lists).unwrap(), &broken);
+        let error = switch(&home.places, "antigravity/plugins/a", false).unwrap_err();
+        assert!(matches!(error, ChangeError::BrokenSettings(_)));
+        assert_no_key(&serde_json::to_string(&error).unwrap(), &broken);
     }
 }
 

@@ -42,7 +42,7 @@ fn a_broken_settings_file_is_reported_and_no_state_is_guessed() {
     home.skill(".claude/skills/a");
     home.write(".claude/settings.json", r#"{"skillOverrides": {"a": "off""#);
 
-    let error = home.report(TOOL).config_error.unwrap();
+    let error = home.config_error(TOOL).unwrap();
     assert_eq!(error.file.replace('\\', "/"), "~/.claude/settings.json");
     let position = error.position.unwrap();
     // The file ends too early, right after its 30th letter.
@@ -55,7 +55,7 @@ fn a_blank_settings_file_is_fine() {
     let home = FakeHome::new();
     home.skill(".claude/skills/a");
     home.write(".claude/settings.json", " \n");
-    assert_eq!(home.report(TOOL).config_error, None);
+    assert_eq!(home.config_error(TOOL), None);
     assert_eq!(home.find(TOOL, "a").state, SkillState::On);
 }
 
@@ -278,7 +278,7 @@ fn an_error_position_counts_letters_not_bytes() {
     let home = FakeHome::new();
     home.folder(".claude");
     home.write(".claude/settings.json", "{\n  \"한글\": oops\n}");
-    let position = home.report(TOOL).config_error.unwrap().position.unwrap();
+    let position = home.config_error(TOOL).unwrap().position.unwrap();
     assert_eq!((position.line, position.column), (2, 9));
 }
 
@@ -288,7 +288,7 @@ fn comments_are_an_error_like_in_claude_code() {
     home.skill(".claude/skills/a");
     for settings in ["{ // note\n}", r#"{"skillOverrides": {"a": "off",}}"#] {
         home.write(".claude/settings.json", settings);
-        assert!(home.report(TOOL).config_error.is_some(), "{settings}");
+        assert!(home.config_error(TOOL).is_some(), "{settings}");
         let skill = home.find(TOOL, "a");
         assert_eq!(skill.read_only, Some(ReadOnly::BrokenSettings));
     }

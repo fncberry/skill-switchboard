@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import type { Plugin, ToolReport } from "./api";
+import type { Plugin, Skill, ToolReport } from "./api";
 import {
   list,
   page,
@@ -20,6 +20,9 @@ const PARTS = {
   hooks: ["PostToolUse", "Stop"],
   mcpServers: ["files"],
   lspServers: [],
+  apps: [],
+  rules: [],
+  sidecars: [],
 };
 
 /** One skill of the user, and the plugin "tools" with two. */
@@ -209,10 +212,12 @@ test("the arrow keys reach a plugin, and Tab its switch", async () => {
 
 test("the tab for all tools has the same headings", async () => {
   const sent = showSwitchable(withTools(), { view: "all" });
-  await userEvent.click(await switchOfPlugin());
+  expect(await screen.findByText(/^스킬 2 · 명령 1/)).toBeVisible();
+  const name = "플러그인 · tools Claude Code";
+  await userEvent.click(screen.getByRole("switch", { name }));
   expect(sent).toEqual([{ id: "test/plugins/tools", on: false }]);
   expect(await within(await row("review")).findByText("모두 꺼짐")).toBeVisible();
-  await userEvent.click(await heading());
+  await userEvent.click(screen.getByRole("button", { name }));
   // Selected in the tab of its tool as well.
   await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
   expect(page().getByRole("heading", { level: 2, name: "tools" })).toBeVisible();
@@ -220,8 +225,152 @@ test("the tab for all tools has the same headings", async () => {
 
 test("restoring settings can switch plugins as well", async () => {
   const [claude] = withTools();
-  showSwitchable([{ ...claude, lastBackup: "2026-06-15T12:00:00.000000Z" }]);
+  showSwitchable([{ ...claude, lastBackup: { time: "2026-06-15T12:00:00.000000Z", files: ["~/settings"] } }]);
   await userEvent.click(await screen.findByRole("button", { name: "최근 백업으로 되돌리기" }));
   await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
   expect(await page().findByText(NOTICE)).toBeVisible();
+});
+
+/** The same name in every tool, with a skill of its own. */
+const everywhere = (): ToolReport[] =>
+  (["claude-code", "antigravity", "codex"] as const).map((tool) => {
+    const from = (item: { id: string }) => ({ id: `${tool}/${item.id}` });
+    const own = skillOf("tools", `from-${tool}`);
+    const tools = plugin("tools");
+    return report({
+      tool,
+      skills: [{ ...own, ...from(own) }],
+      plugins: [{ ...tools, ...from(tools) }],
+    });
+  });
+
+test("no hidden text is next to a name that can be cut off", async () => {
+  showSwitchable(everywhere(), { view: "all" });
+  // It would not be cut off with the name, and make the list scroll sideways. The tool is
+  // read out from the second line instead.
+  const heading = await screen.findByRole("button", { name: "플러그인 · tools Codex" });
+  expect(heading.textContent).toBe("플러그인 · tools");
+  expect(document.querySelectorAll(".truncate .sr-only")).toHaveLength(0);
+});
+
+test("plugins with the same name in several tools are told apart", async () => {
+  const sent = showSwitchable(everywhere(), { view: "all" });
+  const tools = { "Claude Code": "claude-code", Antigravity: "antigravity", Codex: "codex" };
+  for (const [tool, id] of Object.entries(tools)) {
+    const name = `플러그인 · tools ${tool}`;
+    // Each has its own skill below it.
+    const heading = await screen.findByRole("button", { name });
+    expect(heading.closest("section")).toHaveTextContent(`from-${id}`);
+    expect(screen.getByRole("switch", { name })).toBeChecked();
+    expect(screen.getByRole("button", { name: `${name} 스킬 목록` })).toBeVisible();
+  }
+
+  await userEvent.click(screen.getByRole("switch", { name: "플러그인 · tools Codex" }));
+  expect(sent).toEqual([{ id: "codex/test/plugins/tools", on: false }]);
+  expect(within(await row("from-codex")).getByText("모두 꺼짐")).toBeVisible();
+  expect(within(await row("from-antigravity")).getByText("Antigravity에서 켜짐")).toBeVisible();
+});
+
+test("every tool says when it follows, and what else can switch the plugin", async () => {
+  showSwitchable(everywhere());
+  const says = {
+    Antigravity: ["새 대화부터 적용돼요", /프로젝트 플러그인도 함께 꺼져요/],
+    Codex: ["Codex를 재시작해야 적용돼요", /신뢰한 프로젝트의 \.codex\/config\.toml/],
+  } as const;
+  for (const [tool, [notice, note]] of Object.entries(says)) {
+    await userEvent.click(await screen.findByRole("tab", { name: tool }));
+    await userEvent.click(await heading());
+    expect(page().getByText(note)).toBeVisible();
+    await userEvent.click(await switchOfPlugin());
+    expect(await page().findByText(new RegExp(notice))).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(notice);
+  }
+  // In the tab for all tools each notice is closed by itself.
+  await userEvent.click(screen.getByRole("tab", { name: "전체" }));
+  const [first] = page().getAllByRole("button", { name: "닫기" });
+  await userEvent.click(first);
+  expect(page().queryByText(/새 대화부터/)).toBeNull();
+  expect(page().getByText(/Codex를 재시작/)).toBeVisible();
+});
+
+test("a plugin that needs something from the user first says where to do that", async () => {
+  const [, antigravity] = everywhere();
+  const waiting = plugin("tools", { state: "off", readOnly: "needs-setup" });
+  showSwitchable([{ ...antigravity, plugins: [waiting] }], { view: "antigravity" });
+  await userEvent.click(await heading());
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(page().getByText(/그 단계를 건너뛰기 때문에 켜지 않아요/)).toBeVisible();
+  expect(page().getByText(/Plugins > Installed나 CLI의 \/plugin/)).toBeVisible();
+});
+
+test("a plugin of the ChatGPT account is not mistaken for one of claude.ai", async () => {
+  const [, , codex] = everywhere();
+  const theirs = plugin("tools", {
+    state: "unknown",
+    readOnly: "account",
+    parts: { ...PARTS, apps: ["mail"], rules: ["style"], sidecars: ["worker"] },
+  });
+  showSwitchable([{ ...codex, plugins: [theirs] }], { view: "codex" });
+  expect(await screen.findByText(/ · 앱 1 · 규칙 1 · 사이드카 1$/)).toBeVisible();
+  await userEvent.click(await heading());
+  expect(page().getByText("알 수 없음")).toBeVisible();
+  expect(page().getByText(/ChatGPT 계정에 설치한 플러그인이에요/)).toBeVisible();
+  // What another setting does to a switch is of no use without a switch.
+  expect(page().queryByText(/신뢰한 프로젝트의/)).toBeNull();
+  expect(page().queryByText(/claude\.ai/)).toBeNull();
+});
+
+test("a skill that is off although its plugin is on says which rule does that", async () => {
+  const [, antigravity, codex] = everywhere().map(({ skills, ...rest }) => ({
+    ...rest,
+    skills: skills.map((skill): Skill => ({ ...skill, state: "off" })),
+  }));
+  showSwitchable([antigravity, codex], { view: "all" });
+  await select("from-codex");
+  expect(page().getByText(/\[\[skills\.config\]\] 규칙이 이 스킬을 끄고 있어요/)).toBeVisible();
+  await select("from-antigravity");
+  expect(page().getByText(/자기 skills\.json에서 이 스킬을 빼 두었어요/)).toBeVisible();
+  // With the plugin off, the plugin is the reason.
+  await userEvent.click(screen.getByRole("switch", { name: "플러그인 · tools Antigravity" }));
+  expect(await page().findByText(/목록에서 tools 플러그인을 통째로/)).toBeVisible();
+  expect(page().queryByText(/자기 skills\.json/)).toBeNull();
+});
+
+/** Antigravity keeps skills and plugins in two files. */
+const twoFiles = (changes: Partial<ToolReport>): ToolReport[] => {
+  const [, antigravity] = everywhere();
+  const settingsFiles = { skills: "~/config/skills.json", plugins: "~/config/config.json" };
+  const skills = [skill("mine"), ...antigravity.skills];
+  return [{ ...antigravity, skills, settingsFiles, ...changes }];
+};
+const TIME = "2026-06-15T12:00:00.000000Z";
+
+test("what is said about the skills of the user is not said about those of a plugin", async () => {
+  showSwitchable(twoFiles({}), { view: "antigravity" });
+  await select("mine");
+  const note = /VS Code 확장은 아직 확인하지 않았어요/;
+  expect(page().getByText(note)).toBeVisible();
+  await select("from-antigravity");
+  expect(page().queryByText(note)).toBeNull();
+});
+
+test("after restoring only the file with the skills, nothing is said about plugins", async () => {
+  const lastBackup = { time: TIME, files: ["~/config/skills.json"] };
+  showSwitchable(twoFiles({ lastBackup }), { view: "antigravity" });
+  // Which of the two files it is about.
+  expect(await screen.findByText(/^가장 최근 백업: .*\(skills\.json\)$/)).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "최근 백업으로 되돌리기" }));
+  await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+  expect(await page().findByText(/^설정 파일을 되돌렸어요/)).toBeVisible();
+  expect(page().queryByText(/새 대화부터/)).toBeNull();
+});
+
+test("a broken file does not hide the backup of the other one", async () => {
+  const lastBackup = { time: TIME, files: ["~/config/skills.json"] };
+  const configErrors = [
+    { file: "~/config/config.json", message: "expected a comma", position: null },
+  ];
+  showSwitchable(twoFiles({ lastBackup, configErrors }), { view: "antigravity" });
+  expect(await screen.findByRole("button", { name: "최근 백업으로 되돌리기" })).toBeVisible();
+  expect(screen.getByText(/^~\/config\/config\.json 파일을 .* 앱이 되돌리지 않아요/)).toBeVisible();
 });

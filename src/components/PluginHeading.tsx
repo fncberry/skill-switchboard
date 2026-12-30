@@ -15,15 +15,7 @@ const withoutRepeats = (names: string[]) =>
 
 /** Everything that goes on and off with a plugin, without the kinds it has none of. */
 export function partsOf(text: Messages, { skills, plugin }: PluginLine) {
-  const { commands, agents, hooks, mcpServers, lspServers } = plugin.parts;
-  const names = {
-    skills: skills.map(({ name }) => name),
-    commands,
-    agents,
-    hooks,
-    mcpServers,
-    lspServers,
-  };
+  const names = { skills: skills.map(({ name }) => name), ...plugin.parts };
   return (Object.keys(names) as (keyof typeof names)[])
     .filter((part) => names[part].length > 0)
     .map((part) => ({
@@ -34,6 +26,8 @@ export function partsOf(text: Messages, { skills, plugin }: PluginLine) {
 
 interface Props {
   line: PluginLine;
+  /** Only in the tab for all tools, which can each have a plugin with this name. */
+  tool: string | undefined;
   current: boolean;
   onSelect: () => void;
   /** Undefined when there is nothing to fold. */
@@ -50,12 +44,15 @@ interface Props {
  * It is always two lines high, so that no change moves the lines below.
  */
 export function PluginHeading(props: Props) {
-  const { line, current, onSelect, open, locked, onFold, pending, onChange } = props;
+  const { line, tool, current, onSelect, open, locked, onFold, pending, onChange } = props;
   const text = useMessages();
   const id = useId();
   const { plugin } = line;
   const state = shownState(plugin, pending);
   const parts = partsOf(text, line).map(({ count }) => count);
+  // For a screen reader, the tool on the second line is a part of the name. A hidden copy
+  // of it next to a long name would stick out of the list, because "truncate" cannot cut it.
+  const name = tool ? `${id}-name ${id}-tool` : `${id}-name`;
 
   return (
     <div
@@ -71,7 +68,7 @@ export function PluginHeading(props: Props) {
           data-step
           aria-expanded={open}
           aria-disabled={locked}
-          aria-labelledby={`${id}-name ${id}-fold`}
+          aria-labelledby={`${name} ${id}-fold`}
           onClick={() => !locked && onFold()}
           className="z-1 grid h-8 place-items-center rounded-control text-on"
         >
@@ -93,7 +90,7 @@ export function PluginHeading(props: Props) {
         <button
           type="button"
           data-step="line"
-          id={`${id}-name`}
+          aria-labelledby={name}
           aria-current={current || undefined}
           aria-describedby={plugin.pinned ? `${id}-pinned ${id}-parts` : `${id}-parts`}
           tabIndex={current ? 0 : -1}
@@ -101,14 +98,14 @@ export function PluginHeading(props: Props) {
           // Reaches over the whole heading, except for its other two buttons.
           className="min-w-0 truncate rounded-control py-1.5 text-left font-semibold after:absolute after:inset-0"
         >
-          {text.category.plugin(line.title)}
+          <span id={`${id}-name`}>{text.category.plugin(line.title)}</span>
         </button>
       </h2>
       <div className="z-1 pl-2">
         {canChange(plugin) ? (
           <Switch
             state={state}
-            labelledBy={`${id}-name`}
+            labelledBy={name}
             describedBy={`${id}-parts`}
             tabIndex={current ? 0 : -1}
             // A second click has to wait until the first one is saved.
@@ -121,11 +118,18 @@ export function PluginHeading(props: Props) {
           </span>
         )}
       </div>
-      <p id={`${id}-parts`} className="col-span-2 col-start-2 truncate text-note text-soft">
-        {isOn({ state }) && plugin.missing.length > 0 && (
-          <span className="text-bad">{text.notLoaded} · </span>
+      <p className="col-span-2 col-start-2 truncate text-note text-soft">
+        {tool && (
+          <>
+            <span id={`${id}-tool`}>{tool}</span> ·{" "}
+          </>
         )}
-        {parts.length > 0 ? parts.join(" · ") : text.noParts}
+        <span id={`${id}-parts`}>
+          {isOn({ state }) && plugin.missing.length > 0 && (
+            <span className="text-bad">{text.notLoaded} · </span>
+          )}
+          {parts.length > 0 ? parts.join(" · ") : text.noParts}
+        </span>
       </p>
     </div>
   );

@@ -22,7 +22,9 @@ export type ReadOnly =
   | "system"
   | "other-folder"
   | "not-loaded"
-  | "broken-settings";
+  | "broken-settings"
+  | "needs-setup"
+  | "shown-only";
 export type Problem =
   | "unreadable"
   | "missing-frontmatter"
@@ -53,6 +55,9 @@ export interface PluginParts {
   hooks: string[];
   mcpServers: string[];
   lspServers: string[];
+  apps: string[];
+  rules: string[];
+  sidecars: string[];
 }
 
 /** A bundle of skills and other things that is switched as a whole. */
@@ -89,10 +94,12 @@ export interface ToolReport {
   folderSource: FolderSource;
   skills: Skill[];
   plugins: Plugin[];
-  settingsFile: string;
-  configError: ConfigError | null;
-  /** When the version was saved that `restoreSettings` would bring back. */
-  lastBackup: string | null;
+  /** The files that say which skills and which plugins are off. Often the same one. */
+  settingsFiles: { skills: string; plugins: string };
+  /** One for each settings file that cannot be read. */
+  configErrors: ConfigError[];
+  /** What `restoreSettings` would bring back: when it was saved, and which files. */
+  lastBackup: { time: string; files: string[] } | null;
 }
 
 export interface Overview {
@@ -103,7 +110,77 @@ export interface Overview {
   theme: Theme;
   sharedFolder: string;
   tools: ToolReport[];
+  presets: {
+    list: PresetInfo[];
+    /** The file with the presets cannot be read. */
+    error: ConfigError | null;
+  };
+  /** The tools where something is left of what the last loaded preset changed. */
+  canUndoPresetIn: ToolId[];
 }
+
+/** Which skills and plugins are on and which are off, saved under a name. */
+export interface PresetInfo {
+  id: string;
+  name: string;
+  tools: ToolId[];
+  /** How many skills and plugins are in it. */
+  size: number;
+}
+
+export interface PresetItem {
+  id: string;
+  name: string;
+  plugin: boolean;
+}
+
+/** What loading a preset would do. */
+export interface Preview {
+  id: string;
+  tools: ToolPreview[];
+  /** With one of these it cannot be loaded at all. */
+  problem: Halt | null;
+}
+
+export interface ToolPreview {
+  tool: ToolId;
+  installed: boolean;
+  /** If its settings cannot be read, the lists are empty. */
+  readable: boolean;
+  turnOn: PresetItem[];
+  turnOff: PresetItem[];
+  /** Not in the preset. They stay as they are. */
+  added: PresetItem[];
+  /** In the preset, but no longer there. */
+  missing: PresetItem[];
+  /** Not as in the preset, but the app cannot switch them now. */
+  locked: PresetItem[];
+}
+
+export interface SettingsFile {
+  tool: ToolId;
+  file: string;
+}
+
+/** Why a preset was not loaded, or only a part of it. Or why that was not undone. */
+export interface Halt {
+  /** This file has the problem. It is as it was. */
+  at: SettingsFile;
+  /** The skill or plugin with the problem, if it is not the whole file. */
+  item: string | null;
+  error: ChangeError;
+  /** Changed before the problem came up. Mostly none. */
+  written: SettingsFile[];
+  /** Would have been next. */
+  left: SettingsFile[];
+}
+
+export type PresetError =
+  | { kind: "no-name" | "long-name" | "same-name" | "no-tools" | "gone" | "outdated" }
+  | ({ kind: "halted" } & Halt)
+  /** Loading is not undone, because someone has changed these files since. */
+  | { kind: "changed-since"; files: SettingsFile[] }
+  | { kind: "failed"; error: ChangeError };
 
 export type ChangeError =
   | {
@@ -112,11 +189,11 @@ export type ChangeError =
         | "not-found"
         | "read-only"
         | "unexpected-shape"
-        | "other-rule"
         | "changed-meanwhile"
         | "no-backup";
     }
   | { kind: "needs-plugins" | "needed-by-plugins"; plugins: string[] }
+  | { kind: "other-rule"; file: string; rule: string | null }
   | { kind: "leads-outside"; target: string }
   | ({ kind: "broken-settings" } & ConfigError)
   | { kind: "failed"; file: string; message: string };
@@ -139,18 +216,44 @@ export const setPinned = (ids: string[], on: boolean) =>
 export const restoreSettings = (tool: ToolId) => invoke<Overview>("restore_settings", { tool });
 export const revealSettings = (tool: ToolId) => invoke<void>("reveal_settings", { tool });
 export const openBackups = (tool: ToolId) => invoke<void>("open_backups", { tool });
+/**
+ * Saves the present state of these tools under a name. Rejects with a PresetError, and so
+ * do the others about presets. They take the ID of a preset.
+ */
+export const savePreset = (name: string, tools: ToolId[]) =>
+  invoke<Overview>("save_preset", { name, tools });
+/** Replaces what the preset has by the present state of the same tools. */
+export const overwritePreset = (id: string) => invoke<Overview>("overwrite_preset", { id });
+export const renamePreset = (id: string, name: string) =>
+  invoke<Overview>("rename_preset", { id, name });
+export const deletePreset = (id: string) => invoke<Overview>("delete_preset", { id });
+export const previewPreset = (id: string) => invoke<Preview>("preview_preset", { id });
+/** Does what the last preview said, or nothing if that would be something else by now. */
+export const loadPreset = (id: string) => invoke<Overview>("load_preset", { id });
+/** Goes back to how all files were before the last preset was loaded, or changes none. */
+export const undoPreset = () => invoke<Overview>("undo_preset");
 /** Tauri itself reports its own problems as plain text. */
+export const asPresetError = (error: unknown): PresetError =>
+  typeof error === "object" && error !== null && "kind" in error
+    ? (error as PresetError)
+    : { kind: "failed", error: asChangeError(error) };
 export const asChangeError = (error: unknown): ChangeError =>
   typeof error === "object" && error !== null && "kind" in error
     ? (error as ChangeError)
     : { kind: "failed", file: "", message: String(error) };
-/** What the system said, or where a link leads. */
-export const detailOf = (error: ChangeError): string | null =>
-  error.kind === "leads-outside"
-    ? error.target
-    : error.kind === "failed"
-      ? `${error.file} ${error.message}`.trim()
-      : null;
+/** What the system or the rule in the way says, or where a link leads. */
+export function detailOf(error: ChangeError): string | null {
+  switch (error.kind) {
+    case "leads-outside":
+      return error.target;
+    case "other-rule":
+      return error.rule;
+    case "failed":
+      return `${error.file} ${error.message}`.trim();
+    default:
+      return null;
+  }
+}
 /** Rust opens the dialog. Resolves to false when it was cancelled, rejects with a FolderError. */
 export const pickFolder = (tool: ToolId) => invoke<boolean>("pick_folder", { tool });
 export const forgetFolder = (tool: ToolId) => invoke<void>("forget_folder", { tool });

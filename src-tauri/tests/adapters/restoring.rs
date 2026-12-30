@@ -37,7 +37,7 @@ fn home_with_a_skill() -> FakeHome {
 }
 
 fn last_backup(home: &FakeHome, tool: ToolId) -> Option<String> {
-    home.report(tool).last_backup
+    home.report(tool).last_backup.map(|backup| backup.time)
 }
 
 #[test]

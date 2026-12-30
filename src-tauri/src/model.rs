@@ -62,7 +62,7 @@ pub enum SkillState {
     Unknown,
 }
 
-/// Why this version of the app will not switch a skill.
+/// Why this version of the app will not switch a skill or plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ReadOnly {
@@ -75,6 +75,10 @@ pub enum ReadOnly {
     NotLoaded,
     /// The settings file cannot be read, so it must not be changed.
     BrokenSettings,
+    /// The user first has to fill something in, or agree to something, in the tool.
+    NeedsSetup,
+    /// Nobody has confirmed yet that the tool follows a change made by the app.
+    ShownOnly,
 }
 
 /// What is wrong with a SKILL.md.
@@ -149,6 +153,12 @@ pub struct PluginParts {
     pub hooks: Vec<String>,
     pub mcp_servers: Vec<String>,
     pub lsp_servers: Vec<String>,
+    /// Services such as GitHub that Codex reaches through the ChatGPT account.
+    pub apps: Vec<String>,
+    /// Instructions that Antigravity always follows.
+    pub rules: Vec<String>,
+    /// Programs that Antigravity runs in the background.
+    pub sidecars: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -188,11 +198,27 @@ pub struct ToolReport {
     pub folder_source: FolderSource,
     pub skills: Vec<Skill>,
     pub plugins: Vec<Plugin>,
-    /// The file that says which skills are off, to show to the user.
-    pub settings_file: String,
-    pub config_error: Option<ConfigError>,
-    /// When the version was saved that `restore` would bring back.
-    pub last_backup: Option<String>,
+    pub settings_files: SettingsFiles,
+    /// One for each settings file that cannot be read.
+    pub config_errors: Vec<ConfigError>,
+    pub last_backup: Option<LastBackup>,
+}
+
+/// The files that say which skills and which plugins are off, to show to the user.
+/// Often that is the same file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SettingsFiles {
+    pub skills: String,
+    pub plugins: String,
+}
+
+/// What `restore` would bring back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LastBackup {
+    /// When it was saved.
+    pub time: String,
+    /// The settings files that were changed together then.
+    pub files: Vec<String>,
 }
 
 /// Everything the window shows.
@@ -207,6 +233,33 @@ pub struct Overview {
     /// The folder with the skills several tools read, to show to the user.
     pub shared_folder: String,
     pub tools: Vec<ToolReport>,
+    pub presets: PresetList,
+    /// The tools where something is left of what the last loaded preset changed.
+    pub can_undo_preset_in: Vec<ToolId>,
+}
+
+/// Why something was not changed, and the skill or plugin that this is about. `None` if
+/// it is about the settings file as a whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Refusal {
+    pub item: Option<String>,
+    pub error: ChangeError,
+}
+
+impl Refusal {
+    /// Because of the skill or plugin with this name.
+    pub fn about(name: &str, error: ChangeError) -> Self {
+        Refusal {
+            item: Some(name.to_string()),
+            error,
+        }
+    }
+}
+
+impl From<ChangeError> for Refusal {
+    fn from(error: ChangeError) -> Self {
+        Refusal { item: None, error }
+    }
 }
 
 /// Why a settings file was not changed. It is as it was in every case.
@@ -225,8 +278,12 @@ pub enum ChangeError {
     BrokenSettings(ConfigError),
     /// Valid, but not shaped as documented, such as a list where we expect text.
     UnexpectedShape,
-    /// A rule the user wrote still applies, and we do not touch those.
-    OtherRule,
+    /// A rule the user wrote in this file still applies, and we do not touch those.
+    OtherRule {
+        file: String,
+        /// What it says, if that is always the same.
+        rule: Option<String>,
+    },
     /// The plugin does not load, because these plugins are off or missing.
     NeedsPlugins {
         plugins: Vec<String>,
@@ -258,4 +315,137 @@ pub enum FolderError {
     Failed {
         message: String,
     },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PresetList {
+    pub list: Vec<PresetInfo>,
+    /// The file with the presets cannot be read, so it must not be changed.
+    pub error: Option<ConfigError>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PresetInfo {
+    pub id: String,
+    pub name: String,
+    pub tools: Vec<ToolId>,
+    /// How many skills and plugins are in it.
+    pub size: usize,
+}
+
+/// What loading a preset would do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Preview {
+    pub id: String,
+    pub tools: Vec<ToolPreview>,
+    /// With one of these the preset cannot be loaded at all.
+    pub problem: Option<Halt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolPreview {
+    pub tool: ToolId,
+    pub installed: bool,
+    /// If its settings cannot be read, the lists are empty.
+    pub readable: bool,
+    pub turn_on: Vec<PresetItem>,
+    pub turn_off: Vec<PresetItem>,
+    /// Not in the preset. They stay as they are.
+    pub added: Vec<PresetItem>,
+    /// In the preset, but no longer there.
+    pub missing: Vec<PresetItem>,
+    /// Not as in the preset, but the app cannot switch them now.
+    pub locked: Vec<PresetItem>,
+}
+
+impl ToolPreview {
+    pub fn new(report: &ToolReport, readable: bool) -> Self {
+        ToolPreview {
+            tool: report.tool,
+            installed: report.installed,
+            readable,
+            turn_on: Vec::new(),
+            turn_off: Vec::new(),
+            added: Vec::new(),
+            missing: Vec::new(),
+            locked: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PresetItem {
+    pub id: String,
+    pub name: String,
+    pub plugin: bool,
+}
+
+/// Why a preset was not loaded, or only a part of it. Or why that was not undone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Halt {
+    /// This file has the problem. It is as it was.
+    pub at: SettingsFile,
+    /// The skill or plugin with the problem, if it is not the whole file.
+    pub item: Option<String>,
+    pub error: ChangeError,
+    /// The files that were changed before the problem came up. Mostly none.
+    pub written: Vec<SettingsFile>,
+    /// The files that would have been next.
+    pub left: Vec<SettingsFile>,
+}
+
+impl Halt {
+    /// Nothing was changed, because this file has a problem.
+    pub fn new(at: SettingsFile, error: ChangeError) -> Self {
+        Halt {
+            at,
+            item: None,
+            error,
+            written: Vec::new(),
+            left: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SettingsFile {
+    pub tool: ToolId,
+    /// To show to the user.
+    pub file: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum PresetError {
+    NoName,
+    LongName,
+    /// Another preset has this name.
+    SameName,
+    NoTools,
+    /// The preset is no longer there.
+    Gone,
+    /// It would do something else than what the user has been shown.
+    Outdated,
+    Halted(Box<Halt>),
+    /// Loading is not undone, because someone has changed these files since.
+    ChangedSince {
+        files: Vec<SettingsFile>,
+    },
+    /// The settings of a tool or the file with the presets.
+    Failed {
+        error: ChangeError,
+    },
+}
+
+impl From<ChangeError> for PresetError {
+    fn from(error: ChangeError) -> Self {
+        PresetError::Failed { error }
+    }
+}
+
+impl From<ConfigError> for PresetError {
+    fn from(error: ConfigError) -> Self {
+        ChangeError::BrokenSettings(error).into()
+    }
 }

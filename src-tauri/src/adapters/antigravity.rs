@@ -1,16 +1,17 @@
 //! Antigravity: https://antigravity.google/docs/customization-discovery
 
+mod plugins;
+
 use std::path::{Path, PathBuf};
 
 use jsonc_parser::cst::CstNode;
 use jsonc_parser::json;
 use serde_json::Value;
 
-use super::{Listing, ToolAdapter, read_skill};
+use super::{Kind, Listing, ToolAdapter, read_skill};
 use crate::config_file::{self, RELAXED, SyntaxError, editable_json, parse_json};
-use crate::model::{ChangeError, ReadOnly, Skill, SkillState, Source, ToolId};
+use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, SkillState, Source, ToolId};
 use crate::paths::Places;
-use crate::safe_write::edit_settings;
 use crate::skill_file;
 
 pub struct Antigravity;
@@ -38,14 +39,18 @@ impl ToolAdapter for Antigravity {
         &["config", "antigravity", "antigravity-cli"]
     }
 
-    fn settings_file(&self, places: &Places) -> PathBuf {
-        places.gemini.join("config").join("skills.json")
+    fn settings_file(&self, places: &Places, kind: Kind) -> PathBuf {
+        places.gemini.join("config").join(match kind {
+            Kind::Skills => "skills.json",
+            Kind::Plugins => "config.json",
+        })
     }
 
     fn list(&self, places: &Places) -> Listing {
-        let manifest = config_file::read(places, &self.settings_file(places), |text| {
-            parse_json(text, &RELAXED)
-        });
+        let manifest =
+            config_file::read(places, &self.settings_file(places, Kind::Skills), |text| {
+                parse_json(text, &RELAXED)
+            });
         let excluded = manifest.as_ref().ok().map(excluded_names);
 
         let mut skills: Vec<Skill> = Vec::new();
@@ -84,34 +89,54 @@ impl ToolAdapter for Antigravity {
                 skills.push(skill);
             }
         }
+
+        let config_json = self.settings_file(places, Kind::Plugins);
+        let config = config_file::read(places, &config_json, plugins::read_config);
+        let (plugins, plugin_skills) = plugins::list(places, config.as_ref().ok());
+        skills.extend(plugin_skills);
         Listing {
             skills,
-            config_error: manifest.err(),
-            ..Listing::default()
+            plugins,
+            config_errors: manifest.err().into_iter().chain(config.err()).collect(),
         }
     }
 
-    fn check(&self, text: &str) -> Result<(), SyntaxError> {
-        parse_json(text, &RELAXED).map(|_| ())
+    fn check(&self, kind: Kind, text: &str) -> Result<(), SyntaxError> {
+        let read = match kind {
+            Kind::Skills => parse_json(text, &RELAXED),
+            Kind::Plugins => plugins::read_config(text),
+        };
+        read.map(|_| ())
     }
 
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError> {
-        let file = self.settings_file(places);
-        edit_settings(places, &file, |text| {
-            switched(places, &file, text, skill, on)
-        })
+    fn switch_skills(
+        &self,
+        places: &Places,
+        text: &str,
+        wanted: &[(&Skill, bool)],
+    ) -> Result<String, Refusal> {
+        let file = places.display(&self.settings_file(places, Kind::Skills));
+        let mut text = text.to_string();
+        for (skill, on) in wanted {
+            text = switched(&text, skill, *on, &file)
+                .map_err(|error| Refusal::about(&skill.name, error))?;
+        }
+        Ok(text)
+    }
+
+    fn switch_plugins(
+        &self,
+        places: &Places,
+        text: &str,
+        wanted: &[(&Plugin, bool)],
+    ) -> Result<String, Refusal> {
+        plugins::switched(places, text, wanted)
     }
 }
 
 /// The manifest with one folder name added to `exclude`, or taken out of it.
-fn switched(
-    places: &Places,
-    file: &Path,
-    text: &str,
-    skill: &Skill,
-    on: bool,
-) -> Result<String, ChangeError> {
-    let (root, manifest) = editable_json(places, file, text, &RELAXED)?;
+fn switched(text: &str, skill: &Skill, on: bool, file: &str) -> Result<String, ChangeError> {
+    let (root, manifest) = editable_json(text, &RELAXED)?;
     let exclude = manifest
         .array_value_or_create("exclude")
         .ok_or(ChangeError::UnexpectedShape)?;
@@ -133,7 +158,10 @@ fn switched(
         } else {
             exclude.append(json!(skill.folder.as_str()));
         }
+        // Not if the user has a comment in there.
+        let has_comment = exclude.children().iter().any(CstNode::is_comment);
         if exclude.elements().is_empty()
+            && !has_comment
             && let Some(empty) = manifest.get("exclude")
         {
             empty.remove();
@@ -151,7 +179,10 @@ fn switched(
     };
     match (on, skill.paths.iter().all(hidden)) {
         // A path pattern the user wrote still hides it.
-        (true, true) => Err(ChangeError::OtherRule),
+        (true, true) => Err(ChangeError::OtherRule {
+            file: file.into(),
+            rule: None,
+        }),
         (false, false) => Err(ChangeError::UnexpectedShape),
         _ => Ok(new_text),
     }
@@ -170,7 +201,7 @@ fn roots(places: &Places) -> Vec<Root> {
     ]
 }
 
-/// The top-level `exclude` list of skills.json.
+/// The top-level `exclude` list of skills.json or plugins.json.
 fn excluded_names(manifest: &Value) -> Vec<String> {
     manifest["exclude"]
         .as_array()

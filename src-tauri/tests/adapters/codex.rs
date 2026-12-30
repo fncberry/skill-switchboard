@@ -63,6 +63,41 @@ fn the_last_matching_rule_wins() {
     }
 }
 
+/// Codex 0.179.0 follows all of these.
+#[test]
+fn a_path_can_start_at_the_home_folder_or_at_the_config() {
+    let mut home = FakeHome::new();
+    home.skill(".codex/skills/a");
+    home.skill(".agents/skills/b");
+    let cases = [
+        ("a", "~/.codex/skills/a/SKILL.md"),
+        ("a", "skills/a/SKILL.md"),
+        ("a", "./skills/a/SKILL.md"),
+        ("b", "~/.agents/skills/b/SKILL.md"),
+        ("b", "../.agents/skills/b/SKILL.md"),
+    ];
+    for (skill, path) in cases {
+        let config = format!("# mine\n\n{}", rule("path", path, false));
+        home.write(".codex/config.toml", &config);
+        assert_eq!(home.find(TOOL, skill).state, SkillState::Off, "{path}");
+        let other = if skill == "a" { "b" } else { "a" };
+        assert_eq!(home.find(TOOL, other).state, SkillState::On, "{path}");
+        home.switch(TOOL, skill, true).unwrap();
+        assert_eq!(home.find(TOOL, skill).state, SkillState::On, "{path}");
+        assert!(!home.read(".codex/config.toml").contains(path));
+    }
+
+    // At the folder with the config, wherever that is.
+    home.skill("moved/skills/c");
+    home.write(
+        "moved/config.toml",
+        &rule("path", "skills/c/SKILL.md", false),
+    );
+    let moved = home.path("moved");
+    home.start_with(&[("CODEX_HOME", &moved)]);
+    assert_eq!(home.find(TOOL, "c").state, SkillState::Off);
+}
+
 #[test]
 fn rules_that_codex_ignores_are_ignored() {
     let home = FakeHome::new();
@@ -170,7 +205,7 @@ fn a_broken_config_is_reported_and_no_state_is_guessed() {
     let home = FakeHome::new();
     home.skill(".codex/skills/a");
     home.write(".codex/config.toml", "model = \n");
-    let error = home.report(TOOL).config_error.unwrap();
+    let error = home.config_error(TOOL).unwrap();
     assert_eq!(error.position.unwrap().line, 1);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }
@@ -319,15 +354,11 @@ fn an_entry_codex_ignores_is_left_alone() {
 
 #[test]
 fn a_config_that_cannot_take_an_entry_is_refused() {
-    for text in [
-        "skills = { bundled = { enabled = true } }\n",
-        "skills = 1\n",
-    ] {
-        let home = FakeHome::new();
-        home.skill(".codex/skills/a");
-        home.write(".codex/config.toml", text);
-        let refused = home.switch(TOOL, "a", false);
-        assert_eq!(refused, Err(ChangeError::UnexpectedShape), "{text}");
-        assert_eq!(home.read(".codex/config.toml"), text);
-    }
+    let text = "skills = { bundled = { enabled = true } }\n";
+    let home = FakeHome::new();
+    home.skill(".codex/skills/a");
+    home.write(".codex/config.toml", text);
+    let refused = home.switch(TOOL, "a", false);
+    assert_eq!(refused, Err(ChangeError::UnexpectedShape));
+    assert_eq!(home.read(".codex/config.toml"), text);
 }

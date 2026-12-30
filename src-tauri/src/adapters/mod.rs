@@ -2,23 +2,31 @@
 //! `ToolAdapter`, and list it in `all()`.
 
 mod antigravity;
+mod changes;
 mod claude_code;
 mod codex;
+mod plugin_files;
 
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::backups::{self, Backup};
-use crate::config_file::{self, SyntaxError, without_bom};
+pub use changes::{Change, Item, check, make, restore, switch, wait_for_turn};
+
+use crate::config_file::SyntaxError;
 use crate::memory;
 use crate::model::{
-    ChangeError, ConfigError, Overview, Plugin, Problem, ReadOnly, Skill, SkillState, Source,
-    ToolId, ToolReport,
+    ChangeError, ConfigError, LastBackup, Overview, Plugin, Problem, ReadOnly, Refusal,
+    SettingsFiles, Skill, SkillState, Source, ToolId, ToolReport,
 };
 use crate::paths::Places;
-use crate::safe_write::restore_settings;
+use crate::presets;
 use crate::skill_file;
+
+/// What a settings file is about. A tool can keep the two in different files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Skills,
+    Plugins,
+}
 
 pub trait ToolAdapter {
     fn id(&self) -> ToolId;
@@ -30,23 +38,46 @@ pub trait ToolAdapter {
     /// folder picked by the user from a wrong one.
     fn folder_contents(&self) -> &'static [&'static str];
 
-    /// The file that says which skills are off. It may not exist yet. The app
-    /// writes to no other file of the tool.
-    fn settings_file(&self, places: &Places) -> PathBuf;
+    /// The file that says which skills or plugins are off. It may not exist yet. The app
+    /// writes to no other files of the tool.
+    fn settings_file(&self, places: &Places, kind: Kind) -> PathBuf;
+
+    /// Both settings files, or the one that is used for both.
+    fn files(&self, places: &Places) -> Vec<(Kind, PathBuf)> {
+        let mut files = vec![(Kind::Skills, self.settings_file(places, Kind::Skills))];
+        let plugins = self.settings_file(places, Kind::Plugins);
+        if plugins != files[0].1 {
+            files.push((Kind::Plugins, plugins));
+        }
+        files
+    }
 
     /// Every global skill of the tool, with its current state.
     fn list(&self, places: &Places) -> Listing;
 
     /// Can the tool read a settings file with this text?
-    fn check(&self, text: &str) -> Result<(), SyntaxError>;
+    fn check(&self, kind: Kind, text: &str) -> Result<(), SyntaxError>;
 
-    /// Switches one skill from `list` by editing the settings file, and nothing
-    /// else. Must go through `safe_write::edit_settings`.
-    fn switch(&self, places: &Places, skill: &Skill, on: bool) -> Result<(), ChangeError>;
+    /// The text of the settings file with these skills from `list` switched, and nothing
+    /// else different. It must not write anything: the app calls it to look for problems, too.
+    fn switch_skills(
+        &self,
+        places: &Places,
+        text: &str,
+        skills: &[(&Skill, bool)],
+    ) -> Result<String, Refusal>;
 
-    /// Like `switch`, for a plugin from `list`. Only for tools that list plugins.
-    fn switch_plugin(&self, _: &Places, _: &Plugin, _on: bool) -> Result<(), ChangeError> {
-        Err(ChangeError::ReadOnly)
+    /// The same for plugins. They can need each other, and only what is on in the end counts.
+    fn switch_plugins(
+        &self,
+        places: &Places,
+        text: &str,
+        plugins: &[(&Plugin, bool)],
+    ) -> Result<String, Refusal>;
+
+    /// Runs right before the settings file is changed. `text` is what it still says.
+    fn before_change(&self, _: &Places, _text: &str, _: &[Change]) -> Result<(), ChangeError> {
+        Ok(())
     }
 }
 
@@ -55,8 +86,8 @@ pub struct Listing {
     pub skills: Vec<Skill>,
     /// Bundles that are switched as a whole, also those without skills.
     pub plugins: Vec<Plugin>,
-    /// Set when the settings file is broken. The skills are still listed.
-    pub config_error: Option<ConfigError>,
+    /// For each settings file that is broken. The skills and plugins are still listed.
+    pub config_errors: Vec<ConfigError>,
 }
 
 /// In the order the tabs are shown.
@@ -68,12 +99,18 @@ pub fn all() -> Vec<Box<dyn ToolAdapter>> {
     ]
 }
 
+/// Every tool as it is now, without the pins.
+pub fn reports(places: &Places) -> Vec<ToolReport> {
+    let adapters = all();
+    let reports = adapters
+        .iter()
+        .map(|adapter| report(adapter.as_ref(), places));
+    reports.collect()
+}
+
 pub fn overview(places: &Places) -> Overview {
     let memory = memory::load(places);
-    let mut tools: Vec<_> = all()
-        .iter()
-        .map(|adapter| report(adapter.as_ref(), places))
-        .collect();
+    let mut tools = reports(places);
     for ToolReport {
         skills, plugins, ..
     } in &mut tools
@@ -93,6 +130,9 @@ pub fn overview(places: &Places) -> Overview {
         theme: memory.theme,
         shared_folder: places.display(&places.shared_skills),
         tools,
+        presets: presets::list(places),
+        // Only `commands.rs` knows what was loaded.
+        can_undo_preset_in: Vec::new(),
     }
 }
 
@@ -112,13 +152,23 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
     }
     for plugin in &mut listing.plugins {
         if plugin.state == SkillState::Unknown {
-            plugin.read_only = Some(ReadOnly::BrokenSettings);
+            plugin.read_only = plugin.read_only.or(Some(ReadOnly::BrokenSettings));
         }
     }
     listing
         .skills
         .sort_by_cached_key(|skill| (skill.name.to_lowercase(), skill.id.clone()));
     let (folder, folder_source) = places.folder(adapter.id());
+    let shown = |kind| places.display(&adapter.settings_file(places, kind));
+    let mut backups = changes::last_backup(adapter, places);
+    let is_broken = |file: &PathBuf| {
+        let file = places.display(file);
+        listing.config_errors.iter().any(|error| error.file == file)
+    };
+    if backups.iter().any(|older| is_broken(&older.file)) {
+        // The user has to repair that file first.
+        backups.clear();
+    }
     ToolReport {
         tool: adapter.id(),
         installed,
@@ -126,65 +176,19 @@ fn report(adapter: &dyn ToolAdapter, places: &Places) -> ToolReport {
         folder_source,
         skills: listing.skills,
         plugins: listing.plugins,
-        settings_file: places.display(&adapter.settings_file(places)),
-        config_error: listing.config_error,
-        last_backup: last_backup(adapter, places).map(|backup| backup.time),
+        settings_files: SettingsFiles {
+            skills: shown(Kind::Skills),
+            plugins: shown(Kind::Plugins),
+        },
+        config_errors: listing.config_errors,
+        last_backup: backups.first().map(|newest| LastBackup {
+            time: newest.backup.time.clone(),
+            files: backups
+                .iter()
+                .map(|older| places.display(&older.file))
+                .collect(),
+        }),
     }
-}
-
-/// The newest version of the settings that differs from the current one. A backup
-/// made just before a failed change, for example, would bring nothing back.
-fn last_backup(adapter: &dyn ToolAdapter, places: &Places) -> Option<Backup> {
-    let file = adapter.settings_file(places);
-    let current = fs::read_to_string(&file).ok();
-    backups::newest(places, &file, |text| {
-        current.as_deref() != Some(text) && adapter.check(without_bom(text)).is_ok()
-    })
-}
-
-/// Brings the settings of one tool back to `last_backup`. The current version is
-/// backed up first, so doing this twice changes nothing.
-pub fn restore(places: &Places, tool: ToolId) -> Result<(), ChangeError> {
-    let _turn = wait_for_turn();
-    let adapter = find(tool);
-    let file = adapter.settings_file(places);
-    let backup = last_backup(adapter.as_ref(), places).ok_or(ChangeError::NoBackup)?;
-    restore_settings(places, &file, &backup.text, |current| {
-        adapter
-            .check(current)
-            .map_err(|error| config_file::describe(places, &file, current, error))
-            .map_err(ChangeError::BrokenSettings)
-    })
-}
-
-/// Two quick clicks must not change the same file at the same time.
-pub fn wait_for_turn() -> MutexGuard<'static, ()> {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// Switches the skill or plugin with this ID, if this version may switch it at all.
-pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), ChangeError> {
-    let _turn = wait_for_turn();
-    for adapter in all() {
-        let report = report(adapter.as_ref(), places);
-        let may_switch = |read_only: Option<ReadOnly>| match (read_only, &report.config_error) {
-            (None, _) => Ok(()),
-            (Some(ReadOnly::BrokenSettings), Some(error)) => {
-                Err(ChangeError::BrokenSettings(error.clone()))
-            }
-            (Some(_), _) => Err(ChangeError::ReadOnly),
-        };
-        if let Some(skill) = report.skills.iter().find(|skill| skill.id == id) {
-            may_switch(skill.read_only)?;
-            return adapter.switch(places, skill, on);
-        }
-        if let Some(plugin) = report.plugins.iter().find(|plugin| plugin.id == id) {
-            may_switch(plugin.read_only)?;
-            return adapter.switch_plugin(places, plugin, on);
-        }
-    }
-    Err(ChangeError::NotFound)
 }
 
 /// Keeps the skills and plugins with these IDs at the top of the lists, or no
@@ -221,9 +225,24 @@ pub fn pin(places: &Places, ids: &[String], on: bool) -> Result<(), ChangeError>
     })
 }
 
-/// The settings file of one tool.
-pub fn settings_file(places: &Places, tool: ToolId) -> PathBuf {
-    find(tool).settings_file(places)
+/// The settings files of one tool.
+pub fn settings_files(places: &Places, tool: ToolId) -> Vec<PathBuf> {
+    let files = find(tool).files(places);
+    files.into_iter().map(|(_, file)| file).collect()
+}
+
+/// The tool that this settings file belongs to.
+pub fn tool_of(places: &Places, settings_file: &Path) -> ToolId {
+    all()
+        .iter()
+        .find(|adapter| {
+            adapter
+                .files(places)
+                .iter()
+                .any(|(_, file)| file == settings_file)
+        })
+        .expect("every settings file belongs to a tool")
+        .id()
 }
 
 pub fn folder_contents(tool: ToolId) -> Vec<&'static str> {

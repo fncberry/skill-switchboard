@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use skill_switchboard_lib::adapters;
 use skill_switchboard_lib::backups;
 use skill_switchboard_lib::model::{ChangeError, SkillState, ToolId};
-use skill_switchboard_lib::safe_write::edit_settings;
 
 use crate::home::FakeHome;
 
@@ -189,7 +188,7 @@ fn a_change_made_by_another_program_is_kept() {
     home.write(".codex/config.toml", "a = 1\n");
     let file = home.path(".codex/config.toml");
     let first = Cell::new(true);
-    edit_settings(&home.places, &file, |text| {
+    home.edit(&file, |text| {
         if first.replace(false) {
             // Another program saves the file while we are working on it.
             fs::write(&file, "a = 1\nb = 2\n").unwrap();
@@ -205,7 +204,7 @@ fn a_file_another_program_creates_meanwhile_is_kept() {
     let home = home_with_a_shared_skill();
     let file = home.path(".codex/config.toml");
     let first = Cell::new(true);
-    edit_settings(&home.places, &file, |text| {
+    home.edit(&file, |text| {
         if first.replace(false) {
             fs::write(&file, "b = 2\n").unwrap();
         }
@@ -221,7 +220,7 @@ fn it_gives_up_when_the_file_keeps_changing() {
     home.write(".codex/config.toml", "a = 0\n");
     let file = home.path(".codex/config.toml");
     let count = Cell::new(0);
-    let result = edit_settings(&home.places, &file, |text| {
+    let result = home.edit(&file, |text| {
         count.set(count.get() + 1);
         fs::write(&file, format!("a = {}\n", count.get())).unwrap();
         Ok(format!("{text}c = 3\n"))
@@ -271,11 +270,11 @@ fn only_settings_files_can_be_written() {
         "app-data/state.json",
         "../outside.json",
     ] {
-        let refused = edit_settings(&home.places, &home.path(file), |_| Ok("gone".into()));
+        let refused = home.edit(&home.path(file), |_| Ok("gone".into()));
         assert_eq!(refused, Err(ChangeError::NotAllowed), "{file}");
     }
     let relative = Path::new(".claude/settings.json");
-    let refused = edit_settings(&home.places, relative, |_| Ok("gone".into()));
+    let refused = home.edit(relative, |_| Ok("gone".into()));
     assert_eq!(refused, Err(ChangeError::NotAllowed));
     assert_eq!(home.snapshot(), before);
     assert_eq!(home.read("../outside.json"), "{}");

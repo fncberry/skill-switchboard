@@ -17,9 +17,12 @@ export const en: Messages = {
   realMode: "Real settings",
   realHome:
     "A switch changes your real settings file at once. The file is backed up on this computer first.",
-  restartCodex: "Restart Codex to apply this.",
-  reloadPlugins:
-    "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this.",
+  toApply: {
+    "claude-code":
+      "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this.",
+    antigravity: "Antigravity applies this from the next conversation on.",
+    codex: "Restart Codex to apply this.",
+  },
   close: "Close",
 
   switchFailed: (skill) => `${skill} could not be switched and is back as it was.`,
@@ -37,7 +40,7 @@ export const en: Messages = {
     "unexpected-shape": (file) =>
       `The settings file (${file}) has an unexpected format, so nothing was written.`,
     "other-rule": (file) =>
-      `Another rule you wrote turns this skill off. Change that rule in the settings file (${file}).`,
+      `Another rule you wrote keeps it off. Change that rule in ${file}.`,
     "needs-plugins": (plugins) =>
       `It needs plugins that are off or missing (${plugins}). Turn those on first.`,
     "needed-by-plugins": (plugins) =>
@@ -49,10 +52,10 @@ export const en: Messages = {
   },
 
   dateTime: (date) => date.toLocaleString("en", { dateStyle: "medium", timeStyle: "medium" }),
-  lastBackup: (time) => `Last backup: ${time}`,
+  lastBackup: (time, files) => `Last backup: ${time}${files && ` (${files})`}`,
   noBackup: "No backup to go back to yet. A settings file is backed up right before it changes.",
-  restoreByHand:
-    "The settings file can't be read, so the app will not replace it. Copy a file from the backup folder yourself.",
+  restoreByHand: (file) =>
+    `${file} can't be read, so the app will not replace it. Fix it, or copy a file from the backup folder yourself.`,
   restoreLast: "Restore last backup",
   restoreQuestion: (file, time) =>
     `Bring all of ${file} back to the backup from ${time}? Later changes will be gone. The current file is backed up first.`,
@@ -82,7 +85,7 @@ export const en: Messages = {
     "Project settings override these global ones. The /skills menu in Claude Code saves to project settings too.",
   antigravityNote:
     "Turning skills off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project skill with the same name is hidden as well.",
-  configError: (file) => `${file} could not be read, so it is unknown which skills are on.`,
+  configError: (file) => `${file} could not be read, so it is unknown what is on.`,
   configErrorNear: (line, column) => `The problem is near line ${line}, character ${column}.`,
   configErrorDetails: "Original error",
   showFile: "Show file",
@@ -115,7 +118,7 @@ export const en: Messages = {
   readOnly: "Read-only",
   readOnlyReason: {
     plugin: (plugin) =>
-      `Plugin skills can't be switched one by one. Turn the whole plugin ${plugin} on or off in the list.`,
+      `Plugin skills can't be switched one by one here. Turn the whole plugin ${plugin} on or off in the list.`,
     account: () =>
       "Synced from your claude.ai account. Switch it in your skill settings on claude.ai. Some of Anthropic's own skills always sync.",
     system: () =>
@@ -125,7 +128,17 @@ export const en: Messages = {
     "not-loaded": () =>
       "The tool does not load this skill, so it can't be switched. Fix its SKILL.md and refresh.",
     "broken-settings": () =>
-      "The settings file can't be read, so nothing can be changed. Fix the file and refresh.",
+      "The settings file can't be read, so this can't be changed. Fix the file and refresh.",
+    "needs-setup": () =>
+      "Before this plugin can be on, Antigravity needs you to fill something in or to agree to something. Turning it on here would skip that step, so the app does not. Turn it on in the Antigravity app under Plugins > Installed, or with /plugin in the CLI.",
+    "shown-only": () =>
+      "It is read-only, because it could not be checked that the tool follows a change made here. Switch it in the Antigravity app under Plugins > Installed, or with /plugin in the CLI.",
+  },
+  leftOut: {
+    "claude-code": null,
+    antigravity: "The plugin itself leaves this skill out in its skills.json.",
+    codex:
+      "The plugin is on. A [[skills.config]] rule in the config.toml of Codex keeps this skill off. Change it there.",
   },
   problem: {
     unreadable: "SKILL.md can't be read.",
@@ -146,20 +159,34 @@ export const en: Messages = {
     hooks: (count) => (count === 1 ? "1 hook" : `${count} hooks`),
     mcpServers: (count) => `${count} MCP`,
     lspServers: (count) => `${count} LSP`,
+    apps: (count) => (count === 1 ? "1 app" : `${count} apps`),
+    rules: (count) => (count === 1 ? "1 rule" : `${count} rules`),
+    sidecars: (count) => (count === 1 ? "1 sidecar" : `${count} sidecars`),
   },
   parts: "Goes on and off with it",
   noParts: "No skills, agents, hooks or MCP servers.",
-  otherParts: "Anything not counted here, such as output styles and themes, goes with it too.",
+  otherParts: "If it has anything that is not counted here, that switches with it too.",
   skillsInside: "skills",
   notLoaded: "Needs a plugin that is off",
   missing: (plugins) =>
     `It needs plugins that are off or missing (${plugins}). Claude Code only loads it when those are on.`,
   neededBy: (plugins) =>
     `Other plugins that are on need it (${plugins}). To turn it off, turn those off first.`,
-  syncedPlugin:
-    "Synced from your claude.ai account. It is read-only, because it could not be checked that switching it here really works. Switch it with /plugin in Claude Code.",
-  pluginNote:
-    "A value for this plugin in project settings or in settings managed by your organization comes first. It can still be on in such a project when it is off here.",
+  accountPlugin: {
+    "claude-code":
+      "Synced from your claude.ai account. It is read-only, because it could not be checked that switching it here really works. Switch it with /plugin in Claude Code.",
+    antigravity: "",
+    codex:
+      "Installed for your ChatGPT account. Whether it is on is saved there, so the app can't always tell. Switch it with /plugins in Codex.",
+  },
+  pluginNote: {
+    "claude-code":
+      "A value for this plugin in project settings or in settings managed by your organization comes first. It can still be on in such a project when it is off here.",
+    antigravity:
+      "Turning plugins off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project plugin with the same name goes off as well.",
+    codex:
+      "A value for this plugin in the .codex/config.toml of a trusted project, or in a config picked with --profile, comes first. It can still be on in such a project when it is off here.",
+  },
 
   sameName: (places) => `The same name is in ${places} places. They switch together.`,
   noDescription: "No description.",
@@ -169,6 +196,90 @@ export const en: Messages = {
   notIn: (tools) => `Not in ${tools.join(", ")}.`,
   differs: "Different content",
   differsHelp: "The folder name is the same, but SKILL.md is not.",
+
+  presets: "Presets",
+  presetCount: (count) => (count > 0 ? `${count} saved` : "None yet"),
+  presetsUnreadable: "Cannot be read",
+  newPreset: "Save the current state",
+  newPresetNote: "Make a new preset",
+  newPresetHelp:
+    "Saves what is on and what is off now under a name. Only skills and plugins that can be switched in this app are included.",
+  presetNote: (tools, size) => `${tools} · ${size} ${size === 1 ? "item" : "items"}`,
+  presetName: "Name",
+  presetTools: "Tools to include",
+  inPreset: (skills, plugins) => `Skills ${skills} · Plugins ${plugins}`,
+  notReadable: "The settings file cannot be read.",
+  noToolsFound: "No tool was found.",
+  save: "Save",
+  load: "Load",
+  rename: "Rename",
+  overwrite: "Overwrite with current state",
+  overwriteYes: "Overwrite",
+  delete: "Delete",
+  wouldChange: (on, off) => `Loading it turns ${on} on and ${off} off.`,
+  sameAsPreset: "Same as the current state, so nothing would change.",
+  nothingToChange: "Nothing would change.",
+  leftAlone: (missing, locked, added) => {
+    const items = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
+    const are = (count: number) => (count === 1 ? "is" : "are");
+    return [
+      missing > 0 && `${items(missing)} ${are(missing)} no longer there and will be skipped.`,
+      locked > 0 && `${items(locked)} cannot be switched now and will be skipped.`,
+      added > 0 && `${items(added)} ${are(added)} not in the preset and will be left alone.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  },
+  comparing: "Comparing with the current state.",
+  cannotLoad: "It cannot be loaded now.",
+  loadQuestion: (preset, on, off) =>
+    `Load the preset ${preset}? It turns ${on} on and ${off} off. The settings files are backed up first.`,
+  overwriteQuestion: (preset, tools) =>
+    `Replace what is in the preset ${preset} by the current state (${tools})? What was saved before is lost.`,
+  overwriteKeeps: (tools) => `What was saved for tools that are not installed now (${tools}) stays.`,
+  deleteQuestion: (preset) => `Delete the preset ${preset}? Skills and plugins stay as they are.`,
+  turnsOn: (count) => `Turned on: ${count}`,
+  turnsOff: (count) => `Turned off: ${count}`,
+  locked: (count) => `Skipped, cannot be switched now: ${count}`,
+  gone: (count) => `Skipped, no longer there: ${count}`,
+  added: (count) => `Left alone, not in the preset: ${count}`,
+  sameAsNow: "Nothing changes.",
+  pluginNamed: (name) => `${name} (plugin)`,
+  presetLoaded: (preset) => `Loaded the preset ${preset}.`,
+  undoPreset: "Undo loading",
+  undoPresetQuestion: (preset, tools) =>
+    `Go back to how it was before the preset ${preset} was loaded? This brings back all settings files it changed (${tools}). The current files are backed up first.`,
+  presetUndone: (preset, tools) => `Loading the preset ${preset} was undone (${tools}).`,
+  presetNotUndone: (preset) => `Loading the preset ${preset} was not undone. Nothing changed.`,
+  presetPartlyUndone: (preset) => `Loading the preset ${preset} was only undone in part.`,
+  changedSince: (files) =>
+    `Changed since the preset was loaded: ${files}. All files were left alone, so that nothing in them is lost. To go back in one tool only, look at the bottom of its tab.`,
+  presetNotLoaded: (preset) => `The preset ${preset} was not loaded. Nothing changed.`,
+  presetPartlyLoaded: (preset) => `Only a part of the preset ${preset} was loaded.`,
+  presetNotSaved: (preset) => `The change to your presets was not saved: ${preset}`,
+  presetSaved: "Preset saved.",
+  presetOverwritten: "Preset overwritten with the current state.",
+  presetRenamed: "Preset renamed.",
+  presetDeleted: "Preset deleted.",
+  presetPlugins: {
+    "needs-plugins": (plugins) =>
+      `The preset would turn this plugin on, but plugins it needs (${plugins}) would be off or are missing. If they are not in the preset, turn them on yourself. If they are, switch everything the way you want it and fix the preset with "Overwrite with current state".`,
+    "needed-by-plugins": (plugins) =>
+      `The preset would turn this plugin off, but other plugins that would be on (${plugins}) need it. If they are not in the preset, turn them off yourself. If they are, switch everything the way you want it and fix the preset with "Overwrite with current state".`,
+  },
+  written: "Changed",
+  notWritten: "Not changed",
+  presetsBroken: (file) => `The file with the presets (${file}) cannot be read.`,
+  presetsBrokenHelp:
+    "So that no preset is lost, the app does not write to it. Fix the file or move it away, then refresh.",
+  presetError: {
+    "no-name": "Enter a name.",
+    "long-name": "A name can have up to 60 characters.",
+    "same-name": "Another preset has this name. Use a different one.",
+    "no-tools": "Pick at least one tool.",
+    gone: "This preset was not found. It may have been deleted meanwhile.",
+    outdated: "A skill or plugin changed in the meantime. Check the new comparison, then load it.",
+  },
 
   language: "Language",
   systemLanguage: "Same as the operating system",

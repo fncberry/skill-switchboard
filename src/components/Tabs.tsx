@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from "react";
-import type { ToolReport } from "../api";
+import type { Overview, ToolReport } from "../api";
 import { useMessages } from "../i18n";
 import { countSkills, type Entry, toolEntries, TOOL_NAMES, type View } from "../tools";
 import { MARK } from "./Rows";
@@ -8,6 +8,7 @@ interface Props {
   tools: ToolReport[];
   /** The skills of all tools, not filtered. */
   groups: Entry[];
+  presets: Overview["presets"];
   selected: View;
   onSelect: (view: View) => void;
   /** Lies above the settings, which are at the very bottom. */
@@ -18,7 +19,7 @@ interface Props {
  * The column on the left: tabs with counts, and the one for the settings at the
  * bottom. Arrow keys, Home and End move between all of them.
  */
-export function Tabs({ tools, groups, selected, onSelect, children }: Props) {
+export function Tabs({ tools, groups, presets, selected, onSelect, children }: Props) {
   const text = useMessages();
   const counted = (entries: Entry[], reports: ToolReport[]) => {
     const { on, total } = countSkills(entries, reports);
@@ -31,6 +32,11 @@ export function Tabs({ tools, groups, selected, onSelect, children }: Props) {
       label: TOOL_NAMES[report.tool],
       note: report.installed ? counted(toolEntries(report), [report]) : text.notInstalled,
     })),
+    {
+      view: "presets",
+      label: text.presets,
+      note: presets.error ? text.presetsUnreadable : text.presetCount(presets.list.length),
+    },
     { view: "settings", label: text.settings },
   ];
 

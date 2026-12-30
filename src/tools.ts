@@ -1,13 +1,15 @@
 import type { Plugin, Skill, SkillState, ToolId, ToolReport } from "./api";
 
 /** What a tab on the left shows. */
-export type View = "all" | ToolId | "settings";
+export type View = "all" | ToolId | "presets" | "settings";
 
 export const TOOL_NAMES: Record<ToolId, string> = {
   "claude-code": "Claude Code",
   antigravity: "Antigravity",
   codex: "Codex",
 };
+
+export const toolNames = (tools: ToolId[]) => tools.map((tool) => TOOL_NAMES[tool]).join(", ");
 
 /** What a switch is about. */
 export type Switchable = Skill | Plugin;
@@ -170,7 +172,7 @@ export function categorized(
   const matches = matcher(filter);
   const categories: Category[] = plugins.map((line) => ({
     // Another key when pinned, because it starts out folded there.
-    key: `${line.plugin.pinned ? "pinned " : ""}plugin/${line.title}`,
+    key: `${line.plugin.pinned ? "pinned " : ""}${line.key}`,
     kind: "plugin",
     plugin: line.title,
     line,
@@ -182,7 +184,11 @@ export function categorized(
     );
     const kind = isPinned(entry) ? "pinned" : kindOf(first);
     const plugin = kind === "plugin" ? (first.plugin ?? "") : "";
-    let category = categories.find((one) => one.kind === kind && one.plugin === plugin);
+    // Two tools can have a plugin with the same name.
+    const isHere = ({ line }: Category) => !line || line.skills.includes(first);
+    let category = categories.find(
+      (one) => one.kind === kind && one.plugin === plugin && isHere(one),
+    );
     if (!category) {
       category = { key: `${kind}/${plugin}`, kind, plugin, line: null, entries: [] };
       categories.push(category);
@@ -203,8 +209,11 @@ export function categorized(
 /** A skill that is on in any tool counts as on. */
 export function countSkills(entries: Entry[], tools: ToolReport[]) {
   return {
-    /** Null when the settings of a tool could not be read. */
-    on: tools.some(({ configError }) => configError)
+    /** Null when it is unknown, because a settings file could not be read. */
+    on: tools.some(
+      ({ configErrors, skills }) =>
+        configErrors.length > 0 && skills.some(({ state }) => state === "unknown"),
+    )
       ? null
       : entries.filter(({ skills }) => skills.some(isOn)).length,
     total: entries.length,

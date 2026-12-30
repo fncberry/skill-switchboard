@@ -1,16 +1,20 @@
 //! Everything the window is allowed to ask for. No command takes a path.
 
-use tauri::{AppHandle, Manager, WebviewWindow};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::model::{ChangeError, FolderError, Language, Overview, Theme, ToolId};
+use crate::model::{
+    ChangeError, FolderError, Language, Overview, PresetError, Preview, Theme, ToolId,
+};
 use crate::paths::Places;
-use crate::{adapters, backups, folders, memory};
+use crate::{adapters, backups, folders, memory, presets};
 
 /// `async` runs this off the main thread, so a slow disk cannot freeze the window.
 #[tauri::command(async)]
 pub fn list_tools(app: AppHandle) -> Result<Overview, String> {
-    Ok(adapters::overview(&find_places(&app)?))
+    Ok(overview(&app, &find_places(&app)?))
 }
 
 /// Takes the ID of a skill or plugin from `list_tools`, and returns the lists as they are
@@ -19,7 +23,7 @@ pub fn list_tools(app: AppHandle) -> Result<Overview, String> {
 pub fn set_enabled(app: AppHandle, id: String, on: bool) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::switch(&places, &id, on)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 /// Pins or unpins the skills and plugins with these IDs. Changes no settings of a tool.
@@ -27,7 +31,7 @@ pub fn set_enabled(app: AppHandle, id: String, on: bool) -> Result<Overview, Cha
 pub fn set_pinned(app: AppHandle, ids: Vec<String>, on: bool) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::pin(&places, &ids, on)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 /// Brings the settings file of a tool back to its last backup.
@@ -35,15 +39,110 @@ pub fn set_pinned(app: AppHandle, ids: Vec<String>, on: bool) -> Result<Overview
 pub fn restore_settings(app: AppHandle, tool: ToolId) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::restore(&places, tool)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
-/// Opens the folder of a tool's settings file with the file selected.
+/// The lists, and where the preset that was loaded last can be undone.
+fn overview(app: &AppHandle, places: &Places) -> Overview {
+    let mut overview = adapters::overview(places);
+    overview.can_undo_preset_in = loaded(app).tools_left();
+    overview
+}
+
+/// What the last preset has changed since the app was opened.
+fn loaded(app: &AppHandle) -> MutexGuard<'_, presets::Loaded> {
+    let loaded = app.state::<Mutex<presets::Loaded>>().inner();
+    loaded.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The last preview the window has shown. A preset is only loaded if it still does that.
+#[derive(Default)]
+pub struct Shown(Mutex<Option<Preview>>);
+
+impl Shown {
+    fn replace(&self, preview: Option<Preview>) -> Option<Preview> {
+        let mut shown = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *shown, preview)
+    }
+}
+
+/// Saves the present state of these tools as a preset.
+#[tauri::command(async)]
+pub fn save_preset(
+    app: AppHandle,
+    name: String,
+    tools: Vec<ToolId>,
+) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::save(&places, &name, &tools)?;
+    Ok(overview(&app, &places))
+}
+
+/// Takes the ID of a preset, like all of the following.
+#[tauri::command(async)]
+pub fn overwrite_preset(app: AppHandle, id: String) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::overwrite(&places, &id)?;
+    Ok(overview(&app, &places))
+}
+
+#[tauri::command(async)]
+pub fn rename_preset(app: AppHandle, id: String, name: String) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::rename(&places, &id, &name)?;
+    Ok(overview(&app, &places))
+}
+
+#[tauri::command(async)]
+pub fn delete_preset(app: AppHandle, id: String) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::delete(&places, &id)?;
+    Ok(overview(&app, &places))
+}
+
+/// Says what `load_preset` would change. Changes nothing itself.
+#[tauri::command(async)]
+pub fn preview_preset(
+    app: AppHandle,
+    shown: State<Shown>,
+    id: String,
+) -> Result<Preview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    let preview = presets::preview(&places, &id)?;
+    shown.replace(Some(preview.clone()));
+    Ok(preview)
+}
+
+/// Does what `preview_preset` said last. If that would be something else by now, it does
+/// nothing.
+#[tauri::command(async)]
+pub fn load_preset(
+    app: AppHandle,
+    shown: State<Shown>,
+    id: String,
+) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    let shown = shown.replace(None);
+    presets::load(&places, &id, shown.as_ref(), &mut loaded(&app))?;
+    Ok(overview(&app, &places))
+}
+
+/// Goes back to how all settings files were before the last `load_preset`, or changes none
+/// of them.
+#[tauri::command(async)]
+pub fn undo_preset(app: AppHandle) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::undo(&places, &mut loaded(&app))?;
+    Ok(overview(&app, &places))
+}
+
+/// Opens the folder of a tool's settings files with the files selected.
 /// The window names the tool, never a path.
 #[tauri::command(async)]
 pub fn reveal_settings(app: AppHandle, tool: ToolId) -> Result<(), String> {
-    let file = adapters::settings_file(&find_places(&app)?, tool);
-    tauri_plugin_opener::reveal_item_in_dir(file).map_err(|error| error.to_string())
+    let mut files = adapters::settings_files(&find_places(&app)?, tool);
+    files.retain(|file| file.exists());
+    tauri_plugin_opener::reveal_items_in_dir(files).map_err(|error| error.to_string())
 }
 
 /// Opens the folder with the backups of a tool, or the closest one there is
@@ -51,7 +150,7 @@ pub fn reveal_settings(app: AppHandle, tool: ToolId) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn open_backups(app: AppHandle, tool: ToolId) -> Result<(), String> {
     let places = find_places(&app)?;
-    let folder = backups::folder_for(&places, &adapters::settings_file(&places, tool));
+    let folder = backups::folder_for_all(&places, &adapters::settings_files(&places, tool));
     let existing = folder.ancestors().find(|path| path.is_dir());
     tauri_plugin_opener::open_path(existing.ok_or("no folder")?, None::<&str>)
         .map_err(|error| error.to_string())

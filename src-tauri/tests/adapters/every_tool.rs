@@ -18,7 +18,7 @@ fn a_missing_tool_is_not_an_error() {
     for report in adapters::overview(&home.places).tools {
         assert!(!report.installed, "{:?}", report.tool);
         assert!(report.skills.is_empty());
-        assert_eq!(report.config_error, None);
+        assert_eq!(report.config_errors, []);
     }
 }
 
@@ -31,7 +31,7 @@ fn an_installed_tool_without_skills_has_an_empty_list() {
     for report in adapters::overview(&home.places).tools {
         assert!(report.installed, "{:?}", report.tool);
         assert!(report.skills.is_empty());
-        assert_eq!(report.config_error, None);
+        assert_eq!(report.config_errors, []);
     }
 }
 

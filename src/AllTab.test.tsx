@@ -11,7 +11,7 @@ const inTool = (tool: string, folder: string, changes = {}) =>
 const tools = (): ToolReport[] => [
   report({ skills: [inTool("claude", "tidy")] }),
   report({ tool: "antigravity", skills: [inTool("ag", "tidy"), inTool("ag", "paint")] }),
-  report({ tool: "codex", settingsFile: "~/config.toml", skills: [inTool("codex", "tidy")] }),
+  report({ tool: "codex", settingsFiles: { skills: "~/config.toml", plugins: "" }, skills: [inTool("codex", "tidy")] }),
 ];
 
 const show = (reports = tools(), refuse: ChangeError | null = null) =>
@@ -28,6 +28,7 @@ test("is the first tab, with a line for each skill and a switch for each tool", 
     "Claude Code1개 중 1개",
     "Antigravity2개 중 2개",
     "Codex1개 중 1개",
+    "프리셋아직 없음",
     "설정",
   ]);
   expect(within(await row("paint")).getByText("Antigravity에서 켜짐")).toBeVisible();
@@ -73,7 +74,7 @@ test("a line says so when a skill is on nowhere, or when that is unknown", async
 });
 
 test("failures say which tool they are about", async () => {
-  show(tools(), { kind: "other-rule" });
+  show(tools(), { kind: "changed-meanwhile" });
   await select("tidy");
   await userEvent.click(page().getByRole("switch", { name: "tidy Codex" }));
   const alert = await screen.findByRole("alert");
@@ -137,7 +138,9 @@ test("one tool can have the same folder name twice", async () => {
 });
 
 test("every broken settings file is named", async () => {
-  const broken = (file: string) => ({ configError: { file, position: null, message: "broken" } });
+  const broken = (file: string) => ({
+    configErrors: [{ file, position: null, message: "broken" }],
+  });
   show([report(broken("~/settings.json")), report({ tool: "codex", ...broken("~/config.toml") })]);
   const alerts = await screen.findAllByRole("alert");
   expect(alerts).toHaveLength(2);
@@ -153,11 +156,11 @@ test("different skills with the same name show their folder names", async () => 
 });
 
 test("a missing tool keeps its tab, a broken one says so", async () => {
-  const configError = { file: "~/config.toml", position: null, message: "broken" };
+  const configErrors = [{ file: "~/config.toml", position: null, message: "broken" }];
   const unknown = { state: "unknown", readOnly: "broken-settings" };
   show([
     report({ installed: false }),
-    report({ tool: "codex", skills: [inTool("codex", "tidy", unknown)], configError }),
+    report({ tool: "codex", skills: [inTool("codex", "tidy", unknown)], configErrors }),
   ]);
   const claude = await screen.findByRole("tab", { name: "Claude Code" });
   expect(claude).toHaveAccessibleDescription("설치되지 않음");

@@ -71,7 +71,7 @@ fn comments_and_trailing_commas_are_accepted() {
     let home = FakeHome::new();
     home.skill(".gemini/config/skills/a");
     home.write(MANIFEST, "{\n  // mine\n  \"exclude\": [\"a\",],\n}\n");
-    assert_eq!(home.report(TOOL).config_error, None);
+    assert_eq!(home.config_error(TOOL), None);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
 }
 
@@ -80,7 +80,7 @@ fn a_broken_manifest_is_reported_and_no_state_is_guessed() {
     let home = FakeHome::new();
     home.skill(".gemini/config/skills/a");
     home.write(MANIFEST, r#"{"exclude": ["a""#);
-    assert!(home.report(TOOL).config_error.is_some());
+    assert!(home.config_error(TOOL).is_some());
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }
 
@@ -90,7 +90,7 @@ fn a_missing_comma_is_an_error() {
     let home = FakeHome::new();
     home.skill(".gemini/config/skills/a");
     home.write(MANIFEST, r#"{"entries": [] "exclude": ["a"]}"#);
-    assert!(home.report(TOOL).config_error.is_some());
+    assert!(home.config_error(TOOL).is_some());
     assert_eq!(home.find(TOOL, "a").state, SkillState::Unknown);
 }
 
@@ -107,6 +107,26 @@ fn a_new_entry_follows_the_style_of_the_list() {
     );
     home.switch(TOOL, "a", true).unwrap();
     assert_eq!(home.read(".gemini/config/skills.json"), before);
+}
+
+/// An empty `exclude` is taken out, but not if the user wrote something in it.
+#[test]
+fn a_comment_in_the_list_is_kept() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/a");
+    let manifest = ".gemini/config/skills.json";
+    let before = "{\n  \"exclude\": [\n    // noisy ones go here\n    \"a\"\n  ]\n}\n";
+    home.write(manifest, before);
+    home.switch(TOOL, "a", true).unwrap();
+    assert!(home.read(manifest).contains("// noisy ones go here"));
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+    home.switch(TOOL, "a", false).unwrap();
+    assert!(home.read(manifest).contains("// noisy ones go here"));
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+
+    home.write(manifest, "{\n  \"exclude\": [\"a\"]\n}\n");
+    home.switch(TOOL, "a", true).unwrap();
+    assert!(!home.read(manifest).contains("exclude"));
 }
 
 #[test]
@@ -130,7 +150,9 @@ fn a_path_pattern_of_the_user_is_reported_and_kept() {
     home.write(".gemini/config/skills.json", text);
     assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
     let refused = home.switch(TOOL, "a", true);
-    assert_eq!(refused, Err(ChangeError::OtherRule));
+    assert!(
+        matches!(refused, Err(ChangeError::OtherRule { file, .. }) if file.ends_with("skills.json"))
+    );
     assert_eq!(home.read(".gemini/config/skills.json"), text);
 }
 

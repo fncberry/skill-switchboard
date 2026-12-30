@@ -4,6 +4,7 @@ import {
   type ChangeError,
   listTools,
   type Overview,
+  previewPreset,
   restoreSettings,
   setEnabled,
   setPinned,
@@ -69,7 +70,10 @@ export function useSkills() {
         setOverview(await run());
         return true;
       } catch (error) {
-        const { settingsFile } = report;
+        const { settingsFiles, lastBackup } = report;
+        const settingsFile = item
+          ? settingsFiles[isPlugin(item) ? "plugins" : "skills"]
+          : (lastBackup?.files.join(", ") ?? "");
         const failure = { item, settingsFile, error: asChangeError(error) };
         setFailures((now) => ({ ...now, [report.tool]: failure }));
         // The files may differ from what we showed, so read them again.
@@ -95,17 +99,28 @@ export function useSkills() {
     return done;
   };
 
-  /** Rejects when it could not be saved. */
-  const pin = (ids: string[], on: boolean) =>
+  /** Runs a job in Rust and shows the lists it answers with. Rejects when it failed. */
+  const run = (job: () => Promise<Overview>) =>
     inOrder(async () => {
       try {
-        setOverview(await setPinned(ids, on));
+        const overview = await job();
+        setOverview(overview);
+        return overview;
       } catch (error) {
-        // It may be gone, so read the lists again.
+        // Something else may have changed, so read the lists again.
         await listTools().then(setOverview, () => {});
         throw error;
       }
     });
+
+  const pin = (ids: string[], on: boolean) => run(() => setPinned(ids, on));
+
+  /** What a preset would do. Null if nobody wants to know any more when it is its turn. */
+  const look = useCallback(
+    (id: string, isWanted: () => boolean) =>
+      inOrder(async () => (isWanted() ? previewPreset(id) : null)),
+    [inOrder],
+  );
 
   const restore = async (report: ToolReport) => {
     setRestoring(true);
@@ -136,7 +151,9 @@ export function useSkills() {
     failures,
     load,
     change,
+    run,
     pin,
+    look,
     restore,
     changeTheme,
     closeFailure,
