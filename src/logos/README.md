@@ -16,6 +16,7 @@ If an owner does not want its logo here:
 
 1. Delete the file, and its import and its line in `LOGOS` in `src/components/ViewIcon.tsx`. The tab
    then shows our own drawing.
-2. Take it out of the list of files in `src/AllTab.test.tsx` and of the table above.
+2. Take it out of the list of files in `src/AllTab.test.tsx` and of the table above. For OpenAI,
+   also delete the check for the white file below that list.
 3. Take its owner out of the text about the logos in `scripts/licenses.mjs`, `README.md` and
    `README.ko.md`, and run `npm run licenses`.

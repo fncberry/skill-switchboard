@@ -261,6 +261,9 @@ test("it is also still there when all skills are shown again, and can be folded 
   await userEvent.click(await fold());
   await userEvent.click(await switchOfPlugin());
   await waitFor(async () => expect(await switchOfPlugin()).not.toBeChecked());
+  // Nor does it open by itself after a look at a tab without a list.
+  await userEvent.click(screen.getByRole("tab", { name: "설정" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
   expect(await fold()).toHaveAttribute("aria-expanded", "false");
 });
 

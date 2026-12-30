@@ -308,11 +308,12 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   // What is on the page also has to be in the list. So if the picked skill gets into a folded
   // plugin, that is unfolded once, whatever the reason: a search that ends, another tab, a pin
   // that is gone, a refresh. After that the user can fold it. A search unfolds all of them.
+  const hasList = view === "all" || report !== undefined;
   const plugin = categories.find(
     ({ kind, entries }) => kind === "plugin" && entries.some((entry) => entry === current),
   );
   const newHome = plugin && selected.key && !searching ? `${view} ${plugin.key}` : "";
-  if (newHome !== home) {
+  if (hasList && newHome !== home) {
     setHome(newHome);
     if (plugin && newHome) setFolded(new Set([...folded, plugin.key]));
   }
@@ -320,7 +321,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was
     // picked stays so, even if this tab or the search does not show it.
-    if (!selected.key && (view === "all" || report) && current) select(current);
+    if (!selected.key && hasList && current) select(current);
     setView(next);
   };
   const inView = ({ tool }: ToolReport) => view === "all" || view === tool;
