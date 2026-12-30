@@ -12,8 +12,10 @@ const PAIRS: [minimum: number, color: string, behind: string][] = [
   [4.5, "on", "side list page pick hover"],
   [4.5, "on-ink", "on"],
   [4.5, "bad", "list page pick hover bad-soft"],
-  // The box that says "real settings".
-  [4.5, "page", "ink"],
+  // The answer that deletes something.
+  [4.5, "page", "bad"],
+  // The icon of a tool where a skill is off.
+  [3, "off", "pick"],
   [3, "edge", "side list page pick hover info bad-soft"],
   // The outline of what has the focus.
   [3, "on", "bad-soft info"],

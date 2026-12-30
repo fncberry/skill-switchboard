@@ -212,7 +212,7 @@ function NewPreset({ overview, onSave, onNotSaved, onRefresh }: NewProps) {
         })}
       </fieldset>
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button type="submit" aria-disabled={busy}>
+        <Button type="submit" look="primary" aria-disabled={busy}>
           {text.save}
         </Button>
         {installed.some(({ configErrors }) => configErrors.length > 0) && (
@@ -355,7 +355,12 @@ function PresetPage(props: PageProps) {
   let bar;
   if (asking === "load" && canLoad) {
     bar = (
-      <Question yes={text.load} onYes={() => act(() => onLoad(name, seen.preview))} onCancel={cancel}>
+      <Question
+        yes={text.load}
+        look="primary"
+        onYes={() => act(() => onLoad(name, seen.preview))}
+        onCancel={cancel}
+      >
         {text.loadQuestion(name, on, off)}
       </Question>
     );
@@ -374,6 +379,7 @@ function PresetPage(props: PageProps) {
     bar = (
       <Question
         yes={text.delete}
+        look="danger"
         onYes={() => act(() => run(() => deletePreset(id), text.presetDeleted))}
         onCancel={cancel}
       >
@@ -396,6 +402,7 @@ function PresetPage(props: PageProps) {
           <Button onClick={cancel}>{text.cancel}</Button>
           <Button
             type="submit"
+            look="primary"
             aria-disabled={busy}
             onClick={(event) => isSecondClick(event) && event.preventDefault()}
           >
@@ -416,9 +423,10 @@ function PresetPage(props: PageProps) {
           {buttons.map(({ action, label, allowed = true }) => (
             <Button
               key={action}
+              look={action === "load" ? "primary" : "plain"}
               autoFocus={action === asked}
               aria-disabled={busy || !allowed}
-              data-dimmed={allowed ? undefined : ""}
+              dimmed={!allowed}
               onClick={(event) => allowed && !isSecondClick(event) && ask(action)}
             >
               {label}

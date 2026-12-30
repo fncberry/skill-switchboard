@@ -19,8 +19,8 @@ const tools = [
     skills: [skill("tidy"), skill("theirs", { readOnly: "account" })],
     plugins: [plugin("tools")],
   }),
-  report({ tool: "antigravity", skills: [skill("paint")] }),
   report({ tool: "codex", skills: [skill("tidy")] }),
+  report({ tool: "antigravity", skills: [skill("paint")] }),
 ];
 
 const item = (name: string, plugin = false) => ({ id: name, name, plugin });
@@ -43,8 +43,8 @@ const CHANGES = [
     added: [item("fresh"), item("newer")],
     missing: [item("old")],
   }),
-  change({ tool: "antigravity", locked: [item("waiting", true)] }),
   change({ tool: "codex", turnOff: [item("tidy")] }),
+  change({ tool: "antigravity", locked: [item("waiting", true)] }),
 ];
 
 const halt = (changes: Partial<Halt>): Halt => ({
@@ -148,7 +148,7 @@ const partOf = async (tool: string) =>
   (await page().findByRole("heading", { name: new RegExp(`^${tool}`) })).closest("section")!;
 
 test("saving starts with all installed tools and says how much can be saved", async () => {
-  const sent = await show({ reports: [...tools.slice(0, 2), report({ tool: "codex", installed: false })] });
+  const sent = await show({ reports: [tools[0], report({ tool: "codex", installed: false }), tools[2]] });
   const boxes = page().getAllByRole("checkbox");
   // Of the three in Claude Code, one cannot be switched here.
   expect(boxes[0]).toHaveAccessibleName("Claude Code 스킬 1 · 플러그인 1");
@@ -617,6 +617,43 @@ test("overwriting and deleting ask first", async () => {
   // The next one takes its place.
   expect(await page().findByRole("heading", { name: "회의" })).toBeVisible();
   expect((await list()).queryByRole("button", { name: /^업무/ })).toBeNull();
+});
+
+test("only one button stands out, and deleting only looks dangerous once it asks", async () => {
+  await show({ names: ["업무"] });
+  const filled = (color: string) =>
+    screen
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains(color))
+      .map((button) => button.textContent);
+  await partOf("Codex");
+  expect(filled("bg-on")).toEqual(["불러오기"]);
+  expect(filled("bg-bad")).toEqual([]);
+
+  // What stands out in each question.
+  const asks = {
+    불러오기: { on: ["불러오기"], bad: [] },
+    "지금 상태로 덮어쓰기": { on: [], bad: [] },
+    삭제: { on: [], bad: ["삭제"] },
+    "이름 바꾸기": { on: ["저장"], bad: [] },
+  };
+  for (const [name, { on, bad }] of Object.entries(asks)) {
+    await click(name);
+    expect(filled("bg-on")).toEqual(on);
+    expect(filled("bg-bad")).toEqual(bad);
+    await click("취소");
+  }
+
+  await pick("지금 상태 저장");
+  expect(filled("bg-on")).toEqual(["저장"]);
+});
+
+test("loading does not stand out while it is not possible", async () => {
+  await show({ names: ["업무"], preview: { problem: halt({}) } });
+  await partOf("Codex");
+  const load = page().getByRole("button", { name: "불러오기" });
+  expect(load).toHaveAttribute("aria-disabled", "true");
+  expect(load).not.toHaveClass("bg-on");
 });
 
 test("overwriting keeps what was saved for a tool that is not there", async () => {

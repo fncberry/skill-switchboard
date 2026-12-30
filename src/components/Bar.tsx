@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useId } from "react";
+import { type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode, useId } from "react";
 import { useMessages } from "../i18n";
 import { Button } from "./Button";
 
@@ -25,6 +25,7 @@ export function Bar({ children, onKeyDown }: BarProps) {
 interface AnswersProps {
   /** What the button that goes on says. */
   yes: string;
+  look?: ComponentProps<typeof Button>["look"];
   onYes: () => void;
   onCancel: () => void;
 }
@@ -48,7 +49,7 @@ export function Question({ children, ...answers }: QuestionProps) {
 
 /** On the right and in this order, so that "yes" is not where the button before was. */
 export function Answers(props: AnswersProps & { questionId: string }) {
-  const { questionId, yes, onYes, onCancel } = props;
+  const { questionId, yes, look, onYes, onCancel } = props;
   const text = useMessages();
   return (
     <div
@@ -62,7 +63,9 @@ export function Answers(props: AnswersProps & { questionId: string }) {
       >
         {text.cancel}
       </Button>
-      <Button onClick={(event) => !isSecondClick(event) && onYes()}>{yes}</Button>
+      <Button look={look} onClick={(event) => !isSecondClick(event) && onYes()}>
+        {yes}
+      </Button>
     </div>
   );
 }

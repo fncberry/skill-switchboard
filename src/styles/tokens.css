@@ -328,6 +328,9 @@
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
   --color-info: var(--info);
+  /* Closer to the ink, which makes the text on them stand out more, not less. */
+  --color-on-hover: color-mix(in srgb, var(--on) 85%, var(--ink));
+  --color-bad-hover: color-mix(in srgb, var(--bad) 85%, var(--ink));
 }
 
 @theme {
