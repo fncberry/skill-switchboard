@@ -15,6 +15,7 @@ A desktop app that shows the skills installed for Claude Code, Codex and Antigra
 
 - **One list for three tools.** A skill that several tools have gets a switch for each. Switching it in one tool leaves the others alone.
 - **Plugins.** Switch whole plugins of all three tools, and see first what goes on and off with them: skills, agents, hooks, MCP servers and more.
+- **Presets.** Save what is on and off under a name, and go back to it in one step. The app shows first what would change.
 - **Pins.** Keep the skills and plugins you switch often at the top of the list.
 - **Reasons.** If something can't be switched here, the app says why and where you can do it.
 
@@ -102,16 +103,28 @@ A switch changes one settings file of that tool, and only the entry for that ski
 - If the file has a syntax error, nothing is written, and the app shows where the error is.
 - If the file is a link, the real file is changed and the link stays. If the link leads out of your home folder, nothing is written.
 
-The app itself remembers your pins, language, theme and picked folders in its own folder.
+The app itself remembers your presets, pins, language, theme and picked folders in its own folder. A preset only holds which skills and plugins are on, and nothing else from your settings.
 
 **When a change takes effect:** Restart Codex. For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one. Antigravity plugins change with the next new conversation.
+
+## Presets
+
+If different work needs different skills and plugins, save each setup and switch between them.
+
+1. Switch everything the way you want it. In the **Presets** tab, choose **Save the current state**, enter a name and pick the tools to include.
+2. Later, select the preset to see what it would turn on and off in each tool. Click **Load** and confirm.
+
+- Only skills and plugins that can be switched in the app are included.
+- What you installed after saving stays as it is, and what is no longer there is skipped. The app shows how many of each before you load.
+- If there is a problem with one settings file, nothing is changed. If writing fails halfway, the app says which files were changed.
+- To undo it, click **Restore last backup** once in the tab of each tool that changed.
 
 ## Going back
 
 Right before each change, the app copies the settings file to a backup folder on your computer.
 
 - **Switch it back on:** This is enough in most cases. It only changes the entry for that skill or plugin. Everything else in the file stays.
-- **One step back:** Open the tab of the tool and click **Restore last backup** at the bottom right. This brings the whole file back, so later changes by other programs are gone too. The current file is backed up first, so restoring twice takes you back to where you were. Antigravity has two files: the one that was changed last is brought back, and the app shows first which one that is.
+- **One step back:** Open the tab of the tool and click **Restore last backup** at the bottom right. This brings the whole file back, so later changes by other programs are gone too. The current file is backed up first, so restoring twice takes you back to where you were. Antigravity has two files: the one that was changed last is brought back, and the app shows first which one that is. If a preset changed both, both are brought back.
 - **The very first file:** See [Back to the very first file](#back-to-the-very-first-file). You lose newer settings that way.
 
 | In the backup folder | What it is |
