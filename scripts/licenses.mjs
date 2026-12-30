@@ -274,7 +274,12 @@ const head = `Skill Switchboard is under the MIT license:
 https://github.com/fncberry/skill-switchboard/blob/main/LICENSE
 
 It contains the software below, some of it only on Windows, macOS or Linux. Each part names
-the software, says where its source code is, and has the text of its license.`;
+the software, says where its source code is, and has the text of its license.
+
+The logos in the window are not under the MIT license. The one of Claude is a trademark of
+Anthropic, the one of OpenAI a trademark of OpenAI, and the one of Antigravity a trademark of
+Google. They only say which tool is meant. Skill Switchboard is an independent project, not
+affiliated with these companies.`;
 const content = `${[head, ...keptParts(), ...sections].join(`\n\n${"=".repeat(80)}\n\n`)}\n`;
 
 if (problems.length > 0) {

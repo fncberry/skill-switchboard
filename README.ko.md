@@ -206,3 +206,5 @@ npx tauri build    # 설치 파일 만들기
 ## 라이선스
 
 [MIT](LICENSE)입니다. 앱에 들어 있는 다른 소프트웨어의 라이선스는 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt)에 있고, 앱과 함께 설치됩니다.
+
+[src/logos](src/logos)의 로고에는 MIT 라이선스가 적용되지 않습니다. Anthropic, OpenAI, Google의 상표이고, 어떤 도구인지 알려주는 데만 씁니다.

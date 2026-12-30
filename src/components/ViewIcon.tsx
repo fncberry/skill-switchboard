@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
+// As files, because the security policy of the window refuses pictures inside of the code.
+import antigravity from "../logos/antigravity.svg?no-inline";
+import claude from "../logos/claude.svg?no-inline";
+import openaiBlack from "../logos/openai-black.svg?no-inline";
+import openaiWhite from "../logos/openai-white.svg?no-inline";
 import type { View } from "../tools";
 
 /**
- * For the tabs on the left. All are drawn for a square of 20 by 20 with lines of the same
- * width. Those of the tools are our own: a talk about code, a codex, and something that
- * floats. They are not the logos, which nobody may redraw (see SPEC.md).
+ * All are drawn for a square of 20 by 20 with lines of the same width. Those of the tools are
+ * our own: a talk about code, a codex, and something that floats. The list needs drawings
+ * whose color says what is on, and nobody may change the color of the logos (see SPEC.md).
  */
 export const DRAWINGS: Record<View, ReactNode> = {
   all: (
@@ -54,14 +59,33 @@ export const LINES = {
   strokeLinejoin: "round",
 } as const;
 
-export const ViewIcon = ({ view, className }: { view: View; className: string }) => (
-  <svg
-    viewBox="0 0 20 20"
-    strokeWidth="1.5"
-    {...LINES}
-    aria-hidden="true"
-    className={className}
-  >
-    {DRAWINGS[view]}
-  </svg>
-);
+/**
+ * The logos exactly as their owners offer them (see src/logos/README.md). Without a line here,
+ * a tab shows our own drawing. The files have a different amount of empty space around the
+ * logo. It may not be cut off, so `size` makes up for it.
+ */
+const LOGOS: Partial<Record<View, { file: string; inTheDark?: string; size: string }>> = {
+  "claude-code": { file: claude, size: "" },
+  codex: { file: openaiBlack, inTheDark: openaiWhite, size: "scale-200" },
+  antigravity: { file: antigravity, size: "scale-120" },
+};
+
+/** For the tabs on the left. */
+export function ViewIcon({ view, className }: { view: View; className: string }) {
+  const logo = LOGOS[view];
+  if (logo) {
+    return (
+      <picture className={className}>
+        {logo.inTheDark && (
+          <source media="(prefers-color-scheme: dark)" srcSet={logo.inTheDark} />
+        )}
+        <img src={logo.file} alt="" draggable={false} className={`size-full ${logo.size}`} />
+      </picture>
+    );
+  }
+  return (
+    <svg viewBox="0 0 20 20" strokeWidth="1.5" {...LINES} aria-hidden="true" className={className}>
+      {DRAWINGS[view]}
+    </svg>
+  );
+}

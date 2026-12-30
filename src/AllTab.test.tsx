@@ -88,6 +88,35 @@ test("every tool has a column of its own, which stays empty without the skill", 
   expect(await columns("tidy")).toEqual(["Claude Code: 켜짐", "Codex: 켜짐", "Antigravity: 켜짐"]);
 });
 
+test("every tool has an icon of its own, and so has every tab", async () => {
+  show();
+  const different = (icons: Element[]) => new Set(icons.map((icon) => icon.innerHTML)).size;
+  // All three are on, so only the drawings can differ.
+  expect(different(within(await row("tidy")).getAllByRole("img"))).toBe(3);
+  const inTabs = screen.getAllByRole("tab").map((tab) => tab.querySelector("svg, picture")!);
+  expect(different(inTabs)).toBe(6);
+  // The tools have their logos there, and those come from files.
+  const files = inTabs.map((icon) => icon.querySelector("img")?.getAttribute("src") ?? "");
+  expect(files.map((file) => file.match(/(\w+)[\w-]*\.svg/)?.[1])).toEqual([
+    undefined,
+    "claude",
+    "openai",
+    "antigravity",
+    undefined,
+    undefined,
+  ]);
+});
+
+test("the icon of a tool changes at once, before Rust has answered", async () => {
+  let answer = () => {};
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  showSwitchable(tools(), { view: "all", until });
+  await select("tidy");
+  await userEvent.click(page().getByRole("switch", { name: "tidy Codex" }));
+  expect(await states("tidy")).toEqual(["Claude Code: 켜짐", "Codex: 꺼짐", "Antigravity: 켜짐"]);
+  answer();
+});
+
 test("a tool that has a skill twice says in how many places it is on", async () => {
   const twice = (states: string[]) =>
     states.map((state, index) => inTool(`claude/${index}`, "tidy", { state }));
