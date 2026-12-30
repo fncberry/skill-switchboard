@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { Halt, Overview, PresetError, Preview, ToolPreview, ToolReport } from "./api";
@@ -63,34 +63,38 @@ interface Rust extends Pick<Answers, "preview" | "refuse"> {
   sent: unknown[][];
   /** The IDs of the presets it was asked to compare. */
   compared: string[];
-  /** It waits for this before it answers. */
-  until: Promise<void> | null;
+  /** It waits for this before it answers this command. */
+  held: { command: string; until: Promise<void> } | null;
 }
 
-/** Makes Rust wait until the function that comes back is called. */
-function hold(rust: Rust) {
+/** Makes Rust wait with one command until the function that comes back is called. */
+function hold(rust: Rust, command: string) {
   let go = () => {};
-  rust.until = new Promise((resolve) => {
+  const until = new Promise<void>((resolve) => {
     go = resolve;
   });
+  rust.held = { command, until };
   return () => {
-    rust.until = null;
+    rust.held = null;
     go();
   };
 }
 
 /** Shows the tab with the presets. Keeps the presets like Rust does. */
 async function open({ reports = tools, names = [], presets, ...answers }: Answers = {}) {
-  const rust: Rust = { sent: [], compared: [], until: null, ...answers };
+  const rust: Rust = { sent: [], compared: [], held: null, ...answers };
   let saved = names.map((name) => ({ id: `id of ${name}`, name, tools: [reports[0].tool], size: 2 }));
   mockIPC(async (command, payload) => {
     if (command === "os_language") return "ko-KR";
     const { id, name, tools } = payload as { id: string; name: string; tools: [] };
     if (command === "preview_preset") rust.compared.push(id);
     else if (command !== "list_tools") rust.sent.push([command, payload]);
-    if (rust.until) await rust.until;
+    if (rust.held?.command === command) await rust.held.until;
     if (command === "preview_preset") return { id, tools: CHANGES, problem: null, ...rust.preview };
-    if (command !== "list_tools" && rust.refuse) throw rust.refuse;
+    if (command !== "list_tools" && rust.refuse) {
+      if (rust.refuse.kind === "gone") saved = saved.filter((one) => one.id !== id);
+      throw rust.refuse;
+    }
     if (command === "save_preset") saved = [...saved, { id: `id of ${name}`, name, tools, size: 3 }];
     if (command === "rename_preset")
       saved = saved.map((one) => (one.id === id ? { ...one, name } : one));
@@ -196,9 +200,14 @@ test("nothing can be loaded before it is compared with the lists of now", async 
   const rust = await open({ names: ["업무"] });
   await partOf("Codex");
   await click("지금 상태로 덮어쓰기");
-  const go = hold(rust);
+  const go = hold(rust, "preview_preset");
   rust.preview = { tools: [change({ turnOff: [item("tidy")] })] };
   await click("덮어쓰기");
+  // The overwriting is done, and the comparison after it is not.
+  await waitFor(() => expect(rust.compared).toHaveLength(2));
+  await waitFor(() =>
+    expect(page().getByRole("button", { name: "삭제" })).toHaveAttribute("aria-disabled", "false"),
+  );
   // The old comparison can still be read, but not used.
   await click("불러오기");
   expect(page().queryByRole("button", { name: "취소" })).toBeNull();
@@ -213,7 +222,7 @@ test("nothing can be loaded before it is compared with the lists of now", async 
 test("only the preset on the page is compared", async () => {
   const rust = await open({ names: ["업무", "회의", "공부"] });
   await partOf("Codex");
-  const go = hold(rust);
+  const go = hold(rust, "preview_preset");
   await pick("회의");
   expect(page().getByText("지금 상태와 비교하는 중이에요.")).toBeVisible();
   await pick("업무");
@@ -282,6 +291,22 @@ test("the way back stays on the page until every tool was restored", async () =>
     ["restore_settings", { tool: "claude-code" }],
     ["restore_settings", { tool: "codex" }],
   ]);
+});
+
+test("a switch that waited for the preset takes the way back with it", async () => {
+  const rust = await open({ names: ["업무"] });
+  await partOf("Codex");
+  const go = hold(rust, "load_preset");
+  await click("불러오기");
+  await click("불러오기");
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  await userEvent.click((await list()).getByRole("switch", { name: "tidy" }));
+  go();
+  await waitFor(() => expect(rust.sent.map(([command]) => command)).toContain("set_enabled"));
+  await userEvent.click(screen.getByRole("tab", { name: "프리셋" }));
+  await partOf("Claude Code");
+  // One press there would only undo the switch.
+  expect(page().queryByText(/되돌리려면/)).toBeNull();
 });
 
 test("a problem that is there before says what it is, and nothing can be loaded", async () => {
@@ -380,21 +405,33 @@ test("a name that is refused can be changed at once", async () => {
   expect(page().queryByRole("alert")).toBeNull();
 });
 
-test("a double click opens the form for the name and leaves it open", async () => {
+test("the second half of a double click does nothing to what appears below it", async () => {
   const sent = await show({ names: ["업무"] });
   await partOf("Codex");
-  await userEvent.dblClick(page().getByRole("button", { name: "이름 바꾸기" }));
-  const field = page().getByRole("textbox", { name: "이름" });
-  await userEvent.dblClick(page().getByRole("button", { name: "저장" }));
-  // Its first half is meant.
-  expect(sent).toHaveLength(1);
-  expect(field).not.toBeInTheDocument();
+  // One that began on the "yes" of a question.
+  fireEvent.click(page().getByRole("button", { name: "이름 바꾸기" }), { detail: 2 });
+  expect(page().queryByRole("textbox")).toBeNull();
+  // One that began on the button for the name.
+  await click("이름 바꾸기");
+  fireEvent.click(page().getByRole("button", { name: "저장" }), { detail: 2 });
+  await userEvent.type(page().getByRole("textbox", { name: "이름" }), "2{Enter}");
+  expect(await page().findByRole("heading", { name: "업무2" })).toBeVisible();
+  expect(sent).toEqual([["rename_preset", { id: "id of 업무", name: "업무2" }]]);
+});
+
+test("a preset that is gone meanwhile cannot be renamed, and that is said", async () => {
+  await show({ names: ["업무", "회의"], refuse: { kind: "gone" } });
+  await click("이름 바꾸기");
+  await userEvent.keyboard("2{Enter}");
+  expect(await page().findByRole("heading", { name: "회의" })).toBeVisible();
+  expect(page().getByRole("alert")).toHaveTextContent(/저장하지 못했어요: 업무/);
 });
 
 test("what could not be saved is said on any page, until something else works", async () => {
-  const rust = await open({ names: ["업무", "회의"], refuse: { kind: "gone" } });
+  const refuse: PresetError = { kind: "same-name" };
+  const rust = await open({ names: ["업무", "회의"], refuse });
   await click("이름 바꾸기");
-  const go = hold(rust);
+  const go = hold(rust, "rename_preset");
   await userEvent.keyboard("{Enter}");
   await pick("회의");
   go();
@@ -416,7 +453,7 @@ test("a preset that is saved late does not take the user away", async () => {
   const rust = await open({ names: ["업무"] });
   await pick("지금 상태 저장");
   await userEvent.type(page().getByRole("textbox"), "새것");
-  const go = hold(rust);
+  const go = hold(rust, "save_preset");
   await click("저장");
   await pick("업무");
   go();
@@ -457,9 +494,11 @@ test("overwriting keeps what was saved for a tool that is not there", async () =
 });
 
 test("a file with presets that cannot be read is not written to", async () => {
-  const error = { file: "~/presets.json", position: { line: 3, column: 7 }, message: "x" };
+  const error = { file: "~/presets.json", position: { line: 3, column: 7 }, message: "same ID" };
   await show({ presets: { list: [], error } });
   const alert = page().getByRole("alert");
+  await userEvent.click(within(alert).getByText("원문 오류 보기"));
+  expect(within(alert).getByText("same ID")).toBeVisible();
   expect(alert).toHaveTextContent(/~\/presets.json/);
   expect(alert).toHaveTextContent("3번째 줄 7번째 글자");
   expect(page().queryByRole("textbox")).toBeNull();

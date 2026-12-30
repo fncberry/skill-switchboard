@@ -97,7 +97,11 @@ export function PresetsPanel(props: Props) {
                 {error.position && (
                   <p>{text.configErrorNear(error.position.line, error.position.column)}</p>
                 )}
-                <p className="mt-1 mb-4">{text.presetsBrokenHelp}</p>
+                <p className="mt-1">{text.presetsBrokenHelp}</p>
+                <details className="mt-1 mb-4 text-note">
+                  <summary>{text.configErrorDetails}</summary>
+                  <p className="mt-1 select-text">{error.message}</p>
+                </details>
                 <Button onClick={onRefresh}>{text.refresh}</Button>
               </div>
             ) : (
@@ -327,9 +331,11 @@ function PresetPage(props: PageProps) {
     await run(() => renamePreset(id, newName), text.presetRenamed).then(
       () => setAsking(null),
       (error: unknown) => {
-        // The form stays, so that the name does not have to be typed again.
-        if (isHere()) setProblem(asPresetError(error));
-        else onNotSaved(name, asPresetError(error));
+        const problem = asPresetError(error);
+        // The form stays, so that the name does not have to be typed again. But if the
+        // preset is gone, so is this page in a moment.
+        if (isHere() && problem.kind !== "gone") setProblem(problem);
+        else onNotSaved(name, problem);
       },
     );
     setBusy(false);

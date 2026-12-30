@@ -376,11 +376,18 @@ fn a_read_only_file_is_noticed_before_anything_is_written() {
     );
     assert_eq!(home.snapshot(), before);
 
-    // It is in nobody's way if nothing in it has to change.
-    home.switch(ToolId::ClaudeCode, "tidy", true).unwrap();
     set_read_only(false);
     look_and_load(&home, &id).unwrap();
     assert_eq!(home.find(ToolId::Codex, "tidy").state, SkillState::On);
+
+    // It is in nobody's way if nothing in it has to change.
+    set_read_only(true);
+    let loaded = home.find(ToolId::ClaudeCode, "tidy").state;
+    home.switch(ToolId::ClaudeCode, "tidy", false).unwrap();
+    look_and_load(&home, &id).unwrap();
+    assert_eq!(home.find(ToolId::ClaudeCode, "tidy").state, loaded);
+    home.switch(ToolId::Codex, "tidy", true).unwrap();
+    set_read_only(false);
 }
 
 #[test]

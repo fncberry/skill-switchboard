@@ -125,7 +125,11 @@ export function App({ initialView = "all" }: { initialView?: View }) {
 
   const change = async (report: ToolReport, item: Switchable, on: boolean) => {
     startOver();
-    if (await skills.change(report, item, on)) changed(report, isPlugin(item));
+    if (await skills.change(report, item, on)) {
+      // A preset that was still loading. Its way back would only undo this change now.
+      setPresetNews((now) => (now?.kind === "loaded" ? null : now));
+      changed(report, isPlugin(item));
+    }
   };
 
   const restore = async (report: ToolReport) => {
