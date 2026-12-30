@@ -213,7 +213,7 @@ test("the arrow keys reach a plugin, and Tab its switch", async () => {
 test("the tab for all tools has the same headings", async () => {
   const sent = showSwitchable(withTools(), { view: "all" });
   expect(await screen.findByText(/^스킬 2 · 명령 1/)).toBeVisible();
-  const name = "Claude Code 플러그인 · tools";
+  const name = "플러그인 · tools Claude Code";
   await userEvent.click(screen.getByRole("switch", { name }));
   expect(sent).toEqual([{ id: "test/plugins/tools", on: false }]);
   expect(await within(await row("review")).findByText("모두 꺼짐")).toBeVisible();
@@ -248,7 +248,7 @@ test("plugins with the same name in several tools are told apart", async () => {
   const sent = showSwitchable(everywhere(), { view: "all" });
   const tools = { "Claude Code": "claude-code", Antigravity: "antigravity", Codex: "codex" };
   for (const [tool, id] of Object.entries(tools)) {
-    const name = `${tool} 플러그인 · tools`;
+    const name = `플러그인 · tools ${tool}`;
     // Each has its own skill below it.
     const heading = await screen.findByRole("button", { name });
     expect(heading.closest("section")).toHaveTextContent(`from-${id}`);
@@ -256,7 +256,7 @@ test("plugins with the same name in several tools are told apart", async () => {
     expect(screen.getByRole("button", { name: `${name} 스킬 목록` })).toBeVisible();
   }
 
-  await userEvent.click(screen.getByRole("switch", { name: "Codex 플러그인 · tools" }));
+  await userEvent.click(screen.getByRole("switch", { name: "플러그인 · tools Codex" }));
   expect(sent).toEqual([{ id: "codex/test/plugins/tools", on: false }]);
   expect(within(await row("from-codex")).getByText("모두 꺼짐")).toBeVisible();
   expect(within(await row("from-antigravity")).getByText("Antigravity에서 켜짐")).toBeVisible();
@@ -322,7 +322,7 @@ test("a skill that is off although its plugin is on says which rule does that", 
   await select("from-antigravity");
   expect(page().getByText(/자기 skills\.json에서 이 스킬을 빼 두었어요/)).toBeVisible();
   // With the plugin off, the plugin is the reason.
-  await userEvent.click(screen.getByRole("switch", { name: "Antigravity 플러그인 · tools" }));
+  await userEvent.click(screen.getByRole("switch", { name: "플러그인 · tools Antigravity" }));
   expect(await page().findByText(/목록에서 tools 플러그인을 통째로/)).toBeVisible();
   expect(page().queryByText(/자기 skills\.json/)).toBeNull();
 });

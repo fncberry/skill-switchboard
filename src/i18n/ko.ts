@@ -105,8 +105,7 @@ export const ko = {
     own: "직접 추가한 스킬",
     anthropic: "Anthropic 제공 스킬",
     account: "claude.ai 계정 스킬",
-    /** The tool only in the tab for all of them. */
-    plugin: (name: string, tool?: string) => `${tool ? `${tool} ` : ""}플러그인 · ${name}`,
+    plugin: (name: string) => `플러그인 · ${name}`,
     system: "Codex 기본 스킬",
   },
   state: {

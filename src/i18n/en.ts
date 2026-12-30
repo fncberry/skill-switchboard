@@ -104,7 +104,7 @@ export const en: Messages = {
     own: "Added by you",
     anthropic: "From Anthropic",
     account: "claude.ai account",
-    plugin: (name, tool) => `${tool ? `${tool} plugin` : "Plugin"} · ${name}`,
+    plugin: (name) => `Plugin · ${name}`,
     system: "Built into Codex",
   },
   state: {

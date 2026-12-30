@@ -95,7 +95,14 @@ export function PluginHeading(props: Props) {
           // Reaches over the whole heading, except for its other two buttons.
           className="min-w-0 truncate rounded-control py-1.5 text-left font-semibold after:absolute after:inset-0"
         >
-          {text.category.plugin(line.title, tool)}
+          {text.category.plugin(line.title)}
+          {/* It is on the line below, but this is also the name of the switch. */}
+          {tool && (
+            <>
+              {" "}
+              <span className="sr-only">{tool}</span>
+            </>
+          )}
         </button>
       </h2>
       <div className="z-1 pl-2">
@@ -115,11 +122,14 @@ export function PluginHeading(props: Props) {
           </span>
         )}
       </div>
-      <p id={`${id}-parts`} className="col-span-2 col-start-2 truncate text-note text-soft">
-        {isOn({ state }) && plugin.missing.length > 0 && (
-          <span className="text-bad">{text.notLoaded} · </span>
-        )}
-        {parts.length > 0 ? parts.join(" · ") : text.noParts}
+      <p className="col-span-2 col-start-2 truncate text-note text-soft">
+        {tool && `${tool} · `}
+        <span id={`${id}-parts`}>
+          {isOn({ state }) && plugin.missing.length > 0 && (
+            <span className="text-bad">{text.notLoaded} · </span>
+          )}
+          {parts.length > 0 ? parts.join(" · ") : text.noParts}
+        </span>
       </p>
     </div>
   );
