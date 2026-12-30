@@ -191,7 +191,13 @@ test("the real home says that switches change the real settings", async () => {
   expect(help).toBeVisible();
   act(() => mode.blur());
   expect(help).not.toBeVisible();
+  // On a Mac a click does not move the focus by itself.
+  mode.addEventListener("mousedown", (event) => event.preventDefault());
+  await userEvent.click(mode);
+  await userEvent.unhover(mode);
+  expect(help).toBeVisible();
   await userEvent.click(await switchOf("a"));
+  expect(help).not.toBeVisible();
   expect(await screen.findByText("1개 중 0개 켜짐")).toBeVisible();
   expect(sent).toEqual([{ id: "test/a", on: false }]);
 });

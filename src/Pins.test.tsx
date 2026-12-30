@@ -163,6 +163,20 @@ test("a skill that goes back to its plugin when it is unpinned does not vanish t
   expect(within(await row("review")).getByRole("button")).toHaveAttribute("aria-current", "true");
 });
 
+test("it does not vanish either if the search ends before Rust has answered", async () => {
+  let answer = () => {};
+  const until = new Promise<void>((resolve) => (answer = resolve));
+  const review = skillOf("tools", "review", pinned);
+  showSwitchable([report({ skills: [review], plugins: [plugin("tools")] })], { until });
+  const search = await screen.findByRole("searchbox");
+  await userEvent.type(search, "review");
+  await select("review");
+  await userEvent.click(pinButton());
+  await userEvent.clear(search);
+  answer();
+  await waitFor(async () => expect(await order()).toEqual(["플러그인 · tools", "review"]));
+});
+
 test("pinned skills with the same folder name in one tool are told apart by their folder", async () => {
   const at = (id: string, changes = {}) =>
     skill("tidy", { id, locations: [`~/skills/${id}/tidy`], pinned: true, ...changes });

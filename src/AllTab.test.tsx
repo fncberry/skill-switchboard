@@ -105,6 +105,9 @@ test("every tool has an icon of its own, and so has every tab", async () => {
     undefined,
     undefined,
   ]);
+  // The black one of OpenAI could not be seen on a dark window.
+  const dark = inTabs[2].querySelector('source[media="(prefers-color-scheme: dark)"]');
+  expect(dark?.getAttribute("srcset")).toContain("openai-white");
 });
 
 test("the icon of a tool changes at once, before Rust has answered", async () => {

@@ -49,7 +49,11 @@ function RealMode() {
         {...pointing}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        onClick={() => setFocused(true)}
+        onClick={({ currentTarget }) => {
+          // On a Mac a click alone does not move the focus, and nothing would close it again.
+          currentTarget.focus();
+          setFocused(true);
+        }}
         className="flex w-full items-center gap-1.5 rounded-control px-3 py-1 text-left text-note text-soft max-wide:w-auto max-wide:shrink-0 max-wide:px-2.5 max-wide:py-0.5"
       >
         <Icon name="info" className="size-3.5" />
@@ -61,7 +65,7 @@ function RealMode() {
         <div
           hidden={!open}
           {...pointing}
-          className="absolute bottom-full left-0 z-10 w-full animate-late pb-1 max-wide:top-1/2 max-wide:bottom-auto max-wide:w-fit max-wide:-translate-y-1/2 max-wide:pb-0"
+          className="absolute bottom-full left-0 z-10 w-full animate-late pb-1 max-wide:top-1/2 max-wide:bottom-auto max-wide:w-fit max-wide:-translate-y-1/2 max-wide:pb-0 max-wide:pl-1"
         >
           <p
             id={helpId}

@@ -62,8 +62,8 @@ export function SkillList(props: Props) {
 
   const fold = (category: Category, open: boolean, from: HTMLElement) => {
     const section = from.closest("section")!;
-    // A heading that sticks to the top would leave with its lines. It has to stay where it
-    // was clicked, or the next click folds another one.
+    // A heading that sticks to the top would leave with its lines, and the next click would
+    // fold another one. So it stays where it was clicked, if there is enough below it.
     if (open) rows.current!.scrollTop = Math.min(rows.current!.scrollTop, section.offsetTop);
     props.onFold(category.key);
   };
@@ -126,7 +126,7 @@ export function SkillList(props: Props) {
       {categories.length === 0 ? (
         <p className="p-5 text-soft">{empty}</p>
       ) : (
-        <Rows ref={rows} className="scroll-pt-16 px-1.5 pb-3">
+        <Rows ref={rows} className="scroll-pt-16 scroll-pb-5 px-1.5 pb-3">
           {categories.map((category) => {
             const { line } = category;
             // Plugins start folded. Mostly they are there for their switch, and their skills
@@ -278,7 +278,7 @@ function SkillRow({
       {...line}
       title={
         <span className="flex items-center gap-2">
-          <span onMouseEnter={showWhole} className="flex min-w-0 flex-1 items-baseline">
+          <span onMouseEnter={showWhole} className="flex min-w-0 flex-auto items-baseline">
             <span id={nameId} className="truncate">
               {entry.title}
             </span>
@@ -297,7 +297,13 @@ function SkillRow({
             )}
           </span>
           {entry.differs && (
-            <span className="text-note font-normal text-on">{text.differs}</span>
+            <span
+              onMouseEnter={showWhole}
+              // The page has it in full, so it gives up its room for the name of a folder.
+              className={`text-note font-normal text-on ${mark ? "min-w-8 shrink-9999 truncate" : "shrink-0"}`}
+            >
+              {text.differs}
+            </span>
           )}
           <ToolStates entry={entry} tools={tools} pending={pending} />
         </span>
@@ -331,6 +337,6 @@ function SkillRow({
 
 /** The whole text for the mouse, if there was no room for it. */
 function showWhole({ currentTarget: it }: MouseEvent<HTMLElement>) {
-  const cutOff = [...it.children].some((part) => part.scrollWidth > part.clientWidth);
+  const cutOff = [it, ...it.children].some((part) => part.scrollWidth > part.clientWidth);
   it.title = cutOff ? it.textContent : "";
 }

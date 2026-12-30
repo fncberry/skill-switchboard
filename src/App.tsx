@@ -38,11 +38,9 @@ import { PANEL_ID, tabId, Tabs } from "./components/Tabs";
 import { messages, MessagesContext, pickLanguage } from "./i18n";
 import {
   canChange,
-  type Category,
   categorized,
   countSkills,
   type Entry,
-  type Filter,
   groupSkills,
   hasPlugin,
   isPlugin,
@@ -61,23 +59,6 @@ import { useSkills } from "./useSkills";
 
 type Unsaved = "languageFailed" | "themeFailed" | "pinFailed";
 
-/** What the list of a tab shows. */
-function listOf(tools: ToolReport[], view: View, filter: Filter) {
-  const report = tools.find(({ tool }) => tool === view);
-  const entries = report ? toolEntries(report) : groupSkills(tools);
-  const categories = categorized(entries, pluginLines(report ? [report] : tools), filter);
-  return { report, entries, categories };
-}
-
-const linesOf = (categories: Category[]) =>
-  categories.flatMap(({ line, entries }) => [...(line ? [line] : []), ...entries]);
-
-/** The line itself, or the one of the same skill if it was picked in another tab. */
-function lineIn(categories: Category[], { key, folder }: Pick<Line, "key" | "folder">) {
-  const lines = linesOf(categories);
-  return lines.find((line) => line.key === key) ?? lines.find((line) => line.folder === folder);
-}
-
 export function App({ initialView = "all" }: { initialView?: View }) {
   const skills = useSkills();
   const { overview, loading, loadError, load } = skills;
@@ -86,6 +67,8 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [filter, setFilter] = useState(NO_FILTER);
   const [selected, setSelected] = useState({ key: "", folder: "" });
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  /** The plugin in the list that the picked skill belongs to, if there is one. */
+  const [home, setHome] = useState("");
   const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
   const [presetId, setPresetId] = useState<string | null>(null);
   /** The last preset that changed something, until it is undone. */
@@ -258,28 +241,13 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     await load();
   };
 
-  /**
-   * What is on the page also has to be in the list. If it is a skill of a folded plugin
-   * there, that is unfolded. During a search all of them are open anyway.
-   */
-  const reveal = (line: Pick<Line, "key" | "folder">, tools: ToolReport[], view: View, filter: Filter) => {
-    if (filter.search.trim()) return;
-    const { categories } = listOf(tools, view, filter);
-    const shown = lineIn(categories, line);
-    const home = categories.find(
-      ({ kind, entries }) => kind === "plugin" && entries.some((entry) => entry === shown),
-    );
-    if (home) setFolded((now) => new Set([...now, home.key]));
-  };
-
   const pin = (line: Entry | PluginLine, on: boolean) => {
     const ids = hasPlugin(line) ? [line.plugin.id] : line.skills.map(({ id }) => id);
     // It has to stay on the page when the list changes.
     select(line);
     setAnnouncement("");
     void save("pinFailed", async () => {
-      const { tools } = await skills.pin(ids, on);
-      reveal(line, tools, view, filter);
+      await skills.pin(ids, on);
       setAnnouncement(on ? text.pinned : text.unpinned);
     });
   };
@@ -322,34 +290,44 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   }
 
   const { tools } = overview;
+  const report = tools.find(({ tool }) => tool === view);
   const groups = groupSkills(tools);
-  const { report, entries, categories } = listOf(tools, view, filter);
+  const entries = report ? toolEntries(report) : groups;
+  const categories = categorized(entries, pluginLines(report ? [report] : tools), filter);
+  const found = categories.flatMap(({ line, entries }) => [...(line ? [line] : []), ...entries]);
+  const searching = filter.search.trim() !== "";
   const current =
-    lineIn(categories, selected) ??
+    found.find(({ key }) => key === selected.key) ??
+    // The same skill, picked in another tab.
+    found.find(({ folder }) => folder === selected.folder) ??
     // Not a skill of a plugin, because those start folded. A search unfolds them.
-    categories.find(
-      ({ kind, entries }) => entries.length > 0 && (filter.search.trim() || kind !== "plugin"),
-    )?.entries[0] ??
-    linesOf(categories)[0];
-  const changeFilter = (next: Filter) => {
-    setFilter(next);
-    // When a search ends, the plugins are folded again.
-    if (filter.search.trim() && selected.key) reveal(selected, tools, view, next);
-  };
+    categories.find(({ kind, entries }) => entries.length > 0 && (searching || kind !== "plugin"))
+      ?.entries[0] ??
+    found[0];
+
+  // What is on the page also has to be in the list. So if the picked skill gets into a folded
+  // plugin, that is unfolded once, whatever the reason: a search that ends, another tab, a pin
+  // that is gone, a refresh. After that the user can fold it. A search unfolds all of them.
+  const plugin = categories.find(
+    ({ kind, entries }) => kind === "plugin" && entries.some((entry) => entry === current),
+  );
+  const newHome = plugin && selected.key && !searching ? `${view} ${plugin.key}` : "";
+  if (newHome !== home) {
+    setHome(newHome);
+    if (plugin && newHome) setFolded(new Set([...folded, plugin.key]));
+  }
+
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was
     // picked stays so, even if this tab or the search does not show it.
-    const inList = view === "all" || report;
-    if (!selected.key && inList && current) select(current);
-    const line = selected.key || !inList ? selected : current;
-    if (line && next !== view) reveal(line, tools, next, filter);
+    if (!selected.key && (view === "all" || report) && current) select(current);
     setView(next);
   };
   const inView = ({ tool }: ToolReport) => view === "all" || view === tool;
   const nothingFound =
-    entries.length === 0 && !filter.search.trim()
+    entries.length === 0 && !searching
       ? text.empty
-      : filter.search.trim()
+      : searching
         ? text.noMatch
         : text.noneChangeable;
 
@@ -450,7 +428,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           folded={folded}
           onFold={toggleCategory}
           filter={filter}
-          onFilter={changeFilter}
+          onFilter={setFilter}
           loading={loading}
           onRefresh={refresh}
           pending={skills.pending}

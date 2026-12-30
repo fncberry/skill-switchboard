@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { Plugin, Skill, ToolReport } from "./api";
@@ -223,21 +223,45 @@ const expectOpen = async (name: string) => {
   expect(line).toHaveAttribute("aria-current", "true");
 };
 
-test("it is also still there if the search ends in another tab, or after another search", async () => {
-  showSwitchable(withTools(), { view: "all" });
+/** Picks a skill in a search that is not over yet, so that its plugin is still folded. */
+const pickInSearch = async (name: string) => {
   const search = await screen.findByRole("searchbox");
-  await userEvent.type(search, "review");
-  await select("review");
-  await userEvent.clear(search);
-  await userEvent.type(search, "mine");
+  await userEvent.type(search, name);
+  await select(name);
+  return search;
+};
+
+test("it is also still there if the search was changed before it ended", async () => {
+  showSwitchable(withTools());
+  const search = await pickInSearch("review");
+  // At once, because an empty field would be the end of the search.
+  fireEvent.change(search, { target: { value: "mine" } });
   await userEvent.clear(search);
   await expectOpen("review");
+});
 
-  await userEvent.type(search, "plan");
-  await select("plan");
+test("it is also still there if the search ends in another tab", async () => {
+  showSwitchable(withTools(), { view: "all" });
+  await pickInSearch("review");
   await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
   await userEvent.clear(screen.getByRole("searchbox"));
-  await expectOpen("plan");
+  await expectOpen("review");
+});
+
+test("it is also still there when all skills are shown again, and can be folded then", async () => {
+  showSwitchable(withTools());
+  const search = await pickInSearch("review");
+  const box = screen.getByRole("checkbox", { name: /^변경 가능한 것만/ });
+  await userEvent.click(box);
+  await userEvent.clear(search);
+  expect(page().getByRole("heading", { level: 2, name: "mine" })).toBeVisible();
+  await userEvent.click(box);
+  await expectOpen("review");
+
+  await userEvent.click(await fold());
+  await userEvent.click(await switchOfPlugin());
+  await waitFor(async () => expect(await switchOfPlugin()).not.toBeChecked());
+  expect(await fold()).toHaveAttribute("aria-expanded", "false");
 });
 
 test("a skill that comes with a plugin in the next tool does not vanish there", async () => {
