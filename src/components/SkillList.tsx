@@ -268,12 +268,18 @@ function SkillRow({
       {...line}
       title={
         <span className="flex items-center gap-2">
-          <span onMouseEnter={showWhole} className="min-w-0 flex-1 truncate">
-            <span id={nameId}>{entry.title}</span>
+          <span onMouseEnter={showWhole} className="flex min-w-0 flex-1 items-baseline">
+            <span id={nameId} className="truncate">
+              {entry.title}
+            </span>
             {mark && (
               <>
                 {" "}
-                <span id={markId} className="ml-1 text-note font-normal text-soft">
+                {/* Has room of its own. After a long title it would be cut off first. */}
+                <span
+                  id={markId}
+                  className="ml-2 max-w-1/2 shrink-0 truncate text-note font-normal text-soft"
+                >
                   {mark}
                 </span>
               </>
@@ -314,5 +320,6 @@ function SkillRow({
 
 /** The whole text for the mouse, if there was no room for it. */
 function showWhole({ currentTarget: it }: MouseEvent<HTMLElement>) {
-  it.title = it.scrollWidth > it.clientWidth ? it.textContent : "";
+  const cutOff = [...it.children].some((part) => part.scrollWidth > part.clientWidth);
+  it.title = cutOff ? it.textContent : "";
 }

@@ -72,6 +72,8 @@ if (elsewhere) {
 
 if (scene !== "empty") {
   skill(".claude/skills/commit-notes", "Turns staged changes into a short commit message.");
+  // Called the same, so the list has to say which folder is which.
+  skill(".claude/skills/commit-notes-2024", "The same, for the old template.", "commit-notes");
   skill(".claude/skills/release-draft", "Drafts release notes from merged work.");
   skill(".claude/skills/table-check", "Checks spreadsheets: totals, empty cells and odd dates.");
   skill(".claude/skills/회의록 정리", "회의 메모를 결정한 일, 할 일, 담당자로 나눠 정리합니다.");
