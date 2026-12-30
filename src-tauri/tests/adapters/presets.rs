@@ -352,6 +352,37 @@ fn a_rule_of_the_user_stops_the_whole_preset() {
     assert_eq!(home.snapshot(), before);
 }
 
+/// Windows only refuses such a file at the very end, when others are already changed.
+#[cfg(windows)]
+#[test]
+fn a_read_only_file_is_noticed_before_anything_is_written() {
+    let home = home();
+    let id = saved(&home, "Before");
+    switch_all(&home, false);
+    let file = home.path(".codex/config.toml");
+    let set_read_only = |read_only| {
+        let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+        permissions.set_readonly(read_only);
+        std::fs::set_permissions(&file, permissions).unwrap();
+    };
+    set_read_only(true);
+    let before = home.snapshot();
+    let shown = preview(&home.places, &id).unwrap();
+    let halt = halt(load(&home.places, &id, Some(&shown)));
+    assert_eq!(shown.problem.as_ref(), Some(&halt));
+    assert_eq!(halt.at.tool, ToolId::Codex);
+    assert!(
+        matches!(&halt.error, ChangeError::Failed { message, .. } if message.contains("read-only"))
+    );
+    assert_eq!(home.snapshot(), before);
+
+    // It is in nobody's way if nothing in it has to change.
+    home.switch(ToolId::ClaudeCode, "tidy", true).unwrap();
+    set_read_only(false);
+    look_and_load(&home, &id).unwrap();
+    assert_eq!(home.find(ToolId::Codex, "tidy").state, SkillState::On);
+}
+
 #[test]
 fn plugins_that_need_each_other_are_judged_by_how_it_ends() {
     let home = home();
@@ -560,6 +591,8 @@ fn a_file_with_presets_that_cannot_be_read_is_left_alone() {
         "[]",
         "{}",
         r#"{"presets": [{"id": 1}]}"#,
+        // One of them was copied by hand.
+        r#"{"presets": [{"id": "a", "name": "A", "tools": {}}, {"id": "a", "name": "B", "tools": {}}]}"#,
     ] {
         home.write(FILE, broken);
         let list = overview(&home.places).presets;

@@ -204,6 +204,7 @@ export const ko = {
 
   presets: "프리셋",
   presetCount: (count: number) => (count > 0 ? `${count}개 저장됨` : "아직 없음"),
+  presetsUnreadable: "읽을 수 없음",
   newPreset: "지금 상태 저장",
   newPresetNote: "새 프리셋 만들기",
   newPresetHelp:
@@ -221,12 +222,24 @@ export const ko = {
   overwriteYes: "덮어쓰기",
   delete: "삭제",
   wouldChange: (on: number, off: number) => `불러오면 ${on}개가 켜지고 ${off}개가 꺼져요.`,
-  nothingToChange: "지금 상태와 같아서 바뀔 것이 없어요.",
+  sameAsPreset: "지금 상태와 같아서 바뀔 것이 없어요.",
+  nothingToChange: "바뀔 것이 없어요.",
+  leftAlone: (missing: number, locked: number, added: number) =>
+    [
+      missing > 0 && `지금 없는 것 ${missing}개는 건너뛰어요.`,
+      locked > 0 && `지금 바꿀 수 없는 것 ${locked}개는 건너뛰어요.`,
+      added > 0 && `프리셋에 없는 것 ${added}개는 그대로 둬요.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  comparing: "지금 상태와 비교하는 중이에요.",
   cannotLoad: "지금은 불러올 수 없어요.",
   loadQuestion: (preset: string, on: number, off: number) =>
     `${preset} 프리셋을 불러올까요? ${on}개를 켜고 ${off}개를 꺼요. 지금 설정 파일은 먼저 백업해요.`,
   overwriteQuestion: (preset: string, tools: string) =>
     `${preset} 프리셋의 내용을 지금 상태(${tools})로 바꿀까요? 전에 저장한 내용은 사라져요.`,
+  overwriteKeeps: (tools: string) =>
+    `지금 설치되어 있지 않은 도구(${tools})의 내용은 그대로 남아요.`,
   deleteQuestion: (preset: string) =>
     `${preset} 프리셋을 삭제할까요? 스킬과 플러그인은 바뀌지 않아요.`,
   /** What loading a preset does, in one tool. */
@@ -237,12 +250,25 @@ export const ko = {
   added: (count: number) => `프리셋에 없어서 그대로 두는 것 ${count}`,
   sameAsNow: "바뀌는 것이 없어요.",
   pluginNamed: (name: string) => `${name} (플러그인)`,
-  presetLoaded: (preset: string) =>
-    `${preset} 프리셋을 불러왔어요. 되돌리려면 바뀐 도구의 탭마다 "최근 백업으로 되돌리기"를 한 번 누르세요.`,
+  presetLoaded: (preset: string) => `${preset} 프리셋을 불러왔어요.`,
+  undoPreset: (tools: string[]) =>
+    `되돌리려면 ${tools.join(", ")} 탭에서 "최근 백업으로 되돌리기"를 ${tools.length > 1 ? "한 번씩" : "한 번"} 누르세요.`,
   presetNotLoaded: (preset: string) =>
     `${preset} 프리셋을 불러오지 않았어요. 바뀐 것은 없어요.`,
   presetPartlyLoaded: (preset: string) =>
     `${preset} 프리셋을 끝까지 불러오지 못했어요. 일부만 바뀌었어요.`,
+  presetNotSaved: (preset: string) => `프리셋의 변경을 저장하지 못했어요: ${preset}`,
+  presetSaved: "프리셋을 저장했어요.",
+  presetOverwritten: "프리셋을 지금 상태로 덮어썼어요.",
+  presetRenamed: "프리셋의 이름을 바꿨어요.",
+  presetDeleted: "프리셋을 삭제했어요.",
+  /** Why a preset does not work, in the words of how it would end. */
+  presetPlugins: {
+    "needs-plugins": (plugins: string) =>
+      `프리셋대로 하면 이 플러그인은 켜지는데, 필요한 플러그인(${plugins})이 꺼져 있거나 없어요. 그 플러그인이 프리셋에 없다면 직접 켜세요. 프리셋에 있다면 원하는 대로 켜고 끈 뒤 "지금 상태로 덮어쓰기"로 프리셋을 고치세요.`,
+    "needed-by-plugins": (plugins: string) =>
+      `프리셋대로 하면 이 플러그인은 꺼지는데, 켜져 있을 다른 플러그인(${plugins})이 이 플러그인을 써요. 그 플러그인이 프리셋에 없다면 직접 끄세요. 프리셋에 있다면 원하는 대로 켜고 끈 뒤 "지금 상태로 덮어쓰기"로 프리셋을 고치세요.`,
+  },
   /** Before the names of tools and files. */
   written: "바뀜",
   notWritten: "그대로임",

@@ -57,33 +57,63 @@ interface Answers {
   refuse?: PresetError;
 }
 
+/** What Rust answers can change while the app is open. */
+interface Rust extends Pick<Answers, "preview" | "refuse"> {
+  /** The commands that change something, with what the window sent. */
+  sent: unknown[][];
+  /** The IDs of the presets it was asked to compare. */
+  compared: string[];
+  /** It waits for this before it answers. */
+  until: Promise<void> | null;
+}
+
+/** Makes Rust wait until the function that comes back is called. */
+function hold(rust: Rust) {
+  let go = () => {};
+  rust.until = new Promise((resolve) => {
+    go = resolve;
+  });
+  return () => {
+    rust.until = null;
+    go();
+  };
+}
+
 /** Shows the tab with the presets. Keeps the presets like Rust does. */
-async function show({ reports = tools, names = [], preview, refuse, presets }: Answers = {}) {
-  const sent: unknown[][] = [];
+async function open({ reports = tools, names = [], presets, ...answers }: Answers = {}) {
+  const rust: Rust = { sent: [], compared: [], until: null, ...answers };
   let saved = names.map((name) => ({ id: `id of ${name}`, name, tools: [reports[0].tool], size: 2 }));
-  let shown = { tools: CHANGES, problem: null, ...preview };
-  mockIPC((command, payload) => {
+  mockIPC(async (command, payload) => {
     if (command === "os_language") return "ko-KR";
     const { id, name, tools } = payload as { id: string; name: string; tools: [] };
-    if (command === "preview_preset") return { id, ...shown };
-    if (command !== "list_tools") {
-      sent.push([command, payload]);
-      if (refuse) throw refuse;
-    }
+    if (command === "preview_preset") rust.compared.push(id);
+    else if (command !== "list_tools") rust.sent.push([command, payload]);
+    if (rust.until) await rust.until;
+    if (command === "preview_preset") return { id, tools: CHANGES, problem: null, ...rust.preview };
+    if (command !== "list_tools" && rust.refuse) throw rust.refuse;
     if (command === "save_preset") saved = [...saved, { id: `id of ${name}`, name, tools, size: 3 }];
     if (command === "rename_preset")
       saved = saved.map((one) => (one.id === id ? { ...one, name } : one));
     if (command === "delete_preset") saved = saved.filter((one) => one.id !== id);
-    if (command === "load_preset") shown = { tools: [change({})], problem: null };
+    if (command === "load_preset") rust.preview = { tools: [change({})] };
     return overview(reports, { presets: { list: saved, error: null, ...presets } });
   });
   render(<App />);
   await userEvent.click(await screen.findByRole("tab", { name: "프리셋" }));
-  return sent;
+  return rust;
 }
+
+/** The same, for what needs only the commands. */
+const show = async (answers?: Answers) => (await open(answers)).sent;
 
 const click = async (name: string) =>
   userEvent.click(await page().findByRole("button", { name }));
+
+/** Goes to another preset. */
+const pick = async (name: string) =>
+  userEvent.click((await list()).getByRole("button", { name: new RegExp(`^${name}`) }));
+
+const said = () => screen.getByRole("status");
 
 /** What is said in one tool of the preview. */
 const partOf = async (tool: string) =>
@@ -105,6 +135,7 @@ test("saving starts with all installed tools and says how much can be saved", as
   expect(await page().findByRole("heading", { name: "회의" })).toBeVisible();
   expect((await list()).getByRole("button", { name: /^회의/ })).toHaveAttribute("aria-current");
   expect(screen.getByRole("tab", { name: "프리셋" })).toHaveAccessibleDescription("1개 저장됨");
+  expect(said()).toHaveTextContent("프리셋을 저장했어요.");
 });
 
 test("a tool whose settings cannot be read is not saved", async () => {
@@ -146,7 +177,50 @@ test("the page says for each tool what loading would do", async () => {
   expect(antigravity).toHaveTextContent("바뀌는 것이 없어요.");
   expect(antigravity).toHaveTextContent("지금 바꿀 수 없어서 건너뛰는 것 1waiting (플러그인)");
   expect(await partOf("Codex")).toHaveTextContent("꺼지는 것 1tidy");
-  expect(page().getByText("불러오면 2개가 켜지고 1개가 꺼져요.")).toBeVisible();
+  expect(page().getByText(/^불러오면/)).toHaveTextContent(
+    "불러오면 2개가 켜지고 1개가 꺼져요. 지금 없는 것 1개는 건너뛰어요. 지금 바꿀 수 없는 것 1개는 건너뛰어요. 프리셋에 없는 것 2개는 그대로 둬요.",
+  );
+});
+
+test.each([
+  [change({ added: [item("fresh")] }), "지금 상태와 같아서 바뀔 것이 없어요. 프리셋에 없는 것 1개는 그대로 둬요."],
+  // Not the same, because something of the preset is not there.
+  [change({ missing: [item("old")] }), "바뀔 것이 없어요. 지금 없는 것 1개는 건너뛰어요."],
+])("if nothing would change, it says why", async (tool, words) => {
+  await show({ names: ["업무"], preview: { tools: [tool] } });
+  expect(await page().findByText(/바뀔 것이 없어요/)).toHaveTextContent(words);
+  expect(page().getByRole("button", { name: "불러오기" })).toHaveAttribute("aria-disabled", "true");
+});
+
+test("nothing can be loaded before it is compared with the lists of now", async () => {
+  const rust = await open({ names: ["업무"] });
+  await partOf("Codex");
+  await click("지금 상태로 덮어쓰기");
+  const go = hold(rust);
+  rust.preview = { tools: [change({ turnOff: [item("tidy")] })] };
+  await click("덮어쓰기");
+  // The old comparison can still be read, but not used.
+  await click("불러오기");
+  expect(page().queryByRole("button", { name: "취소" })).toBeNull();
+  go();
+  expect(await page().findByText(/불러오면 0개가 켜지고 1개가 꺼져요/)).toBeVisible();
+  await click("불러오기");
+  expect(page().getByRole("button", { name: "취소" })).toHaveAccessibleDescription(
+    /0개를 켜고 1개를 꺼요/,
+  );
+});
+
+test("only the preset on the page is compared", async () => {
+  const rust = await open({ names: ["업무", "회의", "공부"] });
+  await partOf("Codex");
+  const go = hold(rust);
+  await pick("회의");
+  expect(page().getByText("지금 상태와 비교하는 중이에요.")).toBeVisible();
+  await pick("업무");
+  await pick("공부");
+  go();
+  await partOf("Codex");
+  expect(rust.compared).toEqual(["id of 업무", "id of 회의", "id of 공부"]);
 });
 
 test("a preset is loaded only after a question", async () => {
@@ -164,6 +238,9 @@ test("a preset is loaded only after a question", async () => {
   await click("불러오기");
   expect(sent).toEqual([["load_preset", { id: "id of 업무" }]]);
   expect(await page().findByText(/업무 프리셋을 불러왔어요/)).toBeVisible();
+  const undo = /되돌리려면 Claude Code, Codex 탭에서 "최근 백업으로 되돌리기"를 한 번씩 누르세요/;
+  expect(page().getByText(undo)).toBeVisible();
+  expect(said()).toHaveTextContent(undo);
   // A plugin of Claude Code and a skill of Codex were switched, and nothing of Antigravity.
   expect(page().getByText(/reload-plugins/)).toBeVisible();
   expect(page().getByText(/Codex를 재시작/)).toBeVisible();
@@ -182,9 +259,34 @@ test("a double click does not answer the question", async () => {
   expect(sent).toEqual([]);
 });
 
+test("the way back stays on the page until every tool was restored", async () => {
+  const lastBackup = { files: ["~/settings"], time: "2026-01-02T03:04:05Z" };
+  const reports = tools.map((report) => ({ ...report, lastBackup }));
+  const { sent } = await open({ reports, names: ["업무"] });
+  await partOf("Codex");
+  await click("불러오기");
+  await click("불러오기");
+  await page().findByText(/되돌리려면 Claude Code, Codex 탭에서/);
+  for (const [tool, next] of [
+    ["Claude Code", /되돌리려면 Codex 탭에서 "최근 백업으로 되돌리기"를 한 번 누르세요/],
+    ["Codex", null],
+  ] as const) {
+    await userEvent.click(screen.getByRole("tab", { name: tool }));
+    await click("최근 백업으로 되돌리기");
+    await click("되돌리기");
+    await userEvent.click(screen.getByRole("tab", { name: "프리셋" }));
+    if (next) expect(await page().findByText(next)).toBeVisible();
+    else expect(page().queryByText(/되돌리려면/)).toBeNull();
+  }
+  expect(sent.slice(1)).toEqual([
+    ["restore_settings", { tool: "claude-code" }],
+    ["restore_settings", { tool: "codex" }],
+  ]);
+});
+
 test("a problem that is there before says what it is, and nothing can be loaded", async () => {
   const error = { file: "~/config.toml", position: null, message: "broken" };
-  const sent = await show({
+  const rust = await open({
     names: ["업무"],
     preview: {
       tools: [CHANGES[0], change({ tool: "codex", readable: false })],
@@ -200,7 +302,13 @@ test("a problem that is there before says what it is, and nothing can be loaded"
   expect(await partOf("Codex")).not.toHaveTextContent("바뀌는 것이 없어요");
   await click("불러오기");
   expect(page().queryByRole("button", { name: "취소" })).toBeNull();
-  expect(sent).toEqual([]);
+  expect(rust.sent).toEqual([]);
+
+  // The user has repaired the file.
+  rust.preview = {};
+  await click("새로고침");
+  expect(await page().findByText(/^불러오면 2개가/)).toBeVisible();
+  expect(page().queryByRole("alert")).toBeNull();
 });
 
 test("a plugin in the way is named", async () => {
@@ -210,23 +318,24 @@ test("a plugin in the way is named", async () => {
   });
   await show({ names: ["업무"], preview: { problem } });
   expect(await page().findByRole("alert")).toHaveTextContent(
-    /Antigravity: base. 켜져 있는 다른 플러그인\(newer\)이/,
+    /Antigravity: base. 프리셋대로 하면 이 플러그인은 꺼지는데, 켜져 있을 다른 플러그인\(newer\)이/,
   );
 });
 
 test("if it stops halfway, it says what was changed and what was not", async () => {
-  const written = [{ tool: "claude-code" as const, file: "~/settings.json" }];
+  const written = [{ tool: "claude-code" as const, file: "~/settings" }];
   await show({ names: ["업무"], refuse: { kind: "halted", ...halt({ written }) } });
   await partOf("Codex");
   await click("불러오기");
   await click("불러오기");
   const alert = await page().findByRole("alert");
   expect(alert).toHaveTextContent(/업무 프리셋을 끝까지 불러오지 못했어요/);
-  expect(alert).toHaveTextContent("바뀜: Claude Code (~/settings.json)");
+  expect(alert).toHaveTextContent("바뀜: Claude Code (~/settings)");
   expect(alert).toHaveTextContent(
     "그대로임: Antigravity (~/skills.json), Codex (~/config.toml)",
   );
   // Only for what was changed.
+  expect(alert).toHaveTextContent(/되돌리려면 Claude Code 탭에서/);
   expect(page().getByText(/reload-plugins/)).toBeVisible();
   expect(page().queryByText(/Codex를 재시작/)).toBeNull();
 });
@@ -242,7 +351,7 @@ test.each<[PresetError, RegExp]>([
   const alert = await page().findByRole("alert");
   expect(alert).toHaveTextContent(reason);
   expect(alert).not.toHaveTextContent("그대로임");
-  expect(page().queryByText(/재시작/)).toBeNull();
+  expect(page().queryByText(/재시작|되돌리려면/)).toBeNull();
 });
 
 test("a preset can be renamed", async () => {
@@ -255,6 +364,64 @@ test("a preset can be renamed", async () => {
   await userEvent.type(field, "새 업무{Enter}");
   expect(sent).toEqual([["rename_preset", { id: "id of 업무", name: "새 업무" }]]);
   expect(await page().findByRole("heading", { name: "새 업무" })).toBeVisible();
+  expect(said()).toHaveTextContent("프리셋의 이름을 바꿨어요.");
+});
+
+test("a name that is refused can be changed at once", async () => {
+  const rust = await open({ names: ["업무", "회의"], refuse: { kind: "same-name" } });
+  await click("이름 바꾸기");
+  const field = page().getByRole("textbox", { name: "이름" });
+  await userEvent.type(field, "2{Enter}");
+  expect(await page().findByRole("alert")).toHaveTextContent(/이름이 같은 프리셋이 있어요/);
+  expect(field).toHaveValue("업무2");
+  rust.refuse = undefined;
+  await userEvent.type(field, "3{Enter}");
+  expect(await page().findByRole("heading", { name: "업무23" })).toBeVisible();
+  expect(page().queryByRole("alert")).toBeNull();
+});
+
+test("a double click opens the form for the name and leaves it open", async () => {
+  const sent = await show({ names: ["업무"] });
+  await partOf("Codex");
+  await userEvent.dblClick(page().getByRole("button", { name: "이름 바꾸기" }));
+  const field = page().getByRole("textbox", { name: "이름" });
+  await userEvent.dblClick(page().getByRole("button", { name: "저장" }));
+  // Its first half is meant.
+  expect(sent).toHaveLength(1);
+  expect(field).not.toBeInTheDocument();
+});
+
+test("what could not be saved is said on any page, until something else works", async () => {
+  const rust = await open({ names: ["업무", "회의"], refuse: { kind: "gone" } });
+  await click("이름 바꾸기");
+  const go = hold(rust);
+  await userEvent.keyboard("{Enter}");
+  await pick("회의");
+  go();
+  const alert = await page().findByRole("alert");
+  expect(alert).toHaveTextContent(/프리셋의 변경을 저장하지 못했어요: 업무/);
+  expect(page().getByRole("heading", { name: "회의" })).toBeVisible();
+
+  await click("삭제");
+  await click("삭제");
+  expect(await page().findByText(/저장하지 못했어요: 회의/)).toBeVisible();
+  rust.refuse = undefined;
+  await click("지금 상태로 덮어쓰기");
+  await click("덮어쓰기");
+  expect(page().queryByRole("alert")).toBeNull();
+  expect(said()).toHaveTextContent("프리셋을 지금 상태로 덮어썼어요.");
+});
+
+test("a preset that is saved late does not take the user away", async () => {
+  const rust = await open({ names: ["업무"] });
+  await pick("지금 상태 저장");
+  await userEvent.type(page().getByRole("textbox"), "새것");
+  const go = hold(rust);
+  await click("저장");
+  await pick("업무");
+  go();
+  expect(await (await list()).findByRole("button", { name: /^새것/ })).toBeVisible();
+  expect(page().getByRole("heading", { name: "업무" })).toBeVisible();
 });
 
 test("overwriting and deleting ask first", async () => {
@@ -277,6 +444,18 @@ test("overwriting and deleting ask first", async () => {
   expect((await list()).queryByRole("button", { name: /^업무/ })).toBeNull();
 });
 
+test("overwriting keeps what was saved for a tool that is not there", async () => {
+  const saved = { id: "one", name: "업무", tools: ["claude-code" as const, "codex" as const], size: 4 };
+  await show({
+    reports: [tools[0], report({ tool: "codex", installed: false })],
+    presets: { list: [saved] },
+  });
+  await click("지금 상태로 덮어쓰기");
+  expect(page().getByRole("button", { name: "취소" })).toHaveAccessibleDescription(
+    /지금 상태\(Claude Code\)로 바꿀까요\?.*설치되어 있지 않은 도구\(Codex\)의 내용은 그대로/,
+  );
+});
+
 test("a file with presets that cannot be read is not written to", async () => {
   const error = { file: "~/presets.json", position: { line: 3, column: 7 }, message: "x" };
   await show({ presets: { list: [], error } });
@@ -285,4 +464,5 @@ test("a file with presets that cannot be read is not written to", async () => {
   expect(alert).toHaveTextContent("3번째 줄 7번째 글자");
   expect(page().queryByRole("textbox")).toBeNull();
   expect(within(alert).getByRole("button", { name: "새로고침" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "프리셋" })).toHaveAccessibleDescription("읽을 수 없음");
 });

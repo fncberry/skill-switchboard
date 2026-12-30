@@ -1,7 +1,7 @@
 //! Presets: which skills and plugins are on and which are off, saved under a name. They
 //! are kept in `<app data>/presets.json`, which has their IDs and nothing of the settings.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -41,10 +41,18 @@ impl Presets {
             if text.trim().is_empty() {
                 return Ok(Presets::default());
             }
-            serde_json::from_value(parse_json(text, &STRICT)?).map_err(|_| SyntaxError {
-                message: "not a list of presets".into(),
+            let wrong = |message: &str| SyntaxError {
+                message: message.into(),
                 offset: None,
-            })
+            };
+            let presets: Presets = serde_json::from_value(parse_json(text, &STRICT)?)
+                .map_err(|_| wrong("not a list of presets"))?;
+            // Someone copied one by hand. There is no telling which of them is meant.
+            let ids: BTreeSet<_> = presets.presets.iter().map(|preset| &preset.id).collect();
+            if ids.len() < presets.presets.len() {
+                return Err(wrong("two presets with the same ID"));
+            }
+            Ok(presets)
         })
     }
 

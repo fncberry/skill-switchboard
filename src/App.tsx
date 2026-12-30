@@ -8,6 +8,7 @@ import {
   type Language,
   loadPreset,
   osLanguage,
+  type Overview,
   pickFolder,
   type Preview,
   setLanguage,
@@ -22,8 +23,8 @@ import { FailureNotice } from "./components/FailureNotice";
 import { ModeNotice } from "./components/ModeNotice";
 import { Notice } from "./components/Notice";
 import { PluginPage } from "./components/PluginPage";
-import { type Loaded, PresetNotice } from "./components/PresetNotice";
-import { PresetsPanel } from "./components/PresetsPanel";
+import { type PresetNews, PresetNotice } from "./components/PresetNotice";
+import { NEW, PresetsPanel } from "./components/PresetsPanel";
 import { type SettingsItem, SettingsPanel } from "./components/SettingsPanel";
 import { SkillList } from "./components/SkillList";
 import { SkillPage } from "./components/SkillPage";
@@ -61,8 +62,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
   const [presetId, setPresetId] = useState<string | null>(null);
-  /** How it went when a preset was loaded just now. */
-  const [loadedPreset, setLoadedPreset] = useState<Loaded | null>(null);
+  const [presetNews, setPresetNews] = useState<PresetNews | null>(null);
   /** The tools that do not follow a change right away. */
   const [waiting, setWaiting] = useState<ReadonlySet<ToolId>>(new Set());
   /** The tool whose settings were just brought back. */
@@ -106,7 +106,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const startOver = () => {
     setAnnouncement("");
     setRestored(null);
-    setLoadedPreset(null);
+    setPresetNews(null);
   };
 
   const waitFor = (tool: ToolId) => setWaiting((now) => new Set([...now, tool]));
@@ -129,9 +129,16 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   };
 
   const restore = async (report: ToolReport) => {
-    startOver();
+    setAnnouncement("");
+    setRestored(null);
     if (await skills.restore(report)) {
       setRestored(report.tool);
+      // After a preset, the other tools can still be waiting for this.
+      setPresetNews((now) => {
+        if (now?.kind !== "loaded") return now;
+        const changed = now.changed.filter((tool) => tool !== report.tool);
+        return changed.length > 0 ? { ...now, changed } : null;
+      });
       const files = report.lastBackup?.files ?? [];
       const plugins = report.plugins.length > 0 && files.includes(report.settingsFiles.plugins);
       changed(report, plugins, text.restored);
@@ -141,19 +148,39 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const loadShown = async (name: string, { id, tools }: Preview) => {
     startOver();
     const error = await skills.run(() => loadPreset(id)).then(() => null, asPresetError);
-    const written = error?.kind === "halted" ? error.written.map(({ tool }) => tool) : [];
-    const toApply = tools
-      .filter(({ tool }) => !error || written.includes(tool))
-      .filter(({ tool, turnOn, turnOff }) =>
-        [...turnOn, ...turnOff].some(({ plugin }) => plugin || tool === "codex"),
-      )
-      .map(({ tool }) => tool);
-    toApply.forEach(waitFor);
-    setLoadedPreset({ name, error, toApply });
-    if (!error) {
-      const next = toApply.map((tool) => text.toApply[tool]);
-      setAnnouncement([text.presetLoaded(name), ...next].join(" "));
+    const written = error?.kind === "halted" ? error.written : [];
+    const [changed, toApply]: ToolId[][] = [[], []];
+    for (const { tool, turnOn, turnOff } of tools) {
+      const files = overview?.tools.find((report) => report.tool === tool)?.settingsFiles;
+      // If it stopped halfway, only what is in the files before that.
+      const switched = [...turnOn, ...turnOff].filter(
+        ({ plugin }) =>
+          !error ||
+          written.some(
+            (place) =>
+              place.tool === tool && place.file === files?.[plugin ? "plugins" : "skills"],
+          ),
+      );
+      if (switched.length > 0) changed.push(tool);
+      if (switched.some(({ plugin }) => plugin || tool === "codex")) toApply.push(tool);
     }
+    toApply.forEach(waitFor);
+    changed.forEach(skills.closeFailure);
+    setPresetNews({ kind: "loaded", name, error, changed, toApply });
+    if (!error) {
+      const undo = text.undoPreset(changed.map((tool) => TOOL_NAMES[tool]));
+      const next = toApply.map((tool) => text.toApply[tool]);
+      setAnnouncement([text.presetLoaded(name), undo, ...next].join(" "));
+    }
+  };
+
+  /** Changes the saved presets, and nothing else. Rejects with a PresetError. */
+  const savePresets = async (job: () => Promise<Overview>, done: string) => {
+    setAnnouncement("");
+    setPresetNews((now) => (now?.kind === "not-saved" ? null : now));
+    const next = await skills.run(job);
+    setAnnouncement(done);
+    return next;
   };
 
   const foldersChanged = async () => {
@@ -278,12 +305,15 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         overview={overview}
         selected={presetId}
         onSelect={setPresetId}
-        run={skills.run}
+        // Not if the user has gone on to another one.
+        onSaved={(id) => setPresetId((now) => (now === null || now === NEW ? id : now))}
+        run={savePresets}
         look={skills.look}
         onLoad={loadShown}
+        onNotSaved={(name, error) => setPresetNews({ kind: "not-saved", name, error })}
         onRefresh={refresh}
         notices={
-          loadedPreset && <PresetNotice {...loadedPreset} onClose={() => setLoadedPreset(null)} />
+          presetNews && <PresetNotice news={presetNews} onClose={() => setPresetNews(null)} />
         }
       />
     );
@@ -430,7 +460,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         <Tabs
           tools={tools}
           groups={groups}
-          presets={overview.presets.list.length}
+          presets={overview.presets}
           selected={view}
           onSelect={openView}
         >

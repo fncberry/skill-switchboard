@@ -199,6 +199,7 @@ export const en: Messages = {
 
   presets: "Presets",
   presetCount: (count) => (count > 0 ? `${count} saved` : "None yet"),
+  presetsUnreadable: "Cannot be read",
   newPreset: "Save the current state",
   newPresetNote: "Make a new preset",
   newPresetHelp:
@@ -216,12 +217,26 @@ export const en: Messages = {
   overwriteYes: "Overwrite",
   delete: "Delete",
   wouldChange: (on, off) => `Loading it turns ${on} on and ${off} off.`,
-  nothingToChange: "Same as the current state, so nothing would change.",
+  sameAsPreset: "Same as the current state, so nothing would change.",
+  nothingToChange: "Nothing would change.",
+  leftAlone: (missing, locked, added) => {
+    const items = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
+    const are = (count: number) => (count === 1 ? "is" : "are");
+    return [
+      missing > 0 && `${items(missing)} ${are(missing)} no longer there and will be skipped.`,
+      locked > 0 && `${items(locked)} cannot be switched now and will be skipped.`,
+      added > 0 && `${items(added)} ${are(added)} not in the preset and will be left alone.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  },
+  comparing: "Comparing with the current state.",
   cannotLoad: "It cannot be loaded now.",
   loadQuestion: (preset, on, off) =>
     `Load the preset ${preset}? It turns ${on} on and ${off} off. The settings files are backed up first.`,
   overwriteQuestion: (preset, tools) =>
     `Replace what is in the preset ${preset} by the current state (${tools})? What was saved before is lost.`,
+  overwriteKeeps: (tools) => `What was saved for tools that are not installed now (${tools}) stays.`,
   deleteQuestion: (preset) => `Delete the preset ${preset}? Skills and plugins stay as they are.`,
   turnsOn: (count) => `Turned on: ${count}`,
   turnsOff: (count) => `Turned off: ${count}`,
@@ -230,10 +245,24 @@ export const en: Messages = {
   added: (count) => `Left alone, not in the preset: ${count}`,
   sameAsNow: "Nothing changes.",
   pluginNamed: (name) => `${name} (plugin)`,
-  presetLoaded: (preset) =>
-    `Loaded the preset ${preset}. To go back, click "Restore last backup" once in the tab of each tool that changed.`,
+  presetLoaded: (preset) => `Loaded the preset ${preset}.`,
+  undoPreset: (tools) =>
+    tools.length > 1
+      ? `To go back, click "Restore last backup" once in each of these tabs: ${tools.join(", ")}.`
+      : `To go back, click "Restore last backup" once in the ${tools.join()} tab.`,
   presetNotLoaded: (preset) => `The preset ${preset} was not loaded. Nothing changed.`,
   presetPartlyLoaded: (preset) => `Only a part of the preset ${preset} was loaded.`,
+  presetNotSaved: (preset) => `The change to your presets was not saved: ${preset}`,
+  presetSaved: "Preset saved.",
+  presetOverwritten: "Preset overwritten with the current state.",
+  presetRenamed: "Preset renamed.",
+  presetDeleted: "Preset deleted.",
+  presetPlugins: {
+    "needs-plugins": (plugins) =>
+      `The preset would turn this plugin on, but plugins it needs (${plugins}) would be off or are missing. If they are not in the preset, turn them on yourself. If they are, switch everything the way you want it and fix the preset with "Overwrite with current state".`,
+    "needed-by-plugins": (plugins) =>
+      `The preset would turn this plugin off, but other plugins that would be on (${plugins}) need it. If they are not in the preset, turn them off yourself. If they are, switch everything the way you want it and fix the preset with "Overwrite with current state".`,
+  },
   written: "Changed",
   notWritten: "Not changed",
   presetsBroken: (file) => `The file with the presets (${file}) cannot be read.`,

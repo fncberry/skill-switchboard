@@ -7,11 +7,16 @@ export function HaltReason({ halt }: { halt: Halt }) {
   const text = useMessages();
   const { at, item, error, written, left } = halt;
   const detail = detailOf(error);
+  // The advice for a single switch could lead in circles here.
+  const reason =
+    "plugins" in error
+      ? text.presetPlugins[error.kind](error.plugins.join(", "))
+      : changeReason(text, error, at.file);
   return (
     <>
       <p>
         {TOOL_NAMES[at.tool]}: {item && `${item}. `}
-        {changeReason(text, error, at.file)}
+        {reason}
       </p>
       {detail && <p className="mt-1 select-text">{detail}</p>}
       {written.length > 0 && (

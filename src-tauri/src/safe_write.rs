@@ -143,11 +143,23 @@ fn read_and_edit(places: &Places, edit: &dyn Edit) -> Result<Versions, Refusal> 
     let target = settings_target(places, edit.file())?;
     let before = read_if_there(&target).map_err(|error| failed(places, edit.file(), &error))?;
     let after = edit.new_text(before.as_deref().unwrap_or_default())?;
-    Ok(Versions {
+    let versions = Versions {
         target,
         before,
         after,
-    })
+    };
+    if versions.after != versions.old() && cannot_be_replaced(&versions.target) {
+        let message = "The file is read-only.".into();
+        let file = places.display(edit.file());
+        return Err(ChangeError::Failed { file, message }.into());
+    }
+    Ok(versions)
+}
+
+/// Only Windows refuses this, and only when the draft is swapped in. That is too late if
+/// other files were changed before.
+fn cannot_be_replaced(file: &Path) -> bool {
+    cfg!(windows) && fs::metadata(file).is_ok_and(|file| file.permissions().readonly())
 }
 
 /// The new version of a file, in a file next to it.

@@ -54,5 +54,5 @@ export function Question({ children, yes, onYes, onCancel }: QuestionProps) {
   );
 }
 
-/** The second half of a double click on the button before is not an answer. */
-const isSecondClick = (event: MouseEvent) => event.detail > 1;
+/** The second half of a double click is meant for the button that was there before. */
+export const isSecondClick = (event: MouseEvent) => event.detail > 1;

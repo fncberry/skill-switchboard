@@ -115,7 +115,12 @@ export function useSkills() {
 
   const pin = (ids: string[], on: boolean) => run(() => setPinned(ids, on));
 
-  const look = useCallback((id: string) => inOrder(() => previewPreset(id)), [inOrder]);
+  /** What a preset would do. Null if nobody wants to know any more when it is its turn. */
+  const look = useCallback(
+    (id: string, isWanted: () => boolean) =>
+      inOrder(async () => (isWanted() ? previewPreset(id) : null)),
+    [inOrder],
+  );
 
   const restore = async (report: ToolReport) => {
     setRestoring(true);

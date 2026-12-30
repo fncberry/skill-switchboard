@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   asPresetError,
   deletePreset,
@@ -15,7 +15,7 @@ import {
 } from "../api";
 import { type Messages, presetProblem, useMessages } from "../i18n";
 import { canChange, TOOL_NAMES } from "../tools";
-import { Bar, Question } from "./Bar";
+import { Bar, isSecondClick, Question } from "./Bar";
 import { Button } from "./Button";
 import { Details } from "./Details";
 import { HaltReason } from "./HaltReason";
@@ -31,19 +31,26 @@ interface Props {
   /** The ID of a preset or `NEW`. */
   selected: string | null;
   onSelect: (id: string) => void;
-  /** Runs a job in Rust and shows the lists it answers with. Rejects with a PresetError. */
-  run: (job: () => Promise<Overview>) => Promise<Overview>;
-  /** Asks Rust what a preset would do now. */
-  look: (id: string) => Promise<Preview>;
+  /** There is a new preset with this ID. */
+  onSaved: (id: string) => void;
+  /**
+   * Runs a job in Rust that changes the presets, shows the lists it answers with, and tells
+   * a screen reader when it is `done`. Rejects with a PresetError.
+   */
+  run: (job: () => Promise<Overview>, done: string) => Promise<Overview>;
+  /** Asks Rust what a preset would do now. Null if `isWanted` says no in the end. */
+  look: (id: string, isWanted: () => boolean) => Promise<Preview | null>;
   /** Loads the preset with this preview. */
   onLoad: (name: string, preview: Preview) => Promise<void>;
+  /** Says why `run` did not work, when there is no form for that. */
+  onNotSaved: (name: string, error: PresetError) => void;
   onRefresh: () => void;
   notices: React.ReactNode;
 }
 
 /** Built like the settings: the presets on the left, the page of one on the right. */
 export function PresetsPanel(props: Props) {
-  const { overview, onSelect, run, look, onLoad, onRefresh, notices } = props;
+  const { overview, onSelect, onSaved, run, onNotSaved, onRefresh, notices } = props;
   const text = useMessages();
   const { list, error } = overview.presets;
   const current =
@@ -79,15 +86,7 @@ export function PresetsPanel(props: Props) {
         </Rows>
       </section>
       {current ? (
-        <PresetPage
-          key={current.id}
-          preset={current}
-          overview={overview}
-          run={run}
-          look={look}
-          onLoad={onLoad}
-          notices={notices}
-        />
+        <PresetPage key={current.id} {...props} preset={current} />
       ) : (
         <Details page={NEW} notices={notices} below={null}>
           <div className="max-w-text">
@@ -105,9 +104,11 @@ export function PresetsPanel(props: Props) {
               <NewPreset
                 overview={overview}
                 onSave={async (name, tools) => {
-                  const { presets } = await run(() => savePreset(name, tools));
-                  onSelect(presets.list[presets.list.length - 1].id);
+                  const { presets } = await run(() => savePreset(name, tools), text.presetSaved);
+                  onSaved(presets.list[presets.list.length - 1].id);
                 }}
+                onNotSaved={onNotSaved}
+                onRefresh={onRefresh}
               />
             )}
           </div>
@@ -119,14 +120,26 @@ export function PresetsPanel(props: Props) {
 
 const toolNames = (tools: ToolId[]) => tools.map((tool) => TOOL_NAMES[tool]).join(", ");
 
-interface NewProps {
-  overview: Overview;
+/** False as soon as the page with this is gone, and with it the place for a message. */
+function useIsHere() {
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  return () => here.current;
+}
+
+interface NewProps extends Pick<Props, "overview" | "onNotSaved" | "onRefresh"> {
   /** Rejects with a PresetError. */
   onSave: (name: string, tools: ToolId[]) => Promise<void>;
 }
 
-function NewPreset({ overview, onSave }: NewProps) {
+function NewPreset({ overview, onSave, onNotSaved, onRefresh }: NewProps) {
   const text = useMessages();
+  const isHere = useIsHere();
   const [name, setName] = useState("");
   /** Everything that can be saved is, unless the user says otherwise. */
   const [without, setWithout] = useState<ReadonlySet<ToolId>>(new Set());
@@ -142,6 +155,7 @@ function NewPreset({ overview, onSave }: NewProps) {
     setBusy(true);
     setProblem(null);
     await onSave(name, tools).catch((error: unknown) => {
+      if (!isHere()) return onNotSaved(name, asPresetError(error));
       setProblem(asPresetError(error));
       setBusy(false);
     });
@@ -195,10 +209,13 @@ function NewPreset({ overview, onSave }: NewProps) {
           );
         })}
       </fieldset>
-      <div className="mt-5">
+      <div className="mt-5 flex flex-wrap gap-2">
         <Button type="submit" aria-disabled={busy}>
           {text.save}
         </Button>
+        {installed.some(({ configErrors }) => configErrors.length > 0) && (
+          <Button onClick={onRefresh}>{text.refresh}</Button>
+        )}
       </div>
       {problem && (
         <p role="alert" className="mt-3 text-bad">
@@ -229,15 +246,22 @@ function NameField({ value, onChange, ...props }: {
 
 type Action = "load" | "overwrite" | "rename" | "delete";
 
-interface PageProps extends Pick<Props, "overview" | "run" | "look" | "onLoad" | "notices"> {
+interface PageProps extends Props {
   preset: PresetInfo;
 }
 
+/** A preview, and the lists it was made for. */
+interface Seen extends Pick<Overview, "tools" | "presets"> {
+  preview: Preview;
+}
+
 /** What the preset would change now, and below that what can be done with it. */
-function PresetPage({ preset, overview, run, look, onLoad, notices }: PageProps) {
+function PresetPage(props: PageProps) {
+  const { preset, overview, run, look, onLoad, onNotSaved, onRefresh, notices } = props;
   const text = useMessages();
+  const isHere = useIsHere();
   const { id, name } = preset;
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [seen, setSeen] = useState<Seen | null>(null);
   /** Why there is no preview. */
   const [unseen, setUnseen] = useState<PresetError | null>(null);
   const [asking, setAsking] = useState<Action | null>(null);
@@ -245,31 +269,43 @@ function PresetPage({ preset, overview, run, look, onLoad, notices }: PageProps)
   const [asked, setAsked] = useState<Action | null>(null);
   const [newName, setNewName] = useState(name);
   const [busy, setBusy] = useState(false);
-  /** Why the last action was not done. */
+  /** Why it does not get the name in the form. */
   const [problem, setProblem] = useState<PresetError | null>(null);
 
   // Again whenever the lists are new, because then it may do something else.
+  const { tools, presets } = overview;
   useEffect(() => {
     let current = true;
-    const show = (preview: Preview | null, unseen: PresetError | null) => {
-      if (!current) return;
-      setPreview(preview);
-      setUnseen(unseen);
-    };
-    look(id).then(
-      (preview) => show(preview, null),
-      (error: unknown) => show(null, asPresetError(error)),
+    // The question was about what it would have done before.
+    setAsking((now) => (now === "load" ? null : now));
+    look(id, () => current).then(
+      (preview) => {
+        if (!current || !preview) return;
+        setSeen({ preview, tools, presets });
+        setUnseen(null);
+      },
+      (error: unknown) => {
+        if (!current) return;
+        setSeen(null);
+        setUnseen(asPresetError(error));
+      },
     );
     return () => {
       current = false;
     };
-  }, [id, overview.tools, overview.presets, look]);
+  }, [id, tools, presets, look]);
 
-  const count = (list: "turnOn" | "turnOff") =>
+  const preview = seen?.preview;
+  const count = (list: "turnOn" | "turnOff" | "missing" | "locked" | "added") =>
     preview?.tools.reduce((sum, tool) => sum + tool[list].length, 0) ?? 0;
   const [on, off] = [count("turnOn"), count("turnOff")];
-  const trouble = problem ?? unseen;
-  const canLoad = preview !== null && !preview.problem && on + off > 0;
+  const [missing, locked] = [count("missing"), count("locked")];
+  // While Rust looks again, the old preview stays on the page, but only to read.
+  const isNew = seen?.tools === tools && seen.presets === presets;
+  const canLoad = isNew && !seen.preview.problem && on + off > 0;
+  const isThere = (tool: ToolId) => tools.some((one) => one.tool === tool && one.installed);
+  const there = preset.tools.filter(isThere);
+  const gone = preset.tools.filter((tool) => !isThere(tool));
 
   const ask = (action: Action) => {
     if (busy) return;
@@ -281,22 +317,41 @@ function PresetPage({ preset, overview, run, look, onLoad, notices }: PageProps)
   const act = async (job: () => Promise<unknown>) => {
     setAsking(null);
     setBusy(true);
-    await job().catch((error: unknown) => setProblem(asPresetError(error)));
+    await job().catch((error: unknown) => onNotSaved(name, asPresetError(error)));
     setBusy(false);
   };
-  const cancel = () => setAsking(null);
+  const rename = async () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    await run(() => renamePreset(id, newName), text.presetRenamed).then(
+      () => setAsking(null),
+      (error: unknown) => {
+        // The form stays, so that the name does not have to be typed again.
+        if (isHere()) setProblem(asPresetError(error));
+        else onNotSaved(name, asPresetError(error));
+      },
+    );
+    setBusy(false);
+  };
+  const cancel = () => {
+    setProblem(null);
+    setAsking(null);
+  };
 
+  // The last one is where the "yes" of a question comes. A slow second click on it only
+  // saves the name that is there.
   const buttons: { action: Action; label: string; allowed?: boolean }[] = [
+    { action: "load", label: text.load, allowed: canLoad },
+    { action: "overwrite", label: text.overwrite, allowed: there.length > 0 },
     { action: "delete", label: text.delete },
     { action: "rename", label: text.rename },
-    { action: "overwrite", label: text.overwrite },
-    { action: "load", label: text.load, allowed: canLoad },
   ];
 
   let bar;
-  if (asking === "load" && preview) {
+  if (asking === "load" && canLoad) {
     bar = (
-      <Question yes={text.load} onYes={() => act(() => onLoad(name, preview))} onCancel={cancel}>
+      <Question yes={text.load} onYes={() => act(() => onLoad(name, seen.preview))} onCancel={cancel}>
         {text.loadQuestion(name, on, off)}
       </Question>
     );
@@ -304,17 +359,18 @@ function PresetPage({ preset, overview, run, look, onLoad, notices }: PageProps)
     bar = (
       <Question
         yes={text.overwriteYes}
-        onYes={() => act(() => run(() => overwritePreset(id)))}
+        onYes={() => act(() => run(() => overwritePreset(id), text.presetOverwritten))}
         onCancel={cancel}
       >
-        {text.overwriteQuestion(name, toolNames(preset.tools))}
+        {text.overwriteQuestion(name, toolNames(there))}
+        {gone.length > 0 && ` ${text.overwriteKeeps(toolNames(gone))}`}
       </Question>
     );
   } else if (asking === "delete") {
     bar = (
       <Question
         yes={text.delete}
-        onYes={() => act(() => run(() => deletePreset(id)))}
+        onYes={() => act(() => run(() => deletePreset(id), text.presetDeleted))}
         onCancel={cancel}
       >
         {text.deleteQuestion(name)}
@@ -327,14 +383,25 @@ function PresetPage({ preset, overview, run, look, onLoad, notices }: PageProps)
           className="flex flex-1 flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void act(() => run(() => renamePreset(id, newName)));
+            void rename();
           }}
         >
           <div className="min-w-56 flex-1">
             <NameField autoFocus aria-label={text.presetName} value={newName} onChange={setNewName} />
           </div>
           <Button onClick={cancel}>{text.cancel}</Button>
-          <Button type="submit">{text.save}</Button>
+          <Button
+            type="submit"
+            aria-disabled={busy}
+            onClick={(event) => isSecondClick(event) && event.preventDefault()}
+          >
+            {text.save}
+          </Button>
+          {problem && (
+            <p role="alert" className="w-full text-bad">
+              {presetProblem(text, problem)}
+            </p>
+          )}
         </form>
       </Bar>
     );
@@ -348,7 +415,7 @@ function PresetPage({ preset, overview, run, look, onLoad, notices }: PageProps)
               autoFocus={action === asked}
               aria-disabled={busy || !allowed}
               data-dimmed={allowed ? undefined : ""}
-              onClick={() => allowed && ask(action)}
+              onClick={(event) => allowed && !isSecondClick(event) && ask(action)}
             >
               {label}
             </Button>
@@ -359,26 +426,35 @@ function PresetPage({ preset, overview, run, look, onLoad, notices }: PageProps)
   }
 
   return (
-    <Details page={id} notices={notices} below={bar}>
+    <Details page={id} notices={notices} below={bar} canFocus>
       <article className="max-w-text">
         <h2 className="text-title font-semibold select-text">{name}</h2>
         <p className="mt-1 text-small text-soft">
           {text.presetNote(toolNames(preset.tools), preset.size)}
         </p>
+        {!preview && !unseen && <p className="mt-3 text-lead text-soft">{text.comparing}</p>}
         {preview && !preview.problem && (
           <p className="mt-3 text-lead">
-            {on + off > 0 ? text.wouldChange(on, off) : text.nothingToChange}
+            {on + off > 0
+              ? text.wouldChange(on, off)
+              : missing + locked > 0
+                ? text.nothingToChange
+                : text.sameAsPreset}{" "}
+            {text.leftAlone(missing, locked, count("added"))}
           </p>
         )}
-        {trouble && (
-          <p role="alert" className="mt-4 text-bad">
-            {presetProblem(text, trouble)}
-          </p>
-        )}
-        {preview?.problem && (
+        {(unseen ?? preview?.problem) && (
           <div role="alert" className="mt-4 text-bad">
-            <p className="font-semibold">{text.cannotLoad}</p>
-            <HaltReason halt={preview.problem} />
+            {unseen && <p>{presetProblem(text, unseen)}</p>}
+            {preview?.problem && (
+              <>
+                <p className="font-semibold">{text.cannotLoad}</p>
+                <HaltReason halt={preview.problem} />
+              </>
+            )}
+            <div className="mt-3">
+              <Button onClick={onRefresh}>{text.refresh}</Button>
+            </div>
           </div>
         )}
         {preview?.tools.map((tool) => (
