@@ -33,6 +33,12 @@ function write(path, text) {
 
 const json = (path, value) => write(path, JSON.stringify(value));
 
+// Longer than any column is wide. Nothing may be pushed to the side by them.
+const longPlugin =
+  "demo-plugin-with-a-name-that-goes-on-and-on-until-it-is-wider-than-the-list-and-the-page";
+const longSkill =
+  "skill-with-a-name-that-goes-on-and-on-until-it-is-wider-than-the-list-and-the-page-next-to-it";
+
 function skill(folder, description, name = folder.split("/").at(-1)) {
   write(`${folder}/SKILL.md`, `---\nname: ${name}\ndescription: ${description}\n---\nDemo\n`);
 }
@@ -109,12 +115,14 @@ if (scene !== "empty") {
   plugin("demo-stuck", { description: "Needs demo-hooks.", dependencies: ["demo-hooks"] });
   skill("plugins/demo-stuck/skills/waiting", "Not loaded until demo-hooks is on.");
   skill("plugins/demo-stuck/skills/waiting-until-hooks-are-on", "Not loaded either.");
+  plugin(longPlugin, { description: "Only has a long name." });
+  skill(`plugins/${longPlugin}/skills/short`, "From the plugin with the long name.");
   write(
     ".claude/plugins/installed_plugins.json",
     JSON.stringify({
       version: 2,
       plugins: Object.fromEntries(
-        ["demo-tools", "demo-extras", "demo-hooks", "demo-stuck"].map((name) => [
+        ["demo-tools", "demo-extras", "demo-hooks", "demo-stuck", longPlugin].map((name) => [
           `${name}@demo`,
           [{ scope: "user", installPath: at(`plugins/${name}`) }],
         ]),
@@ -131,6 +139,9 @@ if (scene !== "empty") {
   );
   skill(".agents/skills/map-folder", "Draws a quick map of an unfamiliar folder.");
   link(".claude/skills/plain-words", at(".agents/skills/plain-words"));
+  // In all three tools.
+  skill(`.agents/skills/${longSkill}`, "Only has a long name.");
+  link(`.claude/skills/${longSkill}`, at(`.agents/skills/${longSkill}`));
 
   skill(".gemini/config/skills/map-folder", "Draws a quick map of an unfamiliar folder.");
   skill(".gemini/config/skills/color-names", "Suggests names for a color palette.");
@@ -203,7 +214,8 @@ if (scene !== "empty" && scene !== "broken") {
     "demo-tools@demo": true,
     "demo-extras@demo": true,
     "demo-hooks@demo": false,
-    "demo-stuck@demo": true
+    "demo-stuck@demo": true,
+    "${longPlugin}@demo": true
   },
   "skillOverrides": {
     "release-draft": "off",
