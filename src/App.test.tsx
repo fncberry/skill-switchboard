@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "./App";
@@ -149,19 +149,31 @@ test("the two modes and what is selected do not look like the rest", async () =>
   expect(await title("a")).not.toHaveClass("text-off");
   expect(await title("b")).toHaveClass("text-off");
 
-  const mode = (name: string) => screen.getByText(name).parentElement!.className;
-  const test = mode("테스트 모드");
+  // The box says all of it at once, the line only that the settings are real.
+  expect(screen.getByText("테스트 모드").parentElement).toHaveTextContent(TEST_HOME);
   cleanup();
   showSwitchable([report({ skills })], { testHome: null });
   await switchOf("a");
-  expect(mode("실제 설정")).not.toBe(test);
+  expect(screen.getByRole("button", { name: "실제 설정" })).not.toHaveClass("border");
 });
 
 test("the real home says that switches change the real settings", async () => {
   const sent = showSwitchable([report({ skills: [skill("a")] })], { testHome: null });
-  expect(await screen.findByText("실제 설정")).toBeVisible();
-  expect(screen.getByText(/실제 설정 파일이 바로 바뀌어요/)).toBeVisible();
+  const mode = await screen.findByRole("button", { name: "실제 설정" });
   expect(screen.queryByText("테스트 모드")).toBeNull();
+  // The details are for whoever points at it or gets there with the keyboard.
+  const help = screen.getByText(/실제 설정 파일이 바로 바뀌어요/);
+  expect(help).not.toBeVisible();
+  expect(mode).toHaveAccessibleDescription(help.textContent!);
+  await userEvent.hover(mode);
+  expect(screen.getByRole("tooltip")).toBeVisible();
+  await userEvent.unhover(mode);
+  expect(help).not.toBeVisible();
+  act(() => mode.focus());
+  expect(help).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  expect(help).not.toBeVisible();
+  expect(mode).toHaveFocus();
   await userEvent.click(await switchOf("a"));
   expect(await screen.findByText("1개 중 0개 켜짐")).toBeVisible();
   expect(sent).toEqual([{ id: "test/a", on: false }]);
@@ -391,6 +403,8 @@ test("the settings lie below everything else on the left, but are one of the tab
 test("arrow keys move between the tabs", async () => {
   show({});
   await userEvent.click(await screen.findByRole("tab", { name: "Claude Code" }));
+  await userEvent.keyboard("{ArrowDown}");
+  expect(screen.getByRole("tab", { name: "Codex" })).toHaveFocus();
   await userEvent.keyboard("{ArrowDown}");
   const antigravity = screen.getByRole("tab", { name: "Antigravity" });
   expect(antigravity).toHaveFocus();
