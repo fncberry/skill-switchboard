@@ -34,7 +34,7 @@ Download the file for your system from [Releases](https://github.com/fncberry/sk
 | Ubuntu 24.04 or later, Debian 13 or later | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
-The macOS version was checked by a beta user on a real Mac. If you find a problem on any system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues). Do not attach settings files, backups or keys: settings files and their backups can contain keys.
+A beta user checked 0.1.0 on a real Mac. 0.2.0 has only passed the automatic tests on macOS. If you find a problem on any system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues). Do not attach settings files, backups or keys: settings files and their backups can contain keys.
 
 **The installers are not signed**, because the certificates cost money every year. That is why Windows and macOS warn you. The warning means that they don't know the app, not that they found something in it. Only continue if you downloaded the file from the page above.
 
@@ -173,7 +173,7 @@ If your settings file is a link or in another folder, the path of the real file 
 - **A tool is not found:** Pick its folder in the settings. The app looks at the folder you picked, then at the environment variables, then at the usual place. Variables that are only set in your shell's startup file are not visible to an app that is started by its icon.
 - **Project settings win.** If a skill or plugin of Claude Code is off here but on in one project, look at `.claude/settings.json` and `.claude/settings.local.json` in that project. For Codex plugins, the `.codex/config.toml` of a trusted project wins in the same way.
 - **Plugins that need each other:** The app does not switch off a plugin that another one needs. It can't see this for plugins that are installed or switched on only for a project, or synced from claude.ai.
-- **Antigravity goes by folder name.** A project skill or plugin with the same folder name goes off as well. This was checked in the CLI and the app, but only the CLI was checked for whether the skills of a plugin that is off leave the conversation. The VS Code extension has not been checked yet.
+- **Antigravity goes by folder name.** A project skill or plugin with the same folder name goes off as well. Switching off was checked in the CLI and the app, but only in the CLI was it checked that the skills then leave the conversation. The VS Code extension has not been checked yet.
 - **Not in the list:** The plugin that is built into the Antigravity app (Swarm) does not show up here.
 - **Antigravity plugins that ask you something first:** The app does not switch on a plugin that needs a value from you, such as an API key, or your consent. Switching it on in the settings file would skip that step. Use **Plugins > Installed** in Antigravity or `/plugin` in its CLI. Switching it off works here.
 - **Skills with a lock** can't be switched one by one here. For skills inside a plugin, switch the whole plugin. Skills and plugins synced from claude.ai, Codex plugins installed in your ChatGPT account, the skills built into Codex, and skills in older or CLI-only Antigravity folders can only be looked at. The page of each skill says why.
