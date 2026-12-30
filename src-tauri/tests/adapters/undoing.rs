@@ -73,8 +73,8 @@ fn nothing_is_undone_if_a_file_was_changed_since() {
     let (home, before, mut loaded) = with_loaded_preset();
     let on = settings(&home);
     // One by another program, one with a switch in this app.
-    let (claude, config) = (SETTINGS[0].0, SETTINGS[2].0);
-    home.write(config, &on[2].replace("secret", "new secret"));
+    let (claude, config) = (SETTINGS[0].0, SETTINGS[3].0);
+    home.write(config, &on[3].replace("secret", "new secret"));
     home.switch(ToolId::ClaudeCode, "other", false).unwrap();
     let now = home.snapshot();
     assert_eq!(loaded.tools_left(), TOOLS);
@@ -88,7 +88,7 @@ fn nothing_is_undone_if_a_file_was_changed_since() {
     assert_eq!(home.snapshot(), now);
 
     // As soon as they are as the preset has left them, it works.
-    home.write(config, &on[2]);
+    home.write(config, &on[3]);
     home.write(claude, &on[0]);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(settings(&home), before);
@@ -147,8 +147,8 @@ fn a_file_that_was_not_there_says_nothing_again() {
     assert_eq!(states(), [SkillState::Off; 3]);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(states(), before);
-    assert_eq!(home.read(SETTINGS[1].0), "{}\n");
-    assert_eq!(home.read(SETTINGS[3].0), "");
+    assert_eq!(home.read(SETTINGS[1].0), "");
+    assert_eq!(home.read(SETTINGS[2].0), "{}\n");
 }
 
 #[test]
@@ -176,14 +176,14 @@ fn a_file_in_a_folder_that_is_no_longer_used_is_not_written_to() {
     assert_eq!(halt.at.tool, ToolId::Codex);
     assert_eq!(
         halt.at.file.replace('\\', "/"),
-        format!("~/{}", SETTINGS[3].0)
+        format!("~/{}", SETTINGS[1].0)
     );
     assert_eq!(halt.error, ChangeError::NotAllowed);
     assert!(halt.written.is_empty());
     assert_eq!(settings(&home), on);
 
     // It is not in the way if there is nothing to do in it.
-    home.write(SETTINGS[3].0, &before[3]);
+    home.write(SETTINGS[1].0, &before[1]);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(settings(&home), before);
 }
@@ -216,16 +216,16 @@ fn a_link_that_became_a_folder_does_not_matter() {
 
     // The same text, but now in a folder of its own. Then only the old one changes.
     std::fs::rename(home.path(".codex"), home.path("old link")).unwrap();
-    home.write(SETTINGS[3].0, &on[3]);
+    home.write(SETTINGS[1].0, &on[1]);
     home.write("dotfiles/config.toml", "# old");
 
     home.write(SETTINGS[0].0, "{}");
-    home.write(SETTINGS[3].0, "# new");
+    home.write(SETTINGS[1].0, "# new");
     let files = changed_since(undo(&home.places, &mut loaded));
     assert_eq!(files.len(), 2, "{files:?}");
 
     home.write(SETTINGS[0].0, &on[0]);
-    home.write(SETTINGS[3].0, &on[3]);
+    home.write(SETTINGS[1].0, &on[1]);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(settings(&home), before);
     assert_eq!(home.read("dotfiles/config.toml"), "# old");
@@ -295,7 +295,7 @@ fn a_problem_with_one_file_undoes_nothing() {
         .open(&file)
         .unwrap();
     let halt = crate::presets::halt(undo(&home.places, &mut loaded));
-    assert_eq!(halt.at.tool, ToolId::Codex);
+    assert_eq!(halt.at.tool, ToolId::Antigravity);
     assert!(matches!(halt.error, ChangeError::Failed { .. }));
     assert!(halt.written.is_empty());
     assert_eq!(halt.left.len(), 3);

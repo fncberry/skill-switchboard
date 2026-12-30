@@ -94,8 +94,8 @@ pub struct Listing {
 pub fn all() -> Vec<Box<dyn ToolAdapter>> {
     vec![
         Box::new(claude_code::ClaudeCode),
-        Box::new(antigravity::Antigravity),
         Box::new(codex::Codex),
+        Box::new(antigravity::Antigravity),
     ]
 }
 

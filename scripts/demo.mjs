@@ -284,9 +284,9 @@ if (scene === "broken") {
 console.log(`
 Test home (deleted when the app closes): ${home}
   Claude Code   ${at(".claude/settings.json")}
+  Codex         ${at(`${codex}/config.toml`)}
   Antigravity   ${at(".gemini/config/skills.json")}
                 ${at(".gemini/config/config.json")}
-  Codex         ${at(`${codex}/config.toml`)}
   Backups       ${at("app-data/backups")}
 `);
 const tauri = join("node_modules", "@tauri-apps", "cli", "tauri.js");

@@ -105,7 +105,7 @@ sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 
 프리셋, 고정 목록, 언어, 테마, 직접 고른 폴더는 앱의 자체 폴더에만 저장합니다. 프리셋에는 스킬과 플러그인이 켜져 있는지만 들어가고 설정 내용이나 키는 들어가지 않습니다.
 
-**언제 적용되나요:** Codex는 재시작해야 합니다. Claude Code 플러그인은 이미 열린 세션에 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 합니다. Antigravity 플러그인은 새 대화부터 적용됩니다.
+**언제 적용되나요:** Claude Code 플러그인은 이미 열린 세션에 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 합니다. Codex는 재시작해야 합니다. Antigravity 플러그인은 새 대화부터 적용됩니다.
 
 ## 프리셋
 

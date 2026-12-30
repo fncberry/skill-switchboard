@@ -16,7 +16,7 @@ use skill_switchboard_lib::safe_write::{Edit, change_all_or_none, change_files};
 use crate::home::FakeHome;
 use crate::{antigravity_plugins, claude_plugins, codex_plugins};
 
-pub const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Antigravity, ToolId::Codex];
+pub const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Codex, ToolId::Antigravity];
 const FILE: &str = "app-data/presets.json";
 
 /// The settings files, each with something of the user in it.
@@ -26,16 +26,16 @@ pub const SETTINGS: [(&str, &str); 4] = [
         "{\n  \"env\": { \"KEY\": \"secret\" },\n  \"skillOverrides\": {\n    \"tidy\": \"name-only\"\n  },\n  \"enabledPlugins\": { \"base@market\": true, \"tools@market\": true }\n}\n",
     ),
     (
+        ".codex/config.toml",
+        "# mine\nkey = \"secret\"\n\n[plugins.\"tools@market\"]\nenabled = true # for now\n",
+    ),
+    (
         ".gemini/config/skills.json",
         "{\n  // mine\n  \"entries\": [],\n}\n",
     ),
     (
         ".gemini/config/config.json",
         "{\n  \"userSettings\": { \"key\": \"secret\" },\n  \"plugins\": { \"tools\": { \"enabled\": true } }\n}\n",
-    ),
-    (
-        ".codex/config.toml",
-        "# mine\nkey = \"secret\"\n\n[plugins.\"tools@market\"]\nenabled = true # for now\n",
     ),
 ];
 
@@ -227,6 +227,45 @@ fn only_ids_of_what_can_be_switched_are_saved_and_only_in_the_data_of_the_app() 
     assert_eq!((info.tools, info.size), (TOOLS.into(), 10));
 }
 
+/// Version 0.2.0 had Antigravity before Codex, also in the file with the presets.
+#[test]
+fn a_preset_in_an_older_order_works_and_is_shown_in_the_order_of_the_window() {
+    let home = home();
+    save(&home.places, "Older", &TOOLS).unwrap();
+    let id = find(&home, "Older").id;
+    let mut file: Value = serde_json::from_str(&home.read(FILE)).unwrap();
+    let states = file["presets"][0]["tools"].take();
+    let [claude, codex, antigravity] =
+        ["claude-code", "codex", "antigravity"].map(|tool| &states[tool]);
+    let older = format!(
+        r#"{{"presets": [{{"id": "{id}", "name": "Older", "tools":
+            {{"claude-code": {claude}, "antigravity": {antigravity}, "codex": {codex}}}}}]}}"#
+    );
+    home.write(FILE, &older);
+    let before = settings(&home);
+    switch_all(&home, false);
+    let off = settings(&home);
+
+    assert_eq!(find(&home, "Older").tools, TOOLS);
+    let shown = preview(&home.places, &id).unwrap();
+    let tools: Vec<_> = shown.tools.iter().map(|preview| preview.tool).collect();
+    assert_eq!(tools, TOOLS);
+    let mut loaded = Loaded::default();
+    presets::load(&home.places, &id, Some(&shown), &mut loaded).unwrap();
+    assert_eq!(settings(&home), before);
+    // Antigravity has two files, but is one tool.
+    assert_eq!(loaded.tools_left(), TOOLS);
+    presets::undo(&home.places, &mut loaded).unwrap();
+    assert_eq!(settings(&home), off);
+    // Looking at a preset and loading it does not write it anew.
+    assert_eq!(home.read(FILE), older);
+
+    // The order in which the tools were picked does not matter.
+    let picked = [ToolId::Antigravity, ToolId::Codex];
+    save(&home.places, "Picked", &picked).unwrap();
+    assert_eq!(find(&home, "Picked").tools, TOOLS[1..]);
+}
+
 #[test]
 fn only_the_chosen_tools_are_saved_and_changed() {
     let home = home();
@@ -241,7 +280,9 @@ fn only_the_chosen_tools_are_saved_and_changed() {
         home.find_plugin(ToolId::Codex, "tools").state,
         SkillState::On
     );
-    assert_eq!(settings(&home)[..3], off[..3]);
+    let now = settings(&home);
+    assert_ne!(now[1], off[1]);
+    assert_eq!((&now[0], &now[2..]), (&off[0], &off[2..]));
 }
 
 #[test]
@@ -308,9 +349,9 @@ fn what_cannot_be_switched_any_more_is_named_and_skipped() {
 fn nothing_is_written_if_one_file_has_a_problem() {
     for (tool, file, broken) in [
         (ToolId::ClaudeCode, 0, "{ \"env\": }"),
-        (ToolId::Antigravity, 1, "{ \"exclude\": [ }"),
-        (ToolId::Antigravity, 2, "{ \"plugins\": [] }"),
-        (ToolId::Codex, 3, "key = "),
+        (ToolId::Codex, 1, "key = "),
+        (ToolId::Antigravity, 2, "{ \"exclude\": [ }"),
+        (ToolId::Antigravity, 3, "{ \"plugins\": [] }"),
     ] {
         let home = home();
         let id = saved(&home, "Before");
@@ -345,7 +386,7 @@ fn a_rule_of_the_user_stops_the_whole_preset() {
     let home = home();
     let id = saved(&home, "Before");
     switch_all(&home, false);
-    // Only the last tool has the problem.
+    // The tool before it has no problem.
     let config = home.read(".codex/config.toml") + "\n[features]\nplugins = false\n";
     home.write(".codex/config.toml", &config);
     let before = home.snapshot();
@@ -516,7 +557,7 @@ fn a_file_that_another_program_holds_stops_the_rest() {
     let off = settings(&home);
     let mut open = std::fs::File::options();
     let held = open.read(true).share_mode(SHARE_READ);
-    let held = held.open(home.path(SETTINGS[1].0)).unwrap();
+    let held = held.open(home.path(SETTINGS[2].0)).unwrap();
     let halt = halt(look_and_load(&home, &id));
     drop(held);
 
@@ -528,18 +569,19 @@ fn a_file_that_another_program_holds_stops_the_rest() {
             .collect()
     };
     let named = |tool, at: usize| (tool, format!("~/{}", SETTINGS[at].0));
-    assert_eq!(files(&[halt.at]), [named(ToolId::Antigravity, 1)]);
-    assert_eq!(files(&halt.written), [named(ToolId::ClaudeCode, 0)]);
-    let left = [named(ToolId::Antigravity, 2), named(ToolId::Codex, 3)];
-    assert_eq!(files(&halt.left), left);
+    assert_eq!(files(&[halt.at]), [named(ToolId::Antigravity, 2)]);
+    let written = [named(ToolId::ClaudeCode, 0), named(ToolId::Codex, 1)];
+    assert_eq!(files(&halt.written), written);
+    assert_eq!(files(&halt.left), [named(ToolId::Antigravity, 3)]);
     assert!(matches!(halt.error, ChangeError::Failed { .. }));
 
     let now = settings(&home);
     assert_ne!(now[0], off[0]);
-    assert_eq!(now[1..], off[1..]);
+    assert_ne!(now[1], off[1]);
+    assert_eq!(now[2..], off[2..]);
     // The next try does the rest.
     look_and_load(&home, &id).unwrap();
-    assert_eq!(home.find(ToolId::Codex, "tidy").state, SkillState::On);
+    assert_eq!(home.find(ToolId::Antigravity, "tidy").state, SkillState::On);
 }
 
 #[test]

@@ -3,7 +3,7 @@ use skill_switchboard_lib::{adapters, memory};
 
 use crate::home::FakeHome;
 
-const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Antigravity, ToolId::Codex];
+const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Codex, ToolId::Antigravity];
 const STATE: &str = "app-data/state.json";
 
 fn home() -> FakeHome {

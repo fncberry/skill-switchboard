@@ -105,7 +105,7 @@ A switch changes one settings file of that tool, and only the entry for that ski
 
 The app itself remembers your presets, pins, language, theme and picked folders in its own folder. A preset only holds which skills and plugins are on, and nothing else from your settings.
 
-**When a change takes effect:** Restart Codex. For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one. Antigravity plugins change with the next new conversation.
+**When a change takes effect:** For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one. Restart Codex. Antigravity plugins change with the next new conversation.
 
 ## Presets
 

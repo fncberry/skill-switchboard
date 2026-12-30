@@ -7,7 +7,19 @@ use skill_switchboard_lib::paths::Places;
 
 use crate::home::FakeHome;
 
-const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Antigravity, ToolId::Codex];
+const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Codex, ToolId::Antigravity];
+
+#[test]
+fn the_tools_are_always_in_the_same_order() {
+    let home = FakeHome::new();
+    let tools = adapters::overview(&home.places).tools;
+    assert_eq!(
+        tools.iter().map(|report| report.tool).collect::<Vec<_>>(),
+        TOOLS
+    );
+    // Presets are sorted by this.
+    assert!(TOOLS.is_sorted());
+}
 
 #[test]
 fn a_missing_tool_is_not_an_error() {
@@ -44,7 +56,7 @@ fn a_shared_skill_can_be_off_in_one_tool_and_on_in_the_others() {
     home.write(".gemini/config/skills.json", r#"{"exclude": ["tidy"]}"#);
 
     let states = TOOLS.map(|tool| home.find(tool, "tidy").state);
-    assert_eq!(states, [SkillState::On, SkillState::Off, SkillState::On]);
+    assert_eq!(states, [SkillState::On, SkillState::On, SkillState::Off]);
     for tool in TOOLS {
         assert_eq!(home.find(tool, "tidy").source, Source::Shared, "{tool:?}");
     }
