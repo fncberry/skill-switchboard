@@ -51,6 +51,7 @@ import {
   type Switchable,
   toolEntries,
   TOOL_NAMES,
+  toolNames,
   type View,
 } from "./tools";
 import { useKeepFocus } from "./useKeepFocus";
@@ -174,7 +175,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
       setPresetNews({ kind: "not-loaded", name, error });
       return;
     }
-    setLoadedPreset({ name, error, changed, toApply, notUndone: null });
+    setLoadedPreset({ name, error, toApply, notUndone: null });
     presetApplied(changed, toApply);
     if (!error) {
       const next = toApply.map((tool) => text.toApply[tool]);
@@ -188,20 +189,24 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     changed.forEach(skills.closeFailure);
   };
 
-  const undoLoaded = async ({ name, changed, toApply }: LoadedPreset) => {
+  const undoLoaded = async (loaded: LoadedPreset, tools: ToolId[]) => {
+    const { name } = loaded;
+    // Not those that were restored one by one before.
+    const toApply = loaded.toApply.filter((tool) => tools.includes(tool));
     startOver();
     setPresetBusy(true);
     const error = await skills.run(undoPreset).then(() => null, asPresetError);
     setPresetBusy(false);
     if (error) {
-      setLoadedPreset((now) => now && { ...now, notUndone: error });
+      // Also if the notice was closed meanwhile. Otherwise it would look as if it had worked.
+      setLoadedPreset({ ...loaded, notUndone: error });
       return;
     }
     setLoadedPreset(null);
-    setPresetNews({ kind: "undone", name, toApply });
-    presetApplied(changed, toApply);
+    setPresetNews({ kind: "undone", name, tools, toApply });
+    presetApplied(tools, toApply);
     const next = toApply.map((tool) => text.toApply[tool]);
-    setAnnouncement([text.presetUndone(name), ...next].join(" "));
+    setAnnouncement([text.presetUndone(name, toolNames(tools)), ...next].join(" "));
   };
 
   /** Changes the saved presets, and nothing else. Rejects with a PresetError. */
@@ -344,12 +349,12 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         onRefresh={refresh}
         notices={
           <>
-            {loadedPreset && (loadedPreset.error || overview.canUndoPreset) && (
+            {loadedPreset && (loadedPreset.error || overview.canUndoPresetIn.length > 0) && (
               <LoadedNotice
                 loaded={loadedPreset}
-                canUndo={overview.canUndoPreset}
+                undoIn={overview.canUndoPresetIn}
                 busy={presetBusy}
-                onUndo={() => undoLoaded(loadedPreset)}
+                onUndo={() => undoLoaded(loadedPreset, overview.canUndoPresetIn)}
                 onClose={() => setLoadedPreset(null)}
               />
             )}

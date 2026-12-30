@@ -132,7 +132,7 @@ pub fn overview(places: &Places) -> Overview {
         tools,
         presets: presets::list(places),
         // Only `commands.rs` knows what was loaded.
-        can_undo_preset: false,
+        can_undo_preset_in: Vec::new(),
     }
 }
 

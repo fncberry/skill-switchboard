@@ -14,7 +14,7 @@ import {
   type ToolPreview,
 } from "../api";
 import { type Messages, presetProblem, useMessages } from "../i18n";
-import { canChange, TOOL_NAMES } from "../tools";
+import { canChange, TOOL_NAMES, toolNames } from "../tools";
 import { Bar, isSecondClick, Question } from "./Bar";
 import { Button } from "./Button";
 import { Details } from "./Details";
@@ -121,8 +121,6 @@ export function PresetsPanel(props: Props) {
     </>
   );
 }
-
-const toolNames = (tools: ToolId[]) => tools.map((tool) => TOOL_NAMES[tool]).join(", ");
 
 /** False as soon as the page with this is gone, and with it the place for a message. */
 function useIsHere() {

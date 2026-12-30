@@ -9,6 +9,8 @@ export const TOOL_NAMES: Record<ToolId, string> = {
   codex: "Codex",
 };
 
+export const toolNames = (tools: ToolId[]) => tools.map((tool) => TOOL_NAMES[tool]).join(", ");
+
 /** What a switch is about. */
 export type Switchable = Skill | Plugin;
 

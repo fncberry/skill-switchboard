@@ -180,9 +180,17 @@ pub fn preview(places: &Places, id: &str) -> Result<Preview, PresetError> {
 pub struct Loaded(Vec<(SettingsFile, Versions)>);
 
 impl Loaded {
-    /// Is anything not as it was before the preset was loaded?
-    pub fn can_undo(&self) -> bool {
-        self.0.iter().any(|(_, versions)| !versions.is_undone())
+    /// The files that are not as they were before the preset was loaded.
+    fn left(&self) -> impl Iterator<Item = &(SettingsFile, Versions)> {
+        self.0.iter().filter(|(_, versions)| !versions.is_undone())
+    }
+
+    /// The tools that these files belong to.
+    pub fn tools_left(&self) -> Vec<ToolId> {
+        let mut tools: Vec<_> = self.left().map(|(about, _)| about.tool).collect();
+        // One has two files, next to each other in the list.
+        tools.dedup();
+        tools
     }
 
     /// The tool and name of a file at that time. It is no longer a settings file of a tool
@@ -229,12 +237,12 @@ pub fn load(
 /// since, or there is another problem, all of them stay as they are.
 pub fn undo(places: &Places, loaded: &mut Loaded) -> Result<(), PresetError> {
     let _turn = wait_for_turn();
-    let changed = loaded.0.iter().filter(|(_, file)| file.is_changed_since());
+    let changed = loaded.left().filter(|(_, file)| file.is_changed_since());
     let files: Vec<_> = changed.map(|(about, _)| about.clone()).collect();
     if !files.is_empty() {
         return Err(PresetError::ChangedSince { files });
     }
-    let edits: Vec<_> = loaded.0.iter().map(|(_, file)| file as &dyn Edit).collect();
+    let edits: Vec<_> = loaded.left().map(|(_, file)| file as &dyn Edit).collect();
     if let Err(stopped) = change_all_or_none(places, &edits) {
         let halt = halted(*stopped, |file| loaded.about(file));
         // Someone was quicker than the look at the files above.

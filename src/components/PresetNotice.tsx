@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { PresetError, ToolId } from "../api";
 import { presetProblem, useMessages } from "../i18n";
-import { TOOL_NAMES } from "../tools";
+import { toolNames } from "../tools";
 import { Answers, isSecondClick } from "./Bar";
 import { Button } from "./Button";
 import { HaltReason } from "./HaltReason";
@@ -13,7 +13,6 @@ export interface LoadedPreset {
   name: string;
   /** Why it was only loaded in part. */
   error: PresetError | null;
-  changed: ToolId[];
   /** The tools that do not follow the change right away. */
   toApply: ToolId[];
   /** Why the last try to undo it did nothing. */
@@ -22,26 +21,27 @@ export interface LoadedPreset {
 
 /** What else has just happened to a preset. */
 export type PresetNews =
-  | { kind: "undone"; name: string; toApply: ToolId[] }
+  | { kind: "undone"; name: string; tools: ToolId[]; toApply: ToolId[] }
   /** Nothing was changed. */
   | { kind: "not-loaded" | "not-saved"; name: string; error: PresetError };
 
 interface LoadedProps {
   loaded: LoadedPreset;
-  /** Not if everything is as before already. */
-  canUndo: boolean;
+  /** The tools that are not as before already. */
+  undoIn: ToolId[];
   busy: boolean;
   onUndo: () => void;
   onClose: () => void;
 }
 
 /** Says it all in one box, because it can be about every tool, and has the way back. */
-export function LoadedNotice({ loaded, canUndo, busy, onUndo, onClose }: LoadedProps) {
+export function LoadedNotice({ loaded, undoIn, busy, onUndo, onClose }: LoadedProps) {
   const text = useMessages();
   const id = useId();
   const [asking, setAsking] = useState(false);
   const askButton = useRef<HTMLButtonElement>(null);
-  const { name, error, changed, toApply, notUndone } = loaded;
+  const { name, error, toApply, notUndone } = loaded;
+  const canUndo = undoIn.length > 0;
   // The question is not about what is being loaded now.
   if (asking && busy) setAsking(false);
 
@@ -54,9 +54,7 @@ export function LoadedNotice({ loaded, canUndo, busy, onUndo, onClose }: LoadedP
   if (asking && canUndo) {
     return (
       <Notice kind="info">
-        <p id={id}>
-          {text.undoPresetQuestion(name, changed.map((tool) => TOOL_NAMES[tool]).join(", "))}
-        </p>
+        <p id={id}>{text.undoPresetQuestion(name, toolNames(undoIn))}</p>
         <div className="mt-2 flex">
           <Answers
             questionId={id}
@@ -109,7 +107,7 @@ export function PresetNotice({ news, onClose }: { news: PresetNews; onClose: () 
   if (news.kind === "undone") {
     return (
       <Notice kind="info" onClose={onClose}>
-        <p>{text.presetUndone(news.name)}</p>
+        <p>{text.presetUndone(news.name, toolNames(news.tools))}</p>
         <ToApply tools={news.toApply} />
       </Notice>
     );

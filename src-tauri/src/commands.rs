@@ -42,10 +42,10 @@ pub fn restore_settings(app: AppHandle, tool: ToolId) -> Result<Overview, Change
     Ok(overview(&app, &places))
 }
 
-/// The lists, and whether the preset that was loaded last can be undone.
+/// The lists, and where the preset that was loaded last can be undone.
 fn overview(app: &AppHandle, places: &Places) -> Overview {
     let mut overview = adapters::overview(places);
-    overview.can_undo_preset = loaded(app).can_undo();
+    overview.can_undo_preset_in = loaded(app).tools_left();
     overview
 }
 

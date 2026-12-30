@@ -234,8 +234,8 @@ pub struct Overview {
     pub shared_folder: String,
     pub tools: Vec<ToolReport>,
     pub presets: PresetList,
-    /// Is anything left of what the last loaded preset changed?
-    pub can_undo_preset: bool,
+    /// The tools where something is left of what the last loaded preset changed.
+    pub can_undo_preset_in: Vec<ToolId>,
 }
 
 /// Why something was not changed, and the skill or plugin that this is about. `None` if

@@ -45,10 +45,10 @@ fn undoing_brings_every_file_back_at_once() {
     let (home, before, mut loaded) = with_loaded_preset();
     let on = settings(&home);
     let kept = SETTINGS.map(|(file, _)| backups(&home, file));
-    assert!(loaded.can_undo());
+    assert_eq!(loaded.tools_left(), TOOLS);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(settings(&home), before);
-    assert!(!loaded.can_undo());
+    assert_eq!(loaded.tools_left(), []);
 
     // With one backup of each file, like every change.
     let now = SETTINGS.map(|(file, _)| backups(&home, file));
@@ -64,6 +64,8 @@ fn undoing_brings_every_file_back_at_once() {
         restore(&home.places, tool).unwrap();
     }
     assert_eq!(settings(&home), on);
+    // The files say what the preset has written, but the app no longer knows that.
+    assert_eq!(loaded.tools_left(), []);
 }
 
 #[test]
@@ -75,7 +77,7 @@ fn nothing_is_undone_if_a_file_was_changed_since() {
     home.write(config, &on[2].replace("secret", "new secret"));
     home.switch(ToolId::ClaudeCode, "other", false).unwrap();
     let now = home.snapshot();
-    assert!(loaded.can_undo());
+    assert_eq!(loaded.tools_left(), TOOLS);
     assert_eq!(
         changed_since(undo(&home.places, &mut loaded)),
         [
@@ -117,17 +119,16 @@ fn a_file_that_is_gone_or_cannot_be_read_is_not_made_again() {
 fn a_tool_that_was_already_restored_is_not_in_the_way() {
     let (home, before, mut loaded) = with_loaded_preset();
     restore(&home.places, ToolId::Antigravity).unwrap();
-    assert!(loaded.can_undo());
+    assert_eq!(loaded.tools_left(), [ToolId::ClaudeCode, ToolId::Codex]);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(settings(&home), before);
 
     let (home, before, mut loaded) = with_loaded_preset();
-    for tool in TOOLS {
-        assert!(loaded.can_undo());
+    for (at, tool) in TOOLS.into_iter().enumerate() {
+        assert_eq!(loaded.tools_left(), TOOLS[at..]);
         restore(&home.places, tool).unwrap();
     }
-    // There is nothing left to undo.
-    assert!(!loaded.can_undo());
+    assert_eq!(loaded.tools_left(), []);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(settings(&home), before);
 }
@@ -181,10 +182,53 @@ fn a_file_in_a_folder_that_is_no_longer_used_is_not_written_to() {
     assert!(halt.written.is_empty());
     assert_eq!(settings(&home), on);
 
+    // It is not in the way if there is nothing to do in it.
+    home.write(SETTINGS[3].0, &before[3]);
+    undo(&home.places, &mut loaded).unwrap();
+    assert_eq!(settings(&home), before);
+}
+
+#[test]
+fn the_folder_can_be_picked_again_to_undo_it() {
+    let (mut home, before, mut loaded) = with_loaded_preset();
+    home.start_with(&[]);
+    home.write("moved/config.toml", "");
+    folders::pick(&home.places, ToolId::Codex, &home.path("moved")).unwrap();
+    home.start_with(&[]);
+    undo(&home.places, &mut loaded).unwrap_err();
     folders::forget(&home.places, ToolId::Codex).unwrap();
     home.start_with(&[]);
     undo(&home.places, &mut loaded).unwrap();
     assert_eq!(settings(&home), before);
+}
+
+/// Some keep their settings in another folder and link to it.
+#[test]
+fn a_link_that_became_a_folder_does_not_matter() {
+    let home = home();
+    std::fs::rename(home.path(".codex"), home.path("dotfiles")).unwrap();
+    home.link(".codex", "dotfiles");
+    let id = saved(&home, "All on");
+    switch_all(&home, false);
+    let before = settings(&home);
+    let mut loaded = load_preset(&home, &id);
+    let on = settings(&home);
+
+    // The same text, but now in a folder of its own. Then only the old one changes.
+    std::fs::rename(home.path(".codex"), home.path("old link")).unwrap();
+    home.write(SETTINGS[3].0, &on[3]);
+    home.write("dotfiles/config.toml", "# old");
+
+    home.write(SETTINGS[0].0, "{}");
+    home.write(SETTINGS[3].0, "# new");
+    let files = changed_since(undo(&home.places, &mut loaded));
+    assert_eq!(files.len(), 2, "{files:?}");
+
+    home.write(SETTINGS[0].0, &on[0]);
+    home.write(SETTINGS[3].0, &on[3]);
+    undo(&home.places, &mut loaded).unwrap();
+    assert_eq!(settings(&home), before);
+    assert_eq!(home.read("dotfiles/config.toml"), "# old");
 }
 
 /// Turns a settings file into this text. Before that, `first` happens.

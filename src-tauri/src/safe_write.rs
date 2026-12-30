@@ -141,21 +141,16 @@ impl Versions {
 
     /// Is the file as it was before the app changed it?
     pub fn is_undone(&self) -> bool {
-        read_if_there(&self.target).is_ok_and(|now| self.was(now.as_deref()))
+        read_if_there(&self.file)
+            .is_ok_and(|now| now == self.before || now.as_deref() == Some(self.undone()))
     }
 
-    /// Has the user or another program changed the file since? Not if it only became what it
-    /// was before.
+    /// Does the file no longer say what the app has written?
     pub fn is_changed_since(&self) -> bool {
-        read_if_there(&self.target)
-            .is_ok_and(|now| now.as_ref() != Some(&self.after) && !self.was(now.as_deref()))
+        read_if_there(&self.file).is_ok_and(|now| now.as_ref() != Some(&self.after))
     }
 
     /// Restoring makes a file that says nothing where there was none.
-    fn was(&self, now: Option<&str>) -> bool {
-        now == self.before.as_deref() || now == Some(self.undone())
-    }
-
     fn undone(&self) -> &str {
         let nothing_set = backups::nothing_set(&self.target);
         self.before.as_deref().unwrap_or(nothing_set)
@@ -169,13 +164,10 @@ impl Edit for Versions {
     }
 
     fn new_text(&self, old: &str) -> Result<String, Refusal> {
-        if old == self.after {
-            Ok(self.undone().into())
-        } else if old == self.old() || old == self.undone() {
-            Ok(old.into())
-        } else {
-            Err(ChangeError::ChangedMeanwhile.into())
+        if old != self.after {
+            return Err(ChangeError::ChangedMeanwhile.into());
         }
+        Ok(self.undone().into())
     }
 }
 

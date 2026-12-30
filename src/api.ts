@@ -115,8 +115,8 @@ export interface Overview {
     /** The file with the presets cannot be read. */
     error: ConfigError | null;
   };
-  /** Is anything left of what the last loaded preset changed? */
-  canUndoPreset: boolean;
+  /** The tools where something is left of what the last loaded preset changed. */
+  canUndoPresetIn: ToolId[];
 }
 
 /** Which skills and plugins are on and which are off, saved under a name. */
