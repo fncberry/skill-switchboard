@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import type { Plugin, ToolReport } from "./api";
+import type { Plugin, Skill, ToolReport } from "./api";
 import {
   list,
   page,
@@ -309,4 +309,59 @@ test("a plugin of the ChatGPT account is not mistaken for one of claude.ai", asy
   // What another setting does to a switch is of no use without a switch.
   expect(page().queryByText(/신뢰한 프로젝트의/)).toBeNull();
   expect(page().queryByText(/claude\.ai/)).toBeNull();
+});
+
+test("a skill that is off although its plugin is on says which rule does that", async () => {
+  const [, antigravity, codex] = everywhere().map(({ skills, ...rest }) => ({
+    ...rest,
+    skills: skills.map((skill): Skill => ({ ...skill, state: "off" })),
+  }));
+  showSwitchable([antigravity, codex], { view: "all" });
+  await select("from-codex");
+  expect(page().getByText(/\[\[skills\.config\]\] 규칙이 이 스킬을 끄고 있어요/)).toBeVisible();
+  await select("from-antigravity");
+  expect(page().getByText(/자기 skills\.json에서 이 스킬을 빼 두었어요/)).toBeVisible();
+  // With the plugin off, the plugin is the reason.
+  await userEvent.click(screen.getByRole("switch", { name: "Antigravity 플러그인 · tools" }));
+  expect(await page().findByText(/목록에서 tools 플러그인을 통째로/)).toBeVisible();
+  expect(page().queryByText(/자기 skills\.json/)).toBeNull();
+});
+
+/** Antigravity keeps skills and plugins in two files. */
+const twoFiles = (changes: Partial<ToolReport>): ToolReport[] => {
+  const [, antigravity] = everywhere();
+  const settingsFiles = { skills: "~/config/skills.json", plugins: "~/config/config.json" };
+  const skills = [skill("mine"), ...antigravity.skills];
+  return [{ ...antigravity, skills, settingsFiles, ...changes }];
+};
+const TIME = "2026-06-15T12:00:00.000000Z";
+
+test("what is said about the skills of the user is not said about those of a plugin", async () => {
+  showSwitchable(twoFiles({}), { view: "antigravity" });
+  await select("mine");
+  const note = /VS Code 확장은 아직 확인하지 않았어요/;
+  expect(page().getByText(note)).toBeVisible();
+  await select("from-antigravity");
+  expect(page().queryByText(note)).toBeNull();
+});
+
+test("after restoring only the file with the skills, nothing is said about plugins", async () => {
+  const lastBackup = { time: TIME, files: ["~/config/skills.json"] };
+  showSwitchable(twoFiles({ lastBackup }), { view: "antigravity" });
+  // Which of the two files it is about.
+  expect(await screen.findByText(/^가장 최근 백업: .*\(skills\.json\)$/)).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "최근 백업으로 되돌리기" }));
+  await userEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+  expect(await page().findByText(/^설정 파일을 되돌렸어요/)).toBeVisible();
+  expect(page().queryByText(/새 대화부터/)).toBeNull();
+});
+
+test("a broken file does not hide the backup of the other one", async () => {
+  const lastBackup = { time: TIME, files: ["~/config/skills.json"] };
+  const configErrors = [
+    { file: "~/config/config.json", message: "expected a comma", position: null },
+  ];
+  showSwitchable(twoFiles({ lastBackup, configErrors }), { view: "antigravity" });
+  expect(await screen.findByRole("button", { name: "최근 백업으로 되돌리기" })).toBeVisible();
+  expect(screen.getByText(/^~\/config\/config\.json 파일을 .* 앱이 되돌리지 않아요/)).toBeVisible();
 });

@@ -109,6 +109,26 @@ fn a_new_entry_follows_the_style_of_the_list() {
     assert_eq!(home.read(".gemini/config/skills.json"), before);
 }
 
+/// An empty `exclude` is taken out, but not if the user wrote something in it.
+#[test]
+fn a_comment_in_the_list_is_kept() {
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/a");
+    let manifest = ".gemini/config/skills.json";
+    let before = "{\n  \"exclude\": [\n    // noisy ones go here\n    \"a\"\n  ]\n}\n";
+    home.write(manifest, before);
+    home.switch(TOOL, "a", true).unwrap();
+    assert!(home.read(manifest).contains("// noisy ones go here"));
+    assert_eq!(home.find(TOOL, "a").state, SkillState::On);
+    home.switch(TOOL, "a", false).unwrap();
+    assert!(home.read(manifest).contains("// noisy ones go here"));
+    assert_eq!(home.find(TOOL, "a").state, SkillState::Off);
+
+    home.write(manifest, "{\n  \"exclude\": [\"a\"]\n}\n");
+    home.switch(TOOL, "a", true).unwrap();
+    assert!(!home.read(manifest).contains("exclude"));
+}
+
 #[test]
 fn the_same_folder_name_is_switched_in_every_place() {
     let home = FakeHome::new();

@@ -230,11 +230,13 @@ fn only_plugins_that_codex_loads_are_listed() {
 
 #[test]
 fn the_newest_version_counts() {
-    let cases: [(&[&str], &str); 4] = [
+    let cases: [(&[&str], &str); 5] = [
         (&["1.2.0", "1.10.0"], "1.10.0"),
         (&["1.0.0-beta", "1.0.0"], "1.0.0"),
         (&["1.2.0", "abc"], "abc"),
         (&["9.0.0", "local", "zzz"], "local"),
+        // A copy made by hand, which Codex passes over.
+        (&["1.0.0", "1.0.0 - Copy"], "1.0.0"),
     ];
     for (versions, newest) in cases {
         let home = FakeHome::new();
@@ -350,6 +352,71 @@ fn skills_are_found_where_codex_looks() {
     let other = json!({ "$schema": schema, "name": "tools" });
     home.write(&format!("{folder}/plugin.json"), &other.to_string());
     assert_eq!(listed(json!({ "skills": "./more" })), names(&["a"]));
+}
+
+/// Codex 0.179.0 passes over all of these and uses the usual places instead.
+#[test]
+fn paths_that_codex_does_not_accept_are_passed_over() {
+    let home = FakeHome::new();
+    home.write(CONFIG, "[plugins.\"tools@market\"]\n");
+    let folder = format!("{CACHE}/tools/1.0.0");
+    home.skill(&format!("{folder}/skills/usual"));
+    home.skill(&format!("{folder}/more/own"));
+    let servers = |name: &str| json!({ "mcpServers": { name: {} } }).to_string();
+    home.write(&format!("{folder}/.mcp.json"), &servers("usual"));
+    home.write(&format!("{folder}/own.json"), &servers("own"));
+    let listed = |skills: Value, servers: Value| {
+        manifest(
+            &home,
+            &folder,
+            json!({ "skills": skills, "mcpServers": servers }),
+        );
+        let report = home.report(TOOL);
+        let skills = report.skills.iter().map(|skill| skill.folder.clone());
+        let servers = report.plugins[0].parts.mcp_servers.clone();
+        (skills.collect::<Vec<_>>(), servers)
+    };
+    let own = (names(&["own"]), names(&["own"]));
+    assert_eq!(listed(json!("./more"), json!("./own.json")), own);
+    let usual = (names(&["usual"]), names(&["usual"]));
+    for (skills, servers) in [
+        (json!("more"), json!("own.json")),
+        (json!("./more/../more"), json!("./x/../own.json")),
+        (json!({ "a": "./more" }), json!(["./own.json"])),
+        (json!(5), json!(true)),
+    ] {
+        assert_eq!(listed(skills.clone(), servers), usual, "{skills}");
+    }
+}
+
+/// The format of agent-plugins.org has its hooks and servers somewhere else.
+#[test]
+fn a_plugin_in_the_other_format_is_read_by_its_own_rules() {
+    let home = FakeHome::new();
+    home.write(CONFIG, "[plugins.\"tools@market\"]\n");
+    let folder = format!("{CACHE}/tools/1.0.0");
+    let hooks = json!({ "hooks": { "Stop": [{ "hooks": [{}] }] } });
+    let own = json!({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+        "name": "tools",
+        "hooks": { "hooks": { "Wrong": [{ "hooks": [{}] }] } },
+        "extensions": { "com.openai": { "hooks": "./codex-hooks.json" } },
+    });
+    let servers = |name: &str| json!({ "mcpServers": { name: {} } });
+    for (file, content) in [
+        ("plugin.json", own),
+        ("codex-hooks.json", hooks),
+        ("mcp.json", servers("right")),
+        (".mcp.json", servers("wrong")),
+    ] {
+        home.write(&format!("{folder}/{file}"), &content.to_string());
+    }
+    let expected = PluginParts {
+        hooks: names(&["Stop"]),
+        mcp_servers: names(&["right"]),
+        ..PluginParts::default()
+    };
+    assert_eq!(home.find_plugin(TOOL, "tools").parts, expected);
 }
 
 #[test]
