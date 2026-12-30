@@ -131,6 +131,8 @@ pub fn overview(places: &Places) -> Overview {
         shared_folder: places.display(&places.shared_skills),
         tools,
         presets: presets::list(places),
+        // Only `commands.rs` knows what was loaded.
+        can_undo_preset: false,
     }
 }
 

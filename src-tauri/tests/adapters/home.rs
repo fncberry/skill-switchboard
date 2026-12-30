@@ -152,7 +152,7 @@ impl FakeHome {
                 Ok(self.1(old)?)
             }
         }
-        change_files(&self.places, &[&With(file, new_text)])
+        change_files(&self.places, &[&With(file, new_text)], &mut Vec::new())
             .map_err(|stopped| stopped.refusal.error)
     }
 

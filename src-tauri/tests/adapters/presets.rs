@@ -6,20 +6,21 @@ use serde_json::{Value, json};
 use skill_switchboard_lib::adapters::{overview, restore};
 use skill_switchboard_lib::memory;
 use skill_switchboard_lib::model::{
-    ChangeError, Halt, PresetError, PresetInfo, PresetItem, Refusal, SkillState, Theme, ToolId,
-    ToolPreview,
+    ChangeError, Halt, PresetError, PresetInfo, PresetItem, Preview, Refusal, SkillState, Theme,
+    ToolId, ToolPreview,
 };
-use skill_switchboard_lib::presets::{self, delete, load, overwrite, preview, rename, save};
+use skill_switchboard_lib::paths::Places;
+use skill_switchboard_lib::presets::{self, Loaded, delete, overwrite, preview, rename, save};
 use skill_switchboard_lib::safe_write::{Edit, change_all_or_none, change_files};
 
 use crate::home::FakeHome;
 use crate::{antigravity_plugins, claude_plugins, codex_plugins};
 
-const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Antigravity, ToolId::Codex];
+pub const TOOLS: [ToolId; 3] = [ToolId::ClaudeCode, ToolId::Antigravity, ToolId::Codex];
 const FILE: &str = "app-data/presets.json";
 
 /// The settings files, each with something of the user in it.
-const SETTINGS: [(&str, &str); 4] = [
+pub const SETTINGS: [(&str, &str); 4] = [
     (
         ".claude/settings.json",
         "{\n  \"env\": { \"KEY\": \"secret\" },\n  \"skillOverrides\": {\n    \"tidy\": \"name-only\"\n  },\n  \"enabledPlugins\": { \"base@market\": true, \"tools@market\": true }\n}\n",
@@ -40,7 +41,7 @@ const SETTINGS: [(&str, &str); 4] = [
 
 /// In each tool the skills "tidy" and "other" and the plugin "tools", all on. In Claude
 /// Code it needs the plugin "base".
-fn home() -> FakeHome {
+pub fn home() -> FakeHome {
     let home = FakeHome::new();
     for name in ["tidy", "other"] {
         home.skill(&format!(".agents/skills/{name}"));
@@ -56,7 +57,7 @@ fn home() -> FakeHome {
     home
 }
 
-fn settings(home: &FakeHome) -> Vec<String> {
+pub fn settings(home: &FakeHome) -> Vec<String> {
     SETTINGS.iter().map(|(file, _)| home.read(file)).collect()
 }
 
@@ -67,7 +68,7 @@ fn outside(home: &FakeHome) -> Vec<(std::path::PathBuf, String)> {
     found
 }
 
-fn switch_all(home: &FakeHome, on: bool) {
+pub fn switch_all(home: &FakeHome, on: bool) {
     for tool in TOOLS {
         // In the order of the lists, like a preset does it.
         home.switch(tool, "other", on).unwrap();
@@ -77,7 +78,7 @@ fn switch_all(home: &FakeHome, on: bool) {
 }
 
 /// Saves the present state of all tools. Returns the ID.
-fn saved(home: &FakeHome, name: &str) -> String {
+pub fn saved(home: &FakeHome, name: &str) -> String {
     save(&home.places, name, &TOOLS).unwrap();
     find(home, name).id
 }
@@ -89,13 +90,18 @@ fn find(home: &FakeHome, name: &str) -> PresetInfo {
     presets.remove(0)
 }
 
+/// Without a way back. See `undoing.rs` for that.
+fn load(places: &Places, id: &str, shown: Option<&Preview>) -> Result<(), PresetError> {
+    presets::load(places, id, shown, &mut Loaded::default())
+}
+
 /// Loads a preset like the window does: first look, then agree.
 fn look_and_load(home: &FakeHome, id: &str) -> Result<(), PresetError> {
     let shown = preview(&home.places, id)?;
     load(&home.places, id, Some(&shown))
 }
 
-fn halt(result: Result<(), PresetError>) -> Halt {
+pub fn halt(result: Result<(), PresetError>) -> Halt {
     match result {
         Err(PresetError::Halted(halt)) => *halt,
         other => panic!("{other:?}"),
@@ -116,7 +122,7 @@ fn names(items: &[PresetItem]) -> String {
     items.iter().map(name).collect::<Vec<_>>().join(", ")
 }
 
-fn backups(home: &FakeHome, settings: &str) -> usize {
+pub fn backups(home: &FakeHome, settings: &str) -> usize {
     let folder = home.path(&format!("app-data/backups/~/{settings}"));
     let names = std::fs::read_dir(folder).into_iter().flatten();
     names
@@ -476,15 +482,19 @@ fn it_says_which_files_were_changed_before_a_problem() {
     let files = SETTINGS.map(|(file, _)| home.path(file));
     let [first, second, third, last] = [0, 1, 2, 3].map(|at| Text(&files[at], at != 2));
     let edits: [&dyn Edit; 4] = [&first, &second, &third, &last];
-    let stopped = change_files(&home.places, &edits).unwrap_err();
+    let mut done = Vec::new();
+    let stopped = change_files(&home.places, &edits, &mut done).unwrap_err();
     assert_eq!(stopped.file, files[2]);
     assert_eq!(stopped.written, files[..2]);
     assert_eq!(stopped.left, files[3..]);
     let untouched = [SETTINGS[2].1, SETTINGS[3].1];
     assert_eq!(settings(&home), ["{}", "{}", untouched[0], untouched[1]]);
+    // What was changed before the problem can be undone.
+    let undo: Vec<_> = done.iter().map(|versions| versions as &dyn Edit).collect();
+    change_all_or_none(&home.places, &undo).unwrap();
+    assert_eq!(settings(&home), SETTINGS.map(|(_, text)| text));
 
     // For files that belong together it is all of them or none, also for a new one.
-    home.write(SETTINGS[0].0, SETTINGS[0].1);
     std::fs::remove_file(&files[1]).unwrap();
     let before = outside(&home);
     let stopped = change_all_or_none(&home.places, &edits).unwrap_err();

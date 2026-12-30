@@ -12,6 +12,7 @@ fn main() {
         "delete_preset",
         "preview_preset",
         "load_preset",
+        "undo_preset",
         "reveal_settings",
         "open_backups",
         "pick_folder",

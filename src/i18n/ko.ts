@@ -250,8 +250,16 @@ export const ko = {
   sameAsNow: "바뀌는 것이 없어요.",
   pluginNamed: (name: string) => `${name} (플러그인)`,
   presetLoaded: (preset: string) => `${preset} 프리셋을 불러왔어요.`,
-  undoPreset: (tools: string[]) =>
-    `되돌리려면 ${tools.join(", ")} 탭에서 "최근 백업으로 되돌리기"를 ${tools.length > 1 ? "한 번씩" : "한 번"} 누르세요.`,
+  undoPreset: "불러오기 전으로 되돌리기",
+  undoPresetQuestion: (preset: string, tools: string) =>
+    `${preset} 프리셋을 불러오기 전으로 되돌릴까요? 그때 바뀐 설정 파일(${tools})을 모두 되돌려요. 지금 파일은 먼저 백업해요.`,
+  presetUndone: (preset: string) => `${preset} 프리셋을 불러오기 전으로 되돌렸어요.`,
+  presetNotUndone: (preset: string) =>
+    `${preset} 프리셋을 불러오기 전으로 되돌리지 않았어요. 바뀐 것은 없어요.`,
+  presetPartlyUndone: (preset: string) =>
+    `${preset} 프리셋을 불러오기 전으로 끝까지 되돌리지 못했어요.`,
+  changedSince: (files: string) =>
+    `불러온 뒤에 바뀐 파일이 있어요: ${files}. 그 내용이 사라지지 않게 모두 그대로 뒀어요. 도구 탭의 "최근 백업으로 되돌리기"는 계속 쓸 수 있어요.`,
   presetNotLoaded: (preset: string) =>
     `${preset} 프리셋을 불러오지 않았어요. 바뀐 것은 없어요.`,
   presetPartlyLoaded: (preset: string) =>

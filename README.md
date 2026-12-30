@@ -117,7 +117,8 @@ If different work needs different skills and plugins, save each setup and switch
 - Only skills and plugins that can be switched in the app are included.
 - What you installed after saving stays as it is, and what is no longer there is skipped. The app shows how many of each before you load.
 - If there is a problem with one settings file, nothing is changed. If writing fails halfway, the app says which files were changed.
-- To undo it, click **Restore last backup** once in the tab of each tool that changed.
+- After loading, click **Undo loading** in the message to bring back all files it changed at once. If one of them has been changed since, nothing is undone and the app names the file.
+- If you have closed the message or the app, click **Restore last backup** once in the tab of each tool that changed.
 
 ## Going back
 

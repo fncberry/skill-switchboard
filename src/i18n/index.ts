@@ -5,9 +5,11 @@ import {
   type Language,
   type Plugin,
   type PresetError,
+  type SettingsFile,
   type Skill,
   type ToolId,
 } from "../api";
+import { TOOL_NAMES } from "../tools";
 import { en } from "./en";
 import { ko, type Messages } from "./ko";
 
@@ -35,9 +37,14 @@ export function changeReason(text: Messages, error: ChangeError, settingsFile: s
   return text.changeError[error.kind]("plugins" in error ? error.plugins.join(", ") : file);
 }
 
+/** Such as "Codex (~/.codex/config.toml)". */
+export const fileNames = (files: SettingsFile[]) =>
+  files.map(({ tool, file }) => `${TOOL_NAMES[tool]} (${file})`).join(", ");
+
 /** Why something about a preset did not work. HaltReason.tsx has more about "halted". */
 export function presetProblem(text: Messages, error: PresetError): string {
   if (error.kind === "halted") return text.cannotLoad;
+  if (error.kind === "changed-since") return text.changedSince(fileNames(error.files));
   if (error.kind !== "failed") return text.presetError[error.kind];
   const file = "file" in error.error ? error.error.file : "";
   const reason = changeReason(text, error.error, file);

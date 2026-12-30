@@ -14,6 +14,7 @@
     "allow-delete-preset",
     "allow-preview-preset",
     "allow-load-preset",
+    "allow-undo-preset",
     "allow-reveal-settings",
     "allow-open-backups",
     "allow-pick-folder",

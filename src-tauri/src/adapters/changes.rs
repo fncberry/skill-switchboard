@@ -10,7 +10,7 @@ use crate::config_file::{describe, without_bom};
 use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, SkillState, ToolId, ToolReport};
 use crate::paths::Places;
 use crate::safe_write::{
-    Edit, Stopped, change_all_or_none, change_files, check_files, read_if_there,
+    Edit, Stopped, Versions, change_all_or_none, change_files, check_files, read_if_there,
 };
 
 /// A skill or plugin from `list`, and whether it should be on.
@@ -99,7 +99,7 @@ pub fn switch(places: &Places, id: &str, on: bool) -> Result<(), ChangeError> {
             );
         }
         let changes = [(report.tool, vec![Change { item, on }])];
-        return make(places, &changes).map_err(|stopped| stopped.refusal.error);
+        return make(places, &changes, &mut Vec::new()).map_err(|stopped| stopped.refusal.error);
     }
     Err(ChangeError::NotFound)
 }
@@ -118,9 +118,14 @@ fn broken_file(
 }
 
 /// Makes all of these changes. If there is a problem with any of them, it makes none.
-pub fn make(places: &Places, changes: &[(ToolId, Vec<Change>)]) -> Result<(), Box<Stopped>> {
+/// `done` gets the files that were changed.
+pub fn make(
+    places: &Places,
+    changes: &[(ToolId, Vec<Change>)],
+    done: &mut Vec<Versions>,
+) -> Result<(), Box<Stopped>> {
     let edits = switches(places, changes);
-    change_files(places, &as_edits(&edits))
+    change_files(places, &as_edits(&edits), done)
 }
 
 /// Finds the problem `make` would stop at, without writing anything.

@@ -115,6 +115,8 @@ export interface Overview {
     /** The file with the presets cannot be read. */
     error: ConfigError | null;
   };
+  /** Is anything left of what the last loaded preset changed? */
+  canUndoPreset: boolean;
 }
 
 /** Which skills and plugins are on and which are off, saved under a name. */
@@ -160,7 +162,7 @@ export interface SettingsFile {
   file: string;
 }
 
-/** Why a preset was not loaded, or only a part of it. */
+/** Why a preset was not loaded, or only a part of it. Or why that was not undone. */
 export interface Halt {
   /** This file has the problem. It is as it was. */
   at: SettingsFile;
@@ -176,6 +178,8 @@ export interface Halt {
 export type PresetError =
   | { kind: "no-name" | "long-name" | "same-name" | "no-tools" | "gone" | "outdated" }
   | ({ kind: "halted" } & Halt)
+  /** Loading is not undone, because someone has changed these files since. */
+  | { kind: "changed-since"; files: SettingsFile[] }
   | { kind: "failed"; error: ChangeError };
 
 export type ChangeError =
@@ -226,6 +230,8 @@ export const deletePreset = (id: string) => invoke<Overview>("delete_preset", { 
 export const previewPreset = (id: string) => invoke<Preview>("preview_preset", { id });
 /** Does what the last preview said, or nothing if that would be something else by now. */
 export const loadPreset = (id: string) => invoke<Overview>("load_preset", { id });
+/** Goes back to how all files were before the last preset was loaded, or changes none. */
+export const undoPreset = () => invoke<Overview>("undo_preset");
 /** Tauri itself reports its own problems as plain text. */
 export const asPresetError = (error: unknown): PresetError =>
   typeof error === "object" && error !== null && "kind" in error

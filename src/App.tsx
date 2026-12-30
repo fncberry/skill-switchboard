@@ -14,6 +14,7 @@ import {
   setLanguage,
   type ToolId,
   type ToolReport,
+  undoPreset,
 } from "./api";
 import { BackupBar } from "./components/BackupBar";
 import { Button } from "./components/Button";
@@ -23,7 +24,12 @@ import { FailureNotice } from "./components/FailureNotice";
 import { ModeNotice } from "./components/ModeNotice";
 import { Notice } from "./components/Notice";
 import { PluginPage } from "./components/PluginPage";
-import { type PresetNews, PresetNotice } from "./components/PresetNotice";
+import {
+  LoadedNotice,
+  type LoadedPreset,
+  type PresetNews,
+  PresetNotice,
+} from "./components/PresetNotice";
 import { NEW, PresetsPanel } from "./components/PresetsPanel";
 import { type SettingsItem, SettingsPanel } from "./components/SettingsPanel";
 import { SkillList } from "./components/SkillList";
@@ -62,7 +68,11 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
   const [presetId, setPresetId] = useState<string | null>(null);
+  /** The last preset that changed something, until it is undone. */
+  const [loadedPreset, setLoadedPreset] = useState<LoadedPreset | null>(null);
   const [presetNews, setPresetNews] = useState<PresetNews | null>(null);
+  /** While a preset is loaded or undone. */
+  const [presetBusy, setPresetBusy] = useState(false);
   /** The tools that do not follow a change right away. */
   const [waiting, setWaiting] = useState<ReadonlySet<ToolId>>(new Set());
   /** The tool whose settings were just brought back. */
@@ -107,6 +117,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     setAnnouncement("");
     setRestored(null);
     setPresetNews(null);
+    setLoadedPreset((now) => now && { ...now, notUndone: null });
   };
 
   const waitFor = (tool: ToolId) => setWaiting((now) => new Set([...now, tool]));
@@ -125,24 +136,13 @@ export function App({ initialView = "all" }: { initialView?: View }) {
 
   const change = async (report: ToolReport, item: Switchable, on: boolean) => {
     startOver();
-    if (await skills.change(report, item, on)) {
-      // A preset that was still loading. Its way back would only undo this change now.
-      setPresetNews((now) => (now?.kind === "loaded" ? null : now));
-      changed(report, isPlugin(item));
-    }
+    if (await skills.change(report, item, on)) changed(report, isPlugin(item));
   };
 
   const restore = async (report: ToolReport) => {
-    setAnnouncement("");
-    setRestored(null);
+    startOver();
     if (await skills.restore(report)) {
       setRestored(report.tool);
-      // After a preset, the other tools can still be waiting for this.
-      setPresetNews((now) => {
-        if (now?.kind !== "loaded") return now;
-        const changed = now.changed.filter((tool) => tool !== report.tool);
-        return changed.length > 0 ? { ...now, changed } : null;
-      });
       const files = report.lastBackup?.files ?? [];
       const plugins = report.plugins.length > 0 && files.includes(report.settingsFiles.plugins);
       changed(report, plugins, text.restored);
@@ -151,7 +151,9 @@ export function App({ initialView = "all" }: { initialView?: View }) {
 
   const loadShown = async (name: string, { id, tools }: Preview) => {
     startOver();
+    setPresetBusy(true);
     const error = await skills.run(() => loadPreset(id)).then(() => null, asPresetError);
+    setPresetBusy(false);
     const written = error?.kind === "halted" ? error.written : [];
     const [changed, toApply]: ToolId[][] = [[], []];
     for (const { tool, turnOn, turnOff } of tools) {
@@ -168,14 +170,38 @@ export function App({ initialView = "all" }: { initialView?: View }) {
       if (switched.length > 0) changed.push(tool);
       if (switched.some(({ plugin }) => plugin || tool === "codex")) toApply.push(tool);
     }
+    if (error && changed.length === 0) {
+      setPresetNews({ kind: "not-loaded", name, error });
+      return;
+    }
+    setLoadedPreset({ name, error, changed, toApply, notUndone: null });
+    presetApplied(changed, toApply);
+    if (!error) {
+      const next = toApply.map((tool) => text.toApply[tool]);
+      setAnnouncement([text.presetLoaded(name), ...next].join(" "));
+    }
+  };
+
+  /** The files of these tools are different now, whatever was said about them before. */
+  const presetApplied = (changed: ToolId[], toApply: ToolId[]) => {
     toApply.forEach(waitFor);
     changed.forEach(skills.closeFailure);
-    setPresetNews({ kind: "loaded", name, error, changed, toApply });
-    if (!error) {
-      const undo = text.undoPreset(changed.map((tool) => TOOL_NAMES[tool]));
-      const next = toApply.map((tool) => text.toApply[tool]);
-      setAnnouncement([text.presetLoaded(name), undo, ...next].join(" "));
+  };
+
+  const undoLoaded = async ({ name, changed, toApply }: LoadedPreset) => {
+    startOver();
+    setPresetBusy(true);
+    const error = await skills.run(undoPreset).then(() => null, asPresetError);
+    setPresetBusy(false);
+    if (error) {
+      setLoadedPreset((now) => now && { ...now, notUndone: error });
+      return;
     }
+    setLoadedPreset(null);
+    setPresetNews({ kind: "undone", name, toApply });
+    presetApplied(changed, toApply);
+    const next = toApply.map((tool) => text.toApply[tool]);
+    setAnnouncement([text.presetUndone(name), ...next].join(" "));
   };
 
   /** Changes the saved presets, and nothing else. Rejects with a PresetError. */
@@ -317,7 +343,18 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         onNotSaved={(name, error) => setPresetNews({ kind: "not-saved", name, error })}
         onRefresh={refresh}
         notices={
-          presetNews && <PresetNotice news={presetNews} onClose={() => setPresetNews(null)} />
+          <>
+            {loadedPreset && (loadedPreset.error || overview.canUndoPreset) && (
+              <LoadedNotice
+                loaded={loadedPreset}
+                canUndo={overview.canUndoPreset}
+                busy={presetBusy}
+                onUndo={() => undoLoaded(loadedPreset)}
+                onClose={() => setLoadedPreset(null)}
+              />
+            )}
+            {presetNews && <PresetNotice news={presetNews} onClose={() => setPresetNews(null)} />}
+          </>
         }
       />
     );

@@ -83,7 +83,7 @@ fn nothing_the_window_gets_repeats_a_broken_file() {
                 item: Item::Skill(&skill),
                 on: false,
             };
-            let make = make(&home.places, &[(tool, vec![change])]);
+            let make = make(&home.places, &[(tool, vec![change])], &mut Vec::new());
             let answers = [
                 home.switch(tool, "a", false),
                 make.map_err(|stopped| stopped.refusal.error),

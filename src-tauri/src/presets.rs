@@ -2,6 +2,7 @@
 //! are kept in `<app data>/presets.json`, which has their IDs and nothing of the settings.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +14,7 @@ use crate::model::{
     SettingsFile, ToolId, ToolPreview, ToolReport,
 };
 use crate::paths::Places;
-use crate::safe_write::{Stopped, save_own_file};
+use crate::safe_write::{Edit, Stopped, Versions, change_all_or_none, save_own_file};
 
 const FILE: &str = "presets.json";
 const LONGEST_NAME: usize = 60;
@@ -173,9 +174,35 @@ pub fn preview(places: &Places, id: &str) -> Result<Preview, PresetError> {
     Ok(plan(places, all.find(id)?, &reports).0)
 }
 
+/// The files that a loaded preset has changed, and what they said. This stays in memory,
+/// because settings can have keys in them.
+#[derive(Default)]
+pub struct Loaded(Vec<(SettingsFile, Versions)>);
+
+impl Loaded {
+    /// Is anything not as it was before the preset was loaded?
+    pub fn can_undo(&self) -> bool {
+        self.0.iter().any(|(_, versions)| !versions.is_undone())
+    }
+
+    /// The tool and name of a file at that time. It is no longer a settings file of a tool
+    /// if the user has picked another folder since.
+    fn about(&self, file: &Path) -> SettingsFile {
+        let mut files = self.0.iter();
+        let found = files.find(|(_, versions)| versions.file == file);
+        found.expect("only these files are undone").0.clone()
+    }
+}
+
 /// Switches everything the way it is in the preset, but only if that is what the user has
 /// been `shown`. Every settings file is written once, or none if one has a problem.
-pub fn load(places: &Places, id: &str, shown: Option<&Preview>) -> Result<(), PresetError> {
+/// `loaded` gets what has to be known to undo it, also if it stops halfway.
+pub fn load(
+    places: &Places,
+    id: &str,
+    shown: Option<&Preview>,
+    loaded: &mut Loaded,
+) -> Result<(), PresetError> {
     let _turn = wait_for_turn();
     let mut all = Presets::read(places)?;
     let reports = adapters::reports(places);
@@ -186,8 +213,40 @@ pub fn load(places: &Places, id: &str, shown: Option<&Preview>) -> Result<(), Pr
     if let Some(problem) = preview.problem {
         return Err(PresetError::Halted(Box::new(problem)));
     }
-    adapters::make(places, &changes)
-        .map_err(|stopped| PresetError::Halted(Box::new(halted(places, *stopped))))
+    let mut done = Vec::new();
+    let result = adapters::make(places, &changes, &mut done);
+    if !done.is_empty() {
+        let about = |versions: Versions| (settings_file(places, &versions.file), versions);
+        *loaded = Loaded(done.into_iter().map(about).collect());
+    }
+    result.map_err(|stopped| {
+        let halt = halted(*stopped, |file| settings_file(places, file));
+        PresetError::Halted(Box::new(halt))
+    })
+}
+
+/// Makes every file what it was before the preset was loaded. If one of them was changed
+/// since, or there is another problem, all of them stay as they are.
+pub fn undo(places: &Places, loaded: &mut Loaded) -> Result<(), PresetError> {
+    let _turn = wait_for_turn();
+    let changed = loaded.0.iter().filter(|(_, file)| file.is_changed_since());
+    let files: Vec<_> = changed.map(|(about, _)| about.clone()).collect();
+    if !files.is_empty() {
+        return Err(PresetError::ChangedSince { files });
+    }
+    let edits: Vec<_> = loaded.0.iter().map(|(_, file)| file as &dyn Edit).collect();
+    if let Err(stopped) = change_all_or_none(places, &edits) {
+        let halt = halted(*stopped, |file| loaded.about(file));
+        // Someone was quicker than the look at the files above.
+        if halt.error == ChangeError::ChangedMeanwhile && halt.written.is_empty() {
+            return Err(PresetError::ChangedSince {
+                files: vec![halt.at],
+            });
+        }
+        return Err(PresetError::Halted(Box::new(halt)));
+    }
+    *loaded = Loaded::default();
+    Ok(())
 }
 
 type Changes<'a> = Vec<(ToolId, Vec<Change<'a>>)>;
@@ -215,7 +274,7 @@ fn plan<'a>(places: &Places, preset: &Preset, reports: &'a [ToolReport]) -> (Pre
     // Looks at every file with all the changes made, for plugins that need each other.
     let problem = problem.or_else(|| {
         let stopped = adapters::check(places, &changes).err()?;
-        Some(halted(places, *stopped))
+        Some(halted(*stopped, |file| settings_file(places, file)))
     });
     let preview = Preview {
         id: preset.id.clone(),
@@ -264,28 +323,25 @@ fn compare<'a>(report: &'a ToolReport, states: &States) -> (ToolPreview, Vec<Cha
 }
 
 fn unreadable(tool: ToolId, error: &ConfigError) -> Halt {
-    Halt {
-        at: SettingsFile {
-            tool,
-            file: error.file.clone(),
-        },
-        item: None,
-        error: ChangeError::BrokenSettings(error.clone()),
-        written: Vec::new(),
-        left: Vec::new(),
-    }
+    let file = error.file.clone();
+    let error = ChangeError::BrokenSettings(error.clone());
+    Halt::new(SettingsFile { tool, file }, error)
 }
 
-fn halted(places: &Places, stopped: Stopped) -> Halt {
-    let about = |file| SettingsFile {
-        tool: adapters::tool_of(places, file),
-        file: places.display(file),
-    };
+fn halted(stopped: Stopped, about: impl Fn(&Path) -> SettingsFile) -> Halt {
+    let all = |files: &[PathBuf]| files.iter().map(|file| about(file)).collect();
     Halt {
         at: about(&stopped.file),
         item: stopped.refusal.item,
         error: stopped.refusal.error,
-        written: stopped.written.iter().map(|file| about(file)).collect(),
-        left: stopped.left.iter().map(|file| about(file)).collect(),
+        written: all(&stopped.written),
+        left: all(&stopped.left),
+    }
+}
+
+fn settings_file(places: &Places, file: &Path) -> SettingsFile {
+    SettingsFile {
+        tool: adapters::tool_of(places, file),
+        file: places.display(file),
     }
 }

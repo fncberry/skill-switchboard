@@ -209,7 +209,7 @@ fn a_plugin_that_waits_for_the_user_is_not_switched_on() {
             item: Item::Plugin(&plugin),
             on: true,
         };
-        let stopped = make(&home.places, &[(TOOL, vec![change])]).unwrap_err();
+        let stopped = make(&home.places, &[(TOOL, vec![change])], &mut Vec::new()).unwrap_err();
         assert_eq!(stopped.refusal.error, ChangeError::ReadOnly);
         assert_eq!(stopped.refusal.item.as_deref(), Some(folder));
     }
@@ -383,7 +383,7 @@ fn files_that_were_changed_together_go_back_together() {
     let plugin = home.find_plugin(TOOL, "tools");
     let items = [Item::Skill(&skill), Item::Plugin(&plugin)];
     let changes = items.map(|item| Change { item, on: false }).to_vec();
-    make(&home.places, &[(TOOL, changes)]).unwrap();
+    make(&home.places, &[(TOOL, changes)], &mut Vec::new()).unwrap();
     assert_eq!(home.find(TOOL, "mine").state, SkillState::Off);
     assert_eq!(state(&home, "tools"), SkillState::Off);
 
@@ -566,7 +566,7 @@ fn if_only_one_of_two_files_could_go_back_neither_does() {
     let plugin = home.find_plugin(TOOL, "tools");
     let items = [Item::Skill(&skill), Item::Plugin(&plugin)];
     let changes = items.map(|item| Change { item, on: false }).to_vec();
-    make(&home.places, &[(TOOL, changes)]).unwrap();
+    make(&home.places, &[(TOOL, changes)], &mut Vec::new()).unwrap();
     let off = [SKILLS, CONFIG].map(|file| home.read(file));
     let last = home.report(TOOL).last_backup;
 

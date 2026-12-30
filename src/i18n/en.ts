@@ -246,10 +246,14 @@ export const en: Messages = {
   sameAsNow: "Nothing changes.",
   pluginNamed: (name) => `${name} (plugin)`,
   presetLoaded: (preset) => `Loaded the preset ${preset}.`,
-  undoPreset: (tools) =>
-    tools.length > 1
-      ? `To go back, click "Restore last backup" once in each of these tabs: ${tools.join(", ")}.`
-      : `To go back, click "Restore last backup" once in the ${tools.join()} tab.`,
+  undoPreset: "Undo loading",
+  undoPresetQuestion: (preset, tools) =>
+    `Go back to how it was before the preset ${preset} was loaded? This brings back all settings files it changed (${tools}). The current files are backed up first.`,
+  presetUndone: (preset) => `Everything is as it was before the preset ${preset} was loaded.`,
+  presetNotUndone: (preset) => `Loading the preset ${preset} was not undone. Nothing changed.`,
+  presetPartlyUndone: (preset) => `Loading the preset ${preset} was only undone in part.`,
+  changedSince: (files) =>
+    `Changed since the preset was loaded: ${files}. All files were left alone, so that nothing in them is lost. "Restore last backup" in the tab of each tool still works.`,
   presetNotLoaded: (preset) => `The preset ${preset} was not loaded. Nothing changed.`,
   presetPartlyLoaded: (preset) => `Only a part of the preset ${preset} was loaded.`,
   presetNotSaved: (preset) => `The change to your presets was not saved: ${preset}`,

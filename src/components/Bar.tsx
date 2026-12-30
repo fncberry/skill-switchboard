@@ -22,35 +22,48 @@ export function Bar({ children, onKeyDown }: BarProps) {
   );
 }
 
-interface QuestionProps {
-  children: ReactNode;
+interface AnswersProps {
   /** What the button that goes on says. */
   yes: string;
   onYes: () => void;
   onCancel: () => void;
 }
 
+interface QuestionProps extends AnswersProps {
+  children: ReactNode;
+}
+
 /** Takes the place of the bar with the button that asked. */
-export function Question({ children, yes, onYes, onCancel }: QuestionProps) {
-  const text = useMessages();
+export function Question({ children, ...answers }: QuestionProps) {
   const id = useId();
   return (
-    <Bar onKeyDown={(event) => event.key === "Escape" && onCancel()}>
+    <Bar>
       <p id={id} className="min-w-56 flex-1 text-ink">
         {children}
       </p>
-      {/* On the right and in this order, so that "yes" is not where the button before was. */}
-      <div className="ml-auto flex flex-wrap gap-2">
-        <Button
-          autoFocus
-          aria-describedby={id}
-          onClick={(event) => !isSecondClick(event) && onCancel()}
-        >
-          {text.cancel}
-        </Button>
-        <Button onClick={(event) => !isSecondClick(event) && onYes()}>{yes}</Button>
-      </div>
+      <Answers questionId={id} {...answers} />
     </Bar>
+  );
+}
+
+/** On the right and in this order, so that "yes" is not where the button before was. */
+export function Answers(props: AnswersProps & { questionId: string }) {
+  const { questionId, yes, onYes, onCancel } = props;
+  const text = useMessages();
+  return (
+    <div
+      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+      className="ml-auto flex flex-wrap gap-2"
+    >
+      <Button
+        autoFocus
+        aria-describedby={questionId}
+        onClick={(event) => !isSecondClick(event) && onCancel()}
+      >
+        {text.cancel}
+      </Button>
+      <Button onClick={(event) => !isSecondClick(event) && onYes()}>{yes}</Button>
+    </div>
   );
 }
 

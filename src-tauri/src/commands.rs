@@ -1,6 +1,6 @@
 //! Everything the window is allowed to ask for. No command takes a path.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -14,7 +14,7 @@ use crate::{adapters, backups, folders, memory, presets};
 /// `async` runs this off the main thread, so a slow disk cannot freeze the window.
 #[tauri::command(async)]
 pub fn list_tools(app: AppHandle) -> Result<Overview, String> {
-    Ok(adapters::overview(&find_places(&app)?))
+    Ok(overview(&app, &find_places(&app)?))
 }
 
 /// Takes the ID of a skill or plugin from `list_tools`, and returns the lists as they are
@@ -23,7 +23,7 @@ pub fn list_tools(app: AppHandle) -> Result<Overview, String> {
 pub fn set_enabled(app: AppHandle, id: String, on: bool) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::switch(&places, &id, on)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 /// Pins or unpins the skills and plugins with these IDs. Changes no settings of a tool.
@@ -31,7 +31,7 @@ pub fn set_enabled(app: AppHandle, id: String, on: bool) -> Result<Overview, Cha
 pub fn set_pinned(app: AppHandle, ids: Vec<String>, on: bool) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::pin(&places, &ids, on)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 /// Brings the settings file of a tool back to its last backup.
@@ -39,7 +39,20 @@ pub fn set_pinned(app: AppHandle, ids: Vec<String>, on: bool) -> Result<Overview
 pub fn restore_settings(app: AppHandle, tool: ToolId) -> Result<Overview, ChangeError> {
     let places = find_places(&app).map_err(no_places)?;
     adapters::restore(&places, tool)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
+}
+
+/// The lists, and whether the preset that was loaded last can be undone.
+fn overview(app: &AppHandle, places: &Places) -> Overview {
+    let mut overview = adapters::overview(places);
+    overview.can_undo_preset = loaded(app).can_undo();
+    overview
+}
+
+/// What the last preset has changed since the app was opened.
+fn loaded(app: &AppHandle) -> MutexGuard<'_, presets::Loaded> {
+    let loaded = app.state::<Mutex<presets::Loaded>>().inner();
+    loaded.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The last preview the window has shown. A preset is only loaded if it still does that.
@@ -62,7 +75,7 @@ pub fn save_preset(
 ) -> Result<Overview, PresetError> {
     let places = find_places(&app).map_err(no_places)?;
     presets::save(&places, &name, &tools)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 /// Takes the ID of a preset, like all of the following.
@@ -70,21 +83,21 @@ pub fn save_preset(
 pub fn overwrite_preset(app: AppHandle, id: String) -> Result<Overview, PresetError> {
     let places = find_places(&app).map_err(no_places)?;
     presets::overwrite(&places, &id)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 #[tauri::command(async)]
 pub fn rename_preset(app: AppHandle, id: String, name: String) -> Result<Overview, PresetError> {
     let places = find_places(&app).map_err(no_places)?;
     presets::rename(&places, &id, &name)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 #[tauri::command(async)]
 pub fn delete_preset(app: AppHandle, id: String) -> Result<Overview, PresetError> {
     let places = find_places(&app).map_err(no_places)?;
     presets::delete(&places, &id)?;
-    Ok(adapters::overview(&places))
+    Ok(overview(&app, &places))
 }
 
 /// Says what `load_preset` would change. Changes nothing itself.
@@ -109,8 +122,18 @@ pub fn load_preset(
     id: String,
 ) -> Result<Overview, PresetError> {
     let places = find_places(&app).map_err(no_places)?;
-    presets::load(&places, &id, shown.replace(None).as_ref())?;
-    Ok(adapters::overview(&places))
+    let shown = shown.replace(None);
+    presets::load(&places, &id, shown.as_ref(), &mut loaded(&app))?;
+    Ok(overview(&app, &places))
+}
+
+/// Goes back to how all settings files were before the last `load_preset`, or changes none
+/// of them.
+#[tauri::command(async)]
+pub fn undo_preset(app: AppHandle) -> Result<Overview, PresetError> {
+    let places = find_places(&app).map_err(no_places)?;
+    presets::undo(&places, &mut loaded(&app))?;
+    Ok(overview(&app, &places))
 }
 
 /// Opens the folder of a tool's settings files with the files selected.

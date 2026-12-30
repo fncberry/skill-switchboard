@@ -1,8 +1,8 @@
 import { detailOf, type Halt, type SettingsFile } from "../api";
-import { changeReason, useMessages } from "../i18n";
+import { changeReason, fileNames, useMessages } from "../i18n";
 import { TOOL_NAMES } from "../tools";
 
-/** Which file or plugin stopped a preset and why, and how far it got. */
+/** Which file or plugin was in the way and why, and how far it got. */
 export function HaltReason({ halt }: { halt: Halt }) {
   const text = useMessages();
   const { at, item, error, written, left } = halt;
@@ -34,7 +34,7 @@ function Files({ label, files }: { label: string; files: SettingsFile[] }) {
     <div>
       <dt className="inline font-semibold">{label}: </dt>
       <dd className="inline select-text">
-        {files.map(({ tool, file }) => `${TOOL_NAMES[tool]} (${file})`).join(", ")}
+        {fileNames(files)}
       </dd>
     </div>
   );

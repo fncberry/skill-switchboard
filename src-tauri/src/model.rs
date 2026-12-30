@@ -234,6 +234,8 @@ pub struct Overview {
     pub shared_folder: String,
     pub tools: Vec<ToolReport>,
     pub presets: PresetList,
+    /// Is anything left of what the last loaded preset changed?
+    pub can_undo_preset: bool,
 }
 
 /// Why something was not changed, and the skill or plugin that this is about. `None` if
@@ -379,7 +381,7 @@ pub struct PresetItem {
     pub plugin: bool,
 }
 
-/// Why a preset was not loaded, or only a part of it.
+/// Why a preset was not loaded, or only a part of it. Or why that was not undone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Halt {
     /// This file has the problem. It is as it was.
@@ -391,6 +393,19 @@ pub struct Halt {
     pub written: Vec<SettingsFile>,
     /// The files that would have been next.
     pub left: Vec<SettingsFile>,
+}
+
+impl Halt {
+    /// Nothing was changed, because this file has a problem.
+    pub fn new(at: SettingsFile, error: ChangeError) -> Self {
+        Halt {
+            at,
+            item: None,
+            error,
+            written: Vec::new(),
+            left: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -413,6 +428,10 @@ pub enum PresetError {
     /// It would do something else than what the user has been shown.
     Outdated,
     Halted(Box<Halt>),
+    /// Loading is not undone, because someone has changed these files since.
+    ChangedSince {
+        files: Vec<SettingsFile>,
+    },
     /// The settings of a tool or the file with the presets.
     Failed {
         error: ChangeError,

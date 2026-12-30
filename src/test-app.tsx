@@ -81,6 +81,7 @@ export const overview = (tools: ToolReport[], changes: Partial<Overview> = {}): 
   sharedFolder: "~/.agents/skills",
   tools,
   presets: { list: [], error: null },
+  canUndoPreset: false,
   ...changes,
 });
 

@@ -18,6 +18,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::Shown::default())
+        .manage(std::sync::Mutex::new(presets::Loaded::default()))
         .setup(|_app| {
             // Without it, the icon is only a little blurred, so the app starts anyway.
             #[cfg(windows)]
@@ -37,6 +38,7 @@ pub fn run() {
             commands::delete_preset,
             commands::preview_preset,
             commands::load_preset,
+            commands::undo_preset,
             commands::reveal_settings,
             commands::open_backups,
             commands::pick_folder,

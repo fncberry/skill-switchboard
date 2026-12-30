@@ -54,40 +54,24 @@ pub fn check_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopp
 
 /// Changes these settings files, each with a single write. The backups made for this all
 /// have the same time, so that `adapters::restore` can tell that they belong together.
-pub fn change_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopped>> {
-    change(places, edits).map_err(|(stopped, _)| stopped)
-}
-
-/// Like `change_files`, but for files that belong together. If there is a problem with one
-/// of them, those before it become what they were.
-pub fn change_all_or_none(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopped>> {
-    change(places, edits).map_err(|(mut stopped, done)| {
-        for versions in done {
-            // There is nothing more to be done if this fails as well.
-            let _ = versions.put_back();
-        }
-        stopped.written.clear();
-        stopped
-    })
-}
-
-/// Also returns what was changed before a problem.
-fn change(places: &Places, edits: &[&dyn Edit]) -> Result<(), (Box<Stopped>, Vec<Versions>)> {
-    let unchanged = |stopped| (stopped, Vec::new());
+/// `done` gets what was changed, also if there is a problem halfway.
+pub fn change_files(
+    places: &Places,
+    edits: &[&dyn Edit],
+    done: &mut Vec<Versions>,
+) -> Result<(), Box<Stopped>> {
     let time = backups::now();
     let mut drafts = Vec::new();
     for edit in edits {
-        let draft = Draft::new(places, *edit);
-        let draft = draft.map_err(|refusal| unchanged(stopped(*edit, refusal)))?;
+        let draft = Draft::new(places, *edit).map_err(|refusal| stopped(*edit, refusal))?;
         drafts.extend(draft.map(|draft| (*edit, draft)));
     }
     for (edit, draft) in &drafts {
         draft
             .back_up(places, &time)
-            .map_err(|error| unchanged(stopped(*edit, error.into())))?;
+            .map_err(|error| stopped(*edit, error.into()))?;
     }
 
-    let mut done = Vec::new();
     let mut written = Vec::new();
     let mut drafts = drafts.into_iter();
     while let Some((edit, draft)) = drafts.next() {
@@ -97,12 +81,26 @@ fn change(places: &Places, edits: &[&dyn Edit]) -> Result<(), (Box<Stopped>, Vec
                 let mut stopped = stopped(edit, refusal);
                 stopped.written = written;
                 stopped.left = drafts.map(|(edit, _)| edit.file().to_path_buf()).collect();
-                return Err((stopped, done));
+                return Err(stopped);
             }
         }
         written.push(edit.file().to_path_buf());
     }
     Ok(())
+}
+
+/// Like `change_files`, but for files that belong together. If there is a problem with one
+/// of them, those before it become what they were. `written` then has the ones where even
+/// that did not work.
+pub fn change_all_or_none(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopped>> {
+    let mut done = Vec::new();
+    change_files(places, edits, &mut done).map_err(|mut stopped| {
+        let files = |list: Vec<Versions>| list.into_iter().map(|versions| versions.file);
+        let (back, changed) = done.into_iter().partition(Versions::put_back);
+        stopped.left.splice(..0, files(back));
+        stopped.written = files(changed).collect();
+        stopped
+    })
 }
 
 fn stopped(edit: &dyn Edit, refusal: Refusal) -> Box<Stopped> {
@@ -114,8 +112,10 @@ fn stopped(edit: &dyn Edit, refusal: Refusal) -> Box<Stopped> {
     })
 }
 
-/// A settings file as it is, and as it should be.
-struct Versions {
+/// A settings file as it was, and as the app wants it or has written it.
+pub struct Versions {
+    pub file: PathBuf,
+    /// Where the file really is, if it is a link.
     target: PathBuf,
     /// `None` if there is no file yet.
     before: Option<String>,
@@ -127,14 +127,54 @@ impl Versions {
         self.before.as_deref().unwrap_or_default()
     }
 
-    /// Undoes a change, unless another program has saved the file since.
-    fn put_back(&self) -> io::Result<()> {
-        if read_if_there(&self.target)?.as_ref() != Some(&self.after) {
-            return Ok(());
+    /// Undoes a change, unless another program has saved the file since. Did it work?
+    fn put_back(&self) -> bool {
+        if !read_if_there(&self.target).is_ok_and(|now| now.as_ref() == Some(&self.after)) {
+            return false;
         }
-        match &self.before {
+        let done = match &self.before {
             Some(text) => write_file(&self.target, text),
             None => fs::remove_file(&self.target),
+        };
+        done.is_ok()
+    }
+
+    /// Is the file as it was before the app changed it?
+    pub fn is_undone(&self) -> bool {
+        read_if_there(&self.target).is_ok_and(|now| self.was(now.as_deref()))
+    }
+
+    /// Has the user or another program changed the file since? Not if it only became what it
+    /// was before.
+    pub fn is_changed_since(&self) -> bool {
+        read_if_there(&self.target)
+            .is_ok_and(|now| now.as_ref() != Some(&self.after) && !self.was(now.as_deref()))
+    }
+
+    /// Restoring makes a file that says nothing where there was none.
+    fn was(&self, now: Option<&str>) -> bool {
+        now == self.before.as_deref() || now == Some(self.undone())
+    }
+
+    fn undone(&self) -> &str {
+        let nothing_set = backups::nothing_set(&self.target);
+        self.before.as_deref().unwrap_or(nothing_set)
+    }
+}
+
+/// Undoes the change, with a backup. It never replaces what someone else has saved since.
+impl Edit for Versions {
+    fn file(&self) -> &Path {
+        &self.file
+    }
+
+    fn new_text(&self, old: &str) -> Result<String, Refusal> {
+        if old == self.after {
+            Ok(self.undone().into())
+        } else if old == self.old() || old == self.undone() {
+            Ok(old.into())
+        } else {
+            Err(ChangeError::ChangedMeanwhile.into())
         }
     }
 }
@@ -144,6 +184,7 @@ fn read_and_edit(places: &Places, edit: &dyn Edit) -> Result<Versions, Refusal> 
     let before = read_if_there(&target).map_err(|error| failed(places, edit.file(), &error))?;
     let after = edit.new_text(before.as_deref().unwrap_or_default())?;
     let versions = Versions {
+        file: edit.file().to_path_buf(),
         target,
         before,
         after,

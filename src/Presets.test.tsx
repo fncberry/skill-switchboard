@@ -55,10 +55,12 @@ interface Answers {
   preview?: Partial<Preview>;
   /** What Rust says to anything but a preview. */
   refuse?: PresetError;
+  /** Is there something to undo? Loading a preset makes it so. */
+  canUndoPreset?: boolean;
 }
 
 /** What Rust answers can change while the app is open. */
-interface Rust extends Pick<Answers, "preview" | "refuse"> {
+interface Rust extends Pick<Answers, "preview" | "refuse" | "canUndoPreset"> {
   /** The commands that change something, with what the window sent. */
   sent: unknown[][];
   /** The IDs of the presets it was asked to compare. */
@@ -100,7 +102,10 @@ async function open({ reports = tools, names = [], presets, ...answers }: Answer
       saved = saved.map((one) => (one.id === id ? { ...one, name } : one));
     if (command === "delete_preset") saved = saved.filter((one) => one.id !== id);
     if (command === "load_preset") rust.preview = { tools: [change({})] };
-    return overview(reports, { presets: { list: saved, error: null, ...presets } });
+    if (command === "load_preset") rust.canUndoPreset = true;
+    if (command === "undo_preset") rust.canUndoPreset = false;
+    const { canUndoPreset = false } = rust;
+    return overview(reports, { presets: { list: saved, error: null, ...presets }, canUndoPreset });
   });
   render(<App />);
   await userEvent.click(await screen.findByRole("tab", { name: "프리셋" }));
@@ -116,6 +121,15 @@ const click = async (name: string) =>
 /** Goes to another preset. */
 const pick = async (name: string) =>
   userEvent.click((await list()).getByRole("button", { name: new RegExp(`^${name}`) }));
+
+/** Loads the preset on the page. */
+const loadIt = async () => {
+  await partOf("Codex");
+  await click("불러오기");
+  await click("불러오기");
+};
+
+const UNDO = "불러오기 전으로 되돌리기";
 
 const said = () => screen.getByRole("status");
 
@@ -246,10 +260,8 @@ test("a preset is loaded only after a question", async () => {
   await click("불러오기");
   await click("불러오기");
   expect(sent).toEqual([["load_preset", { id: "id of 업무" }]]);
-  expect(await page().findByText(/업무 프리셋을 불러왔어요/)).toBeVisible();
-  const undo = /되돌리려면 Claude Code, Codex 탭에서 "최근 백업으로 되돌리기"를 한 번씩 누르세요/;
-  expect(page().getByText(undo)).toBeVisible();
-  expect(said()).toHaveTextContent(undo);
+  expect(await page().findByText("업무 프리셋을 불러왔어요.")).toBeVisible();
+  expect(said()).toHaveTextContent(/^업무 프리셋을 불러왔어요. .*reload-plugins.*Codex를 재시작/);
   // A plugin of Claude Code and a skill of Codex were switched, and nothing of Antigravity.
   expect(page().getByText(/reload-plugins/)).toBeVisible();
   expect(page().getByText(/Codex를 재시작/)).toBeVisible();
@@ -268,45 +280,119 @@ test("a double click does not answer the question", async () => {
   expect(sent).toEqual([]);
 });
 
-test("the way back stays on the page until every tool was restored", async () => {
-  const lastBackup = { files: ["~/settings"], time: "2026-01-02T03:04:05Z" };
-  const reports = tools.map((report) => ({ ...report, lastBackup }));
-  const { sent } = await open({ reports, names: ["업무"] });
-  await partOf("Codex");
-  await click("불러오기");
-  await click("불러오기");
-  await page().findByText(/되돌리려면 Claude Code, Codex 탭에서/);
-  for (const [tool, next] of [
-    ["Claude Code", /되돌리려면 Codex 탭에서 "최근 백업으로 되돌리기"를 한 번 누르세요/],
-    ["Codex", null],
-  ] as const) {
-    await userEvent.click(screen.getByRole("tab", { name: tool }));
-    await click("최근 백업으로 되돌리기");
-    await click("되돌리기");
-    await userEvent.click(screen.getByRole("tab", { name: "프리셋" }));
-    if (next) expect(await page().findByText(next)).toBeVisible();
-    else expect(page().queryByText(/되돌리려면/)).toBeNull();
-  }
-  expect(sent.slice(1)).toEqual([
-    ["restore_settings", { tool: "claude-code" }],
-    ["restore_settings", { tool: "codex" }],
-  ]);
+test("loading is undone in all tools at once, after a question", async () => {
+  const { sent } = await open({ names: ["업무"] });
+  await loadIt();
+  await click(UNDO);
+  const cancel = page().getByRole("button", { name: "취소" });
+  expect(cancel).toHaveFocus();
+  expect(cancel).toHaveAccessibleDescription(
+    "업무 프리셋을 불러오기 전으로 되돌릴까요? 그때 바뀐 설정 파일(Claude Code, Codex)을 모두 되돌려요. 지금 파일은 먼저 백업해요.",
+  );
+  await userEvent.keyboard("{Escape}");
+  expect(page().getByRole("button", { name: UNDO })).toHaveFocus();
+  await userEvent.dblClick(page().getByRole("button", { name: UNDO }));
+  await userEvent.dblClick(page().getByRole("button", { name: "취소" }));
+  expect(sent).toHaveLength(1);
+
+  await click(UNDO);
+  await click("되돌리기");
+  // The window does not say which files. Rust knows.
+  expect(sent.slice(1)).toEqual([["undo_preset", {}]]);
+  expect(await page().findByText("업무 프리셋을 불러오기 전으로 되돌렸어요.")).toBeVisible();
+  expect(said()).toHaveTextContent(/^업무 프리셋을 불러오기 전으로 되돌렸어요. .*reload-plugins/);
+  expect(page().getByText(/Codex를 재시작/)).toBeVisible();
+  expect(page().queryByText("업무 프리셋을 불러왔어요.")).toBeNull();
+  expect(page().queryByRole("button", { name: UNDO })).toBeNull();
 });
 
-test("a switch that waited for the preset takes the way back with it", async () => {
+test("if a file was changed since, it says which, and it can be tried again", async () => {
   const rust = await open({ names: ["업무"] });
+  await loadIt();
+  await page().findByRole("button", { name: UNDO });
+  // A switch does not take the way back away. Rust looks at the files.
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  await userEvent.click((await list()).getByRole("switch", { name: "tidy" }));
+  await userEvent.click(screen.getByRole("tab", { name: "프리셋" }));
+  rust.refuse = { kind: "changed-since", files: [{ tool: "claude-code", file: "~/settings" }] };
+  await click(UNDO);
+  await click("되돌리기");
+  const alert = await page().findByRole("alert");
+  expect(alert).toHaveTextContent(/되돌리지 않았어요. 바뀐 것은 없어요.불러온 뒤에 바뀐 파일/);
+  expect(alert).toHaveTextContent("바뀐 파일이 있어요: Claude Code (~/settings).");
+  expect(alert).not.toHaveTextContent(/불러왔어요|재시작/);
+  expect(said()).toBeEmptyDOMElement();
+
+  rust.refuse = undefined;
+  await click(UNDO);
+  await click("되돌리기");
+  expect(await page().findByText("업무 프리셋을 불러오기 전으로 되돌렸어요.")).toBeVisible();
+  expect(page().queryByRole("alert")).toBeNull();
+});
+
+test("a file that cannot be written while undoing is named", async () => {
+  const rust = await open({ names: ["업무"] });
+  await loadIt();
+  await click(UNDO);
+  rust.refuse = { kind: "halted", ...halt({}) };
+  await click("되돌리기");
+  expect(await page().findByRole("alert")).toHaveTextContent(
+    /되돌리지 않았어요. 바뀐 것은 없어요.Antigravity: 다른/,
+  );
+
+  // The files before it could not be put back either.
+  const written = [{ tool: "claude-code" as const, file: "~/settings" }];
+  rust.refuse = { kind: "halted", ...halt({ written }) };
+  await click(UNDO);
+  await click("되돌리기");
+  const alert = await page().findByRole("alert");
+  expect(alert).toHaveTextContent(/끝까지 되돌리지 못했어요.Antigravity: 다른/);
+  expect(alert).toHaveTextContent("바뀜: Claude Code (~/settings)");
+  expect(alert).not.toHaveTextContent("바뀐 것은 없어요");
+});
+
+test("there is nothing to undo once the files are as before", async () => {
+  const lastBackup = { files: ["~/settings"], time: "2026-01-02T03:04:05Z" };
+  const reports = tools.map((report) => ({ ...report, lastBackup }));
+  const rust = await open({ reports, names: ["업무"] });
+  await loadIt();
+  await page().findByRole("button", { name: UNDO });
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  await click("최근 백업으로 되돌리기");
+  await click("되돌리기");
+  await userEvent.click(screen.getByRole("tab", { name: "프리셋" }));
+  // Claude Code is still as in the preset.
+  expect(await page().findByRole("button", { name: UNDO })).toBeVisible();
+  rust.canUndoPreset = false;
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  await click("최근 백업으로 되돌리기");
+  await click("되돌리기");
+  await userEvent.click(screen.getByRole("tab", { name: "프리셋" }));
+  expect(page().queryByRole("button", { name: UNDO })).toBeNull();
+  expect(page().queryByText("업무 프리셋을 불러왔어요.")).toBeNull();
+});
+
+test("a preset that is not loaded leaves the way back of the one before", async () => {
+  const rust = await open({ names: ["업무", "회의"] });
+  await loadIt();
+  await page().findByRole("button", { name: UNDO });
+  rust.preview = {};
+  await pick("회의");
   await partOf("Codex");
+  await click(UNDO);
+  rust.refuse = { kind: "outdated" };
   const go = hold(rust, "load_preset");
   await click("불러오기");
   await click("불러오기");
-  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
-  await userEvent.click((await list()).getByRole("switch", { name: "tidy" }));
+  // The open question is gone, and cannot be asked again before the answer.
+  expect(page().queryByRole("button", { name: "취소" })).toBeNull();
+  expect(page().getByRole("button", { name: UNDO })).toHaveAttribute("aria-disabled", "true");
+  await click(UNDO);
+  expect(page().queryByRole("button", { name: "취소" })).toBeNull();
   go();
-  await waitFor(() => expect(rust.sent.map(([command]) => command)).toContain("set_enabled"));
-  await userEvent.click(screen.getByRole("tab", { name: "프리셋" }));
-  await partOf("Claude Code");
-  // One press there would only undo the switch.
-  expect(page().queryByText(/되돌리려면/)).toBeNull();
+  expect(await page().findByRole("alert")).toHaveTextContent(/회의 프리셋을 불러오지 않았어요/);
+  await click(UNDO);
+  expect(page().getByText(/^업무 프리셋을 불러오기 전으로 되돌릴까요/)).toBeVisible();
 });
 
 test("a problem that is there before says what it is, and nothing can be loaded", async () => {
@@ -349,7 +435,11 @@ test("a plugin in the way is named", async () => {
 
 test("if it stops halfway, it says what was changed and what was not", async () => {
   const written = [{ tool: "claude-code" as const, file: "~/settings" }];
-  await show({ names: ["업무"], refuse: { kind: "halted", ...halt({ written }) } });
+  await show({
+    names: ["업무"],
+    refuse: { kind: "halted", ...halt({ written }) },
+    canUndoPreset: true,
+  });
   await partOf("Codex");
   await click("불러오기");
   await click("불러오기");
@@ -360,9 +450,10 @@ test("if it stops halfway, it says what was changed and what was not", async () 
     "그대로임: Antigravity (~/skills.json), Codex (~/config.toml)",
   );
   // Only for what was changed.
-  expect(alert).toHaveTextContent(/되돌리려면 Claude Code 탭에서/);
   expect(page().getByText(/reload-plugins/)).toBeVisible();
   expect(page().queryByText(/Codex를 재시작/)).toBeNull();
+  await click(UNDO);
+  expect(page().getByText(/그때 바뀐 설정 파일\(Claude Code\)을 모두 되돌려요/)).toBeVisible();
 });
 
 test.each<[PresetError, RegExp]>([
@@ -376,7 +467,8 @@ test.each<[PresetError, RegExp]>([
   const alert = await page().findByRole("alert");
   expect(alert).toHaveTextContent(reason);
   expect(alert).not.toHaveTextContent("그대로임");
-  expect(page().queryByText(/재시작|되돌리려면/)).toBeNull();
+  expect(page().queryByText(/재시작/)).toBeNull();
+  expect(page().queryByRole("button", { name: UNDO })).toBeNull();
 });
 
 test("a preset can be renamed", async () => {
