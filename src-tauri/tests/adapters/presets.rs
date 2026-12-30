@@ -10,7 +10,7 @@ use skill_switchboard_lib::model::{
     ToolPreview,
 };
 use skill_switchboard_lib::presets::{self, delete, load, overwrite, preview, rename, save};
-use skill_switchboard_lib::safe_write::{Edit, change_files};
+use skill_switchboard_lib::safe_write::{Edit, change_all_or_none, change_files};
 
 use crate::home::FakeHome;
 use crate::{antigravity_plugins, claude_plugins, codex_plugins};
@@ -444,6 +444,15 @@ fn it_says_which_files_were_changed_before_a_problem() {
     assert_eq!(stopped.left, files[3..]);
     let untouched = [SETTINGS[2].1, SETTINGS[3].1];
     assert_eq!(settings(&home), ["{}", "{}", untouched[0], untouched[1]]);
+
+    // For files that belong together it is all of them or none, also for a new one.
+    home.write(SETTINGS[0].0, SETTINGS[0].1);
+    std::fs::remove_file(&files[1]).unwrap();
+    let before = outside(&home);
+    let stopped = change_all_or_none(&home.places, &edits).unwrap_err();
+    assert_eq!(stopped.file, files[2]);
+    assert!(stopped.written.is_empty());
+    assert_eq!(outside(&home), before);
 }
 
 /// Windows does not let a file be replaced while another program has it open like this.

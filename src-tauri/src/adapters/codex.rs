@@ -41,7 +41,7 @@ impl ToolAdapter for Codex {
     fn list(&self, places: &Places) -> Listing {
         let config = config_file::read(places, &places.codex.join("config.toml"), read_config);
         let known = config.as_ref().ok();
-        let rules = known.map(read_rules);
+        let rules = known.map(|config| read_rules(places, config));
 
         let own_skills = places.codex.join("skills");
         let mut skills = Vec::new();
@@ -84,11 +84,11 @@ impl ToolAdapter for Codex {
 
     fn switch_skills(
         &self,
-        _: &Places,
+        places: &Places,
         text: &str,
         wanted: &[(&Skill, bool)],
     ) -> Result<String, Refusal> {
-        switched(text, wanted)
+        switched(places, text, wanted)
     }
 
     fn switch_plugins(
@@ -216,9 +216,9 @@ fn find_skills(root: &Path, may_enter: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
 ///
 /// This cuts and pastes text instead of writing the parsed file back, so every
 /// other byte, comments included, stays the same.
-fn switched(text: &str, wanted: &[(&Skill, bool)]) -> Result<String, Refusal> {
+fn switched(places: &Places, text: &str, wanted: &[(&Skill, bool)]) -> Result<String, Refusal> {
     let mut text = text.to_string();
-    let rules = read_rules(&parse_again(&text)?);
+    let rules = read_rules(places, &parse_again(&text)?);
     let to_change: HashMap<PathBuf, bool> = not_yet(wanted, &rules)
         .map(|(skill, on)| (real_path(&skill_md(skill)), *on))
         .collect();
@@ -236,11 +236,11 @@ fn switched(text: &str, wanted: &[(&Skill, bool)]) -> Result<String, Refusal> {
         }
     }
     // Without an entry a skill is on, unless a `name` rule says otherwise.
-    let rules = read_rules(&parse_again(&text)?);
+    let rules = read_rules(places, &parse_again(&text)?);
     for (skill, on) in not_yet(wanted, &rules) {
         text = with_new_rule(&text, &skill_md(skill), *on)?;
     }
-    let rules = read_rules(&parse_again(&text)?);
+    let rules = read_rules(places, &parse_again(&text)?);
     match not_yet(wanted, &rules).next() {
         Some((skill, _)) => Err(Refusal::about(&skill.name, ChangeError::UnexpectedShape)),
         None => Ok(text),
@@ -315,12 +315,12 @@ fn rules_item(config: &Document<String>) -> Option<&Item> {
     config.get("skills")?.get("config")
 }
 
-fn read_rules(config: &Document<String>) -> Vec<Rule> {
+fn read_rules(places: &Places, config: &Document<String>) -> Vec<Rule> {
     match rules_item(config) {
         Some(Item::ArrayOfTables(tables)) => tables
             .iter()
             .filter_map(|table| {
-                let mut rule = read_rule(table)?;
+                let mut rule = read_rule(places, table)?;
                 rule.removable = removable_lines(config.raw(), table.span()?, table);
                 Some(rule)
             })
@@ -329,17 +329,17 @@ fn read_rules(config: &Document<String>) -> Vec<Rule> {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|value| read_rule(value.as_inline_table()?))
+            .filter_map(|value| read_rule(places, value.as_inline_table()?))
             .collect(),
         None => Vec::new(),
     }
 }
 
 /// Codex ignores an entry that has both a path and a name, or neither.
-fn read_rule(table: &dyn TableLike) -> Option<Rule> {
+fn read_rule(places: &Places, table: &dyn TableLike) -> Option<Rule> {
     let text = |key| table.get(key).and_then(Item::as_str);
     let selector = match (text("path"), text("name")) {
-        (Some(path), None) => Selector::Path(real_path(Path::new(path))),
+        (Some(path), None) => Selector::Path(real_path(&full_path(places, path))),
         (None, Some(name)) => Selector::Name(name.to_string()),
         _ => return None,
     };
@@ -350,6 +350,17 @@ fn read_rule(table: &dyn TableLike) -> Option<Rule> {
         enabled_at: enabled.span()?,
         removable: None,
     })
+}
+
+/// Codex also takes paths that start with `~/`, or at the folder of its config.
+fn full_path(places: &Places, path: &str) -> PathBuf {
+    let is_slash = |letter| letter == '/' || cfg!(windows) && letter == '\\';
+    match path.strip_prefix('~') {
+        Some(rest) if rest.starts_with(is_slash) => {
+            places.home.join(rest.trim_start_matches(is_slash))
+        }
+        _ => places.codex.join(path),
+    }
 }
 
 /// The lines from `[[skills.config]]` to the last value, with the blank line

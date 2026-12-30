@@ -55,26 +55,50 @@ pub fn check_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopp
 /// Changes these settings files, each with a single write. The backups made for this all
 /// have the same time, so that `adapters::restore` can tell that they belong together.
 pub fn change_files(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopped>> {
+    change(places, edits).map_err(|(stopped, _)| stopped)
+}
+
+/// Like `change_files`, but for files that belong together. If there is a problem with one
+/// of them, those before it become what they were.
+pub fn change_all_or_none(places: &Places, edits: &[&dyn Edit]) -> Result<(), Box<Stopped>> {
+    change(places, edits).map_err(|(mut stopped, done)| {
+        for versions in done {
+            // There is nothing more to be done if this fails as well.
+            let _ = versions.put_back();
+        }
+        stopped.written.clear();
+        stopped
+    })
+}
+
+/// Also returns what was changed before a problem.
+fn change(places: &Places, edits: &[&dyn Edit]) -> Result<(), (Box<Stopped>, Vec<Versions>)> {
+    let unchanged = |stopped| (stopped, Vec::new());
     let time = backups::now();
     let mut drafts = Vec::new();
     for edit in edits {
-        let draft = Draft::new(places, *edit).map_err(|refusal| stopped(*edit, refusal))?;
+        let draft = Draft::new(places, *edit);
+        let draft = draft.map_err(|refusal| unchanged(stopped(*edit, refusal)))?;
         drafts.extend(draft.map(|draft| (*edit, draft)));
     }
     for (edit, draft) in &drafts {
         draft
             .back_up(places, &time)
-            .map_err(|error| stopped(*edit, error.into()))?;
+            .map_err(|error| unchanged(stopped(*edit, error.into())))?;
     }
 
+    let mut done = Vec::new();
     let mut written = Vec::new();
     let mut drafts = drafts.into_iter();
     while let Some((edit, draft)) = drafts.next() {
-        if let Err(refusal) = draft.swap_in(places, edit, &time) {
-            let mut stopped = stopped(edit, refusal);
-            stopped.written = written;
-            stopped.left = drafts.map(|(edit, _)| edit.file().to_path_buf()).collect();
-            return Err(stopped);
+        match draft.swap_in(places, edit, &time) {
+            Ok(versions) => done.extend(versions),
+            Err(refusal) => {
+                let mut stopped = stopped(edit, refusal);
+                stopped.written = written;
+                stopped.left = drafts.map(|(edit, _)| edit.file().to_path_buf()).collect();
+                return Err((stopped, done));
+            }
         }
         written.push(edit.file().to_path_buf());
     }
@@ -101,6 +125,17 @@ struct Versions {
 impl Versions {
     fn old(&self) -> &str {
         self.before.as_deref().unwrap_or_default()
+    }
+
+    /// Undoes a change, unless another program has saved the file since.
+    fn put_back(&self) -> io::Result<()> {
+        if read_if_there(&self.target)?.as_ref() != Some(&self.after) {
+            return Ok(());
+        }
+        match &self.before {
+            Some(text) => write_file(&self.target, text),
+            None => fs::remove_file(&self.target),
+        }
     }
 }
 
@@ -141,7 +176,13 @@ impl Draft {
         back_up(places, target, text, time)
     }
 
-    fn swap_in(self, places: &Places, edit: &dyn Edit, time: &str) -> Result<(), Refusal> {
+    /// Returns what was changed. `None` if another program already did the same.
+    fn swap_in(
+        self,
+        places: &Places,
+        edit: &dyn Edit,
+        time: &str,
+    ) -> Result<Option<Versions>, Refusal> {
         let failed = |error: io::Error| failed(places, edit.file(), &error);
         let mut draft = self;
         for attempt in 1.. {
@@ -158,7 +199,7 @@ impl Draft {
                     file.persist_noclobber(target)
                 };
                 let Err(error) = swapped else {
-                    return Ok(());
+                    return Ok(Some(versions));
                 };
                 // Nothing was changed, so the first change is still to come.
                 if let Some(original) = original {
@@ -172,7 +213,7 @@ impl Draft {
                 break;
             }
             match Draft::new(places, edit)? {
-                None => return Ok(()),
+                None => return Ok(None),
                 Some(next) => draft = next,
             }
             draft.back_up(places, time)?;

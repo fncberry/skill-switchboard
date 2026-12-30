@@ -9,7 +9,9 @@ use crate::backups::{self, Backup};
 use crate::config_file::{describe, without_bom};
 use crate::model::{ChangeError, Plugin, ReadOnly, Refusal, Skill, SkillState, ToolId, ToolReport};
 use crate::paths::Places;
-use crate::safe_write::{Edit, Stopped, change_files, check_files, read_if_there};
+use crate::safe_write::{
+    Edit, Stopped, change_all_or_none, change_files, check_files, read_if_there,
+};
 
 /// A skill or plugin from `list`, and whether it should be on.
 #[derive(Clone, Copy)]
@@ -282,5 +284,5 @@ pub fn restore(places: &Places, tool: ToolId) -> Result<(), ChangeError> {
             .next();
         return Err(error.map_or(ChangeError::NoBackup, ChangeError::BrokenSettings));
     }
-    change_files(places, &as_edits(&backups)).map_err(|stopped| stopped.refusal.error)
+    change_all_or_none(places, &as_edits(&backups)).map_err(|stopped| stopped.refusal.error)
 }

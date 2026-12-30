@@ -550,3 +550,38 @@ fn a_plugin_in_the_other_format_is_read_by_its_own_rules() {
     };
     assert_eq!(report.plugins[0].parts, expected);
 }
+
+/// Windows does not let a file be replaced while another program has it open like this.
+#[cfg(windows)]
+#[test]
+fn if_only_one_of_two_files_could_go_back_neither_does() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ: u32 = 1;
+
+    let home = FakeHome::new();
+    home.skill(".gemini/config/skills/mine");
+    install(&home, "tools");
+    home.write(CONFIG, "{ \"userSettings\": {} }");
+    let skill = home.find(TOOL, "mine");
+    let plugin = home.find_plugin(TOOL, "tools");
+    let items = [Item::Skill(&skill), Item::Plugin(&plugin)];
+    let changes = items.map(|item| Change { item, on: false }).to_vec();
+    make(&home.places, &[(TOOL, changes)]).unwrap();
+    let off = [SKILLS, CONFIG].map(|file| home.read(file));
+    let last = home.report(TOOL).last_backup;
+
+    for held in [CONFIG, SKILLS] {
+        let mut open = std::fs::File::options();
+        let open = open.read(true).share_mode(SHARE_READ);
+        let open = open.open(home.path(held)).unwrap();
+        let result = restore(&home.places, TOOL);
+        assert!(matches!(result, Err(ChangeError::Failed { .. })), "{held}");
+        drop(open);
+        assert_eq!([SKILLS, CONFIG].map(|file| home.read(file)), off);
+        // They still belong together.
+        assert_eq!(home.report(TOOL).last_backup, last);
+    }
+    restore(&home.places, TOOL).unwrap();
+    assert_eq!(home.read(CONFIG), "{ \"userSettings\": {} }");
+    assert_eq!(home.find(TOOL, "mine").state, SkillState::On);
+}
