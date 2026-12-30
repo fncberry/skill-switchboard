@@ -1,5 +1,8 @@
 //! The plugins of Antigravity: https://antigravity.google/docs/plugins
 //! Where it saves which ones are on: https://antigravity.google/docs/sidecars
+//!
+//! The CLI and the app both follow what is written there, the app without a restart. Only
+//! in the CLI was it checked that the skills of a plugin that is off leave the conversation.
 
 use std::path::{Path, PathBuf};
 

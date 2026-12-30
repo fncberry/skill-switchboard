@@ -183,7 +183,7 @@ export const en: Messages = {
     "claude-code":
       "A value for this plugin in project settings or in settings managed by your organization comes first. It can still be on in such a project when it is off here.",
     antigravity:
-      "Turning plugins off was checked in the CLI, but not yet in the Antigravity app. It goes by folder name, so a project plugin with the same name goes off as well.",
+      "Turning plugins off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project plugin with the same name goes off as well.",
     codex:
       "A value for this plugin in the .codex/config.toml of a trusted project, or in a config picked with --profile, comes first. It can still be on in such a project when it is off here.",
   },

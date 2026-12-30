@@ -187,7 +187,7 @@ export const ko = {
     "claude-code":
       "프로젝트 설정이나 조직이 관리하는 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
     antigravity:
-      "CLI에서 꺼지는 것을 확인했고, Antigravity 앱에서는 아직 확인하지 않았어요. 폴더 이름으로 끄기 때문에 이름이 같은 프로젝트 플러그인도 함께 꺼져요.",
+      "Antigravity CLI와 앱에서 꺼지는 것을 확인했고, VS Code 확장은 아직 확인하지 않았어요. 폴더 이름으로 끄기 때문에 이름이 같은 프로젝트 플러그인도 함께 꺼져요.",
     codex:
       "신뢰한 프로젝트의 .codex/config.toml이나 --profile로 고른 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
   } satisfies Record<ToolId, string>,

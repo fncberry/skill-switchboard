@@ -227,8 +227,9 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 
 #### Antigravity 플러그인
 
-- 켜고 끄기: `~/.gemini/config/config.json`의 `plugins.<폴더 이름>.enabled`. 스킬과 다른 파일이다. `agy plugin disable`도 같은 값을 쓴다 (확인함). 앱도 여기에 저장한다고 사이드카 문서에 적혀 있다. 직접 고친 값을 앱이 따르는지는 **아직 확인하지 못했다.**
-  - 앱에서 통하지 않으면 `adapters/antigravity/plugins.rs`의 `READ_ONLY`를 `Some(ReadOnly::ShownOnly)`로 바꾼다. 그 한 줄로 목록은 그대로 두고 읽기 전용이 된다 (바꿔서 확인함). 안내 문구도 들어 있다. 켜고 끄는 테스트는 그때 함께 지운다.
+- 켜고 끄기: `~/.gemini/config/config.json`의 `plugins.<폴더 이름>.enabled`. 스킬과 다른 파일이다. `agy plugin disable`도 같은 값을 쓴다 (확인함).
+  - 앱(Windows): 먹는다. 사용자가 실제 앱에서 가짜 플러그인으로 확인했다. `false`를 쓰면 앱을 다시 시작하지 않아도 "사용 중지됨"으로 바뀐다. 앱의 "사용 설정" 버튼도 같은 자리에 `true`를 쓰고 다른 설정은 그대로 둔다. 꺼진 플러그인의 스킬이 대화에서 빠지는지는 앱에서 확인하지 않았다.
+  - 나중에 통하지 않게 되면 `adapters/antigravity/plugins.rs`의 `READ_ONLY`를 `Some(ReadOnly::ShownOnly)`로 바꾼다. 그 한 줄로 목록은 그대로 두고 읽기 전용이 된다 (바꿔서 확인함). 안내 문구도 들어 있다. 켜고 끄는 테스트는 그때 함께 지운다.
 - 키는 `config/plugins/` 안의 **폴더 이름**이다. `plugin.json`의 `name`이나 `이름@마켓`이 아니다 (확인함). 이름이 같은 프로젝트 플러그인(`.agents/plugins`)도 함께 꺼진다 (확인함). 프로젝트 설정으로는 켜고 끌 수 없다 (확인함).
 - `config.json`에는 다른 설정도 들어 있다. `enabled` 하나만 바꾸고, 쓰기 전에 나머지 값이 모두 그대로인지 비교한다.
 - `config.json`은 엄격하다. 주석, 끝 쉼표, 두 번 적은 키, 종류가 다른 값(`"enabled": "yes"`, 객체가 아닌 항목)이 하나라도 있으면 CLI가 파일 전체를 무시해서 꺼 둔 플러그인이 다시 켜진다 (확인함). 앱은 이런 파일을 읽을 수 없는 것으로 보고 쓰지 않는다. `plugins` 밖에 있는 값의 종류는 보지 않는다.
@@ -240,8 +241,8 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
   - 입력한 값은 비밀일 수 있으므로 비었는지만 보고 화면으로 넘기지 않는다.
 - 내용: `.antigravity-plugin/plugin.json`, `plugin.json`, `.gemini-plugin/plugin.json` 중 처음 있는 것. 셋 다 없으면 Antigravity가 불러오지 않으므로 목록에도 없다. `skills/`와 `skills`에 적은 폴더, `mcp_config.json`, `agents/`, `rules/`, `hooks.json`, `sidecars/`를 본다. `$schema`가 agent-plugins.org면 스킬은 `skills/`만, MCP 서버는 `mcp.json`, 훅은 그 형식으로 읽는다. 플러그인의 `skills.json`에 있는 `exclude`는 따르지만 `skills.json`, `agents.json`, `rules.json`의 `entries`로 더한 것은 읽지 않는다. 플러그인 밖으로 나가는 링크와 경로는 따라가지 않는다.
 - 의존성은 없다. `skills.json`의 `exclude`는 플러그인의 스킬에 닿지 않는다 (확인함).
-- 새 대화부터 적용된다. 열려 있는 대화가 언제 알아차리는지는 확인하지 못했다.
-- 다루지 않는 것: `plugins.json`의 `entries`로 불러온 플러그인, 문서에 없는 폴더(`~/.gemini/antigravity-cli/plugins`, `~/.gemini/plugins`), 기본으로 들어 있는 플러그인, 프로젝트 플러그인.
+- 대화에는 새 대화부터 적용된다. 열려 있는 대화가 언제 알아차리는지는 확인하지 못했다.
+- 다루지 않는 것: `plugins.json`의 `entries`로 불러온 플러그인, 문서에 없는 폴더(`~/.gemini/antigravity-cli/plugins`, `~/.gemini/plugins`), 앱에 기본으로 들어 있는 플러그인(Swarm), 프로젝트 플러그인.
 
 ## 누구나 쓸 수 있게
 
@@ -361,7 +362,8 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
    - Linux 설치 파일은 깨끗한 Ubuntu 24.04와 26.04, Debian 13, Fedora 45에서 설치, 첫 화면, 제거를 확인했다.
    - 베타 사용자가 Windows와 실제 Mac에서 0.1.0이 잘 되는 것을 확인했다.
 6. 0.2.0: Codex와 Antigravity 플러그인 켜고 끄기, 프리셋
-   - 확인할 것: Antigravity 앱이 `config.json`을 직접 고친 값을 따르는지
+   - 사용자가 Antigravity 앱도 `config.json`을 직접 고친 값을 따르는 것을 확인했다.
+   - 확인할 것: 새 설치 파일로 0.1.0에서 업데이트하기, 실제 Mac에서 플러그인과 프리셋
 
 ## 바뀐 결정
 
