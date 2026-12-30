@@ -50,6 +50,9 @@ export function PluginHeading(props: Props) {
   const { plugin } = line;
   const state = shownState(plugin, pending);
   const parts = partsOf(text, line).map(({ count }) => count);
+  // For a screen reader, the tool on the second line is a part of the name. A hidden copy
+  // of it next to a long name would stick out of the list, because "truncate" cannot cut it.
+  const name = tool ? `${id}-name ${id}-tool` : `${id}-name`;
 
   return (
     <div
@@ -65,7 +68,7 @@ export function PluginHeading(props: Props) {
           data-step
           aria-expanded={open}
           aria-disabled={locked}
-          aria-labelledby={`${id}-name ${id}-fold`}
+          aria-labelledby={`${name} ${id}-fold`}
           onClick={() => !locked && onFold()}
           className="z-1 grid h-8 place-items-center rounded-control text-on"
         >
@@ -87,7 +90,7 @@ export function PluginHeading(props: Props) {
         <button
           type="button"
           data-step="line"
-          id={`${id}-name`}
+          aria-labelledby={name}
           aria-current={current || undefined}
           aria-describedby={plugin.pinned ? `${id}-pinned ${id}-parts` : `${id}-parts`}
           tabIndex={current ? 0 : -1}
@@ -95,21 +98,14 @@ export function PluginHeading(props: Props) {
           // Reaches over the whole heading, except for its other two buttons.
           className="min-w-0 truncate rounded-control py-1.5 text-left font-semibold after:absolute after:inset-0"
         >
-          {text.category.plugin(line.title)}
-          {/* It is on the line below, but this is also the name of the switch. */}
-          {tool && (
-            <>
-              {" "}
-              <span className="sr-only">{tool}</span>
-            </>
-          )}
+          <span id={`${id}-name`}>{text.category.plugin(line.title)}</span>
         </button>
       </h2>
       <div className="z-1 pl-2">
         {canChange(plugin) ? (
           <Switch
             state={state}
-            labelledBy={`${id}-name`}
+            labelledBy={name}
             describedBy={`${id}-parts`}
             tabIndex={current ? 0 : -1}
             // A second click has to wait until the first one is saved.
@@ -123,7 +119,11 @@ export function PluginHeading(props: Props) {
         )}
       </div>
       <p className="col-span-2 col-start-2 truncate text-note text-soft">
-        {tool && `${tool} · `}
+        {tool && (
+          <>
+            <span id={`${id}-tool`}>{tool}</span> ·{" "}
+          </>
+        )}
         <span id={`${id}-parts`}>
           {isOn({ state }) && plugin.missing.length > 0 && (
             <span className="text-bad">{text.notLoaded} · </span>

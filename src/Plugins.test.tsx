@@ -244,6 +244,15 @@ const everywhere = (): ToolReport[] =>
     });
   });
 
+test("no hidden text is next to a name that can be cut off", async () => {
+  showSwitchable(everywhere(), { view: "all" });
+  // It would not be cut off with the name, and make the list scroll sideways. The tool is
+  // read out from the second line instead.
+  const heading = await screen.findByRole("button", { name: "플러그인 · tools Codex" });
+  expect(heading.textContent).toBe("플러그인 · tools");
+  expect(document.querySelectorAll(".truncate .sr-only")).toHaveLength(0);
+});
+
 test("plugins with the same name in several tools are told apart", async () => {
   const sent = showSwitchable(everywhere(), { view: "all" });
   const tools = { "Claude Code": "claude-code", Antigravity: "antigravity", Codex: "codex" };
