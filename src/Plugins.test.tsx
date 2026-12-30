@@ -216,6 +216,42 @@ test("a skill of a folded plugin that was picked in a search is still there afte
   expect(page().getByRole("heading", { level: 2, name: "review" })).toBeVisible();
 });
 
+/** The page shows this skill, and the list has its line. */
+const expectOpen = async (name: string) => {
+  expect(page().getByRole("heading", { level: 2, name })).toBeVisible();
+  const line = within(await row(name)).getByRole("button", { name: new RegExp(`^${name}`) });
+  expect(line).toHaveAttribute("aria-current", "true");
+};
+
+test("it is also still there if the search ends in another tab, or after another search", async () => {
+  showSwitchable(withTools(), { view: "all" });
+  const search = await screen.findByRole("searchbox");
+  await userEvent.type(search, "review");
+  await select("review");
+  await userEvent.clear(search);
+  await userEvent.type(search, "mine");
+  await userEvent.clear(search);
+  await expectOpen("review");
+
+  await userEvent.type(search, "plan");
+  await select("plan");
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  await userEvent.clear(screen.getByRole("searchbox"));
+  await expectOpen("plan");
+});
+
+test("a skill that comes with a plugin in the next tool does not vanish there", async () => {
+  const codex = report({
+    tool: "codex",
+    skills: [skill("first"), { ...skillOf("kit", "mine"), id: "codex/mine" }],
+    plugins: [plugin("kit")],
+  });
+  showSwitchable([...withTools(), codex]);
+  await select("mine");
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  await expectOpen("mine");
+});
+
 test("only what can be changed: the plugin, but not its skills", async () => {
   showSwitchable(withTools({}, [plugin("theirs", { readOnly: "account" })]));
   await userEvent.click(await screen.findByRole("checkbox", { name: "변경 가능한 것만 (2)" }));

@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { SkillState } from "../api";
 import { useMessages } from "../i18n";
 import { isOn } from "../tools";
@@ -44,7 +44,10 @@ export function Switch(props: Props) {
 export function WordSwitch(props: Props) {
   const text = useMessages();
   const { state } = props;
-  const word = "min-w-14 rounded-small px-3 py-1 text-center";
+  // It keeps the room for "partly on" when it is switched, so that it does not move away.
+  const [wide, setWide] = useState(false);
+  if (state === "partial" && !wide) setWide(true);
+  const word = "rounded-small px-3 py-1 text-center";
   return (
     <Base
       {...props}
@@ -53,13 +56,13 @@ export function WordSwitch(props: Props) {
       {(wordId) => (
         <>
           <span
-            className={`${word} ${isOn({ state }) ? "" : "bg-page font-semibold text-ink outline-1 outline-edge"}`}
+            className={`${word} min-w-14 ${isOn({ state }) ? "" : "bg-page font-semibold text-ink outline-1 outline-edge"}`}
           >
             {text.state.off}
           </span>
           <span
             id={wordId}
-            className={`${word} ${
+            className={`${word} ${wide ? "min-w-20" : "min-w-14"} ${
               state === "on"
                 ? "bg-on font-semibold text-on-ink forced-color-adjust-none"
                 : state === "partial"

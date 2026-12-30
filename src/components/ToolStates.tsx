@@ -79,13 +79,15 @@ function Tile({ tool, state }: { tool: ToolId; state: SkillState }) {
           <path d="M4 20 20 4" strokeWidth="1.6" />
         </>
       )}
-      <g
-        mask={crossedOut ? `url(#${gap})` : undefined}
-        transform="translate(4 4) scale(.8)"
-        strokeWidth="1.75"
-        className={state === "on" ? "text-on-ink" : ""}
-      >
-        {DRAWINGS[tool]}
+      {/* The mask is for the whole square, so it may not get smaller with the drawing. */}
+      <g mask={crossedOut ? `url(#${gap})` : undefined}>
+        <g
+          transform="translate(4 4) scale(.8)"
+          strokeWidth="1.75"
+          className={state === "on" ? "text-on-ink" : ""}
+        >
+          {DRAWINGS[tool]}
+        </g>
       </g>
     </svg>
   );

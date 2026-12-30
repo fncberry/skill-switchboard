@@ -358,6 +358,14 @@
   --radius-control: 0.5rem;
   --radius-switch: 1rem;
 
+  /* Shows up a moment later. */
+  --animate-late: late 0.3s step-end;
+  @keyframes late {
+    from {
+      visibility: hidden;
+    }
+  }
+
   /* w-side, w-list and max-w-text */
   --container-*: initial;
   --container-side: 12.5rem;

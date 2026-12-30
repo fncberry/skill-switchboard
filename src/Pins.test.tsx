@@ -142,17 +142,25 @@ test("a plugin says that it is pinned, also to a screen reader", async () => {
   expect(await heading("kit")).not.toHaveAccessibleDescription(/고정/);
 });
 
-test("the app does not open on a skill that is folded away in a pinned plugin", async () => {
+test.each([true, false])("the app does not open on a skill in a folded plugin (pinned: %s)", async (pinned) => {
   const review = skillOf("tools", "review");
-  const reports = [
-    report({ skills: [review, inTool("claude", "zebra")], plugins: [plugin("tools", pinned)] }),
-  ];
-  show("claude-code", reports);
+  // Comes after the plugins.
+  const zebra = inTool("claude", "zebra", { source: "system", readOnly: "system" });
+  show("claude-code", [report({ skills: [review, zebra], plugins: [plugin("tools", { pinned })] })]);
   expect((await order())[0]).toBe("플러그인 · tools");
   expect(page().getByRole("heading", { level: 2, name: "zebra" })).toBeVisible();
   // A search unfolds everything.
   await userEvent.type(screen.getByRole("searchbox"), "review");
   expect(page().getByRole("heading", { level: 2, name: "review" })).toBeVisible();
+});
+
+test("a skill that goes back to its plugin when it is unpinned does not vanish there", async () => {
+  const review = skillOf("tools", "review", pinned);
+  show("claude-code", [report({ skills: [review], plugins: [plugin("tools")] })]);
+  await select("review");
+  await userEvent.click(pinButton());
+  await waitFor(async () => expect(await order()).toEqual(["플러그인 · tools", "review"]));
+  expect(within(await row("review")).getByRole("button")).toHaveAttribute("aria-current", "true");
 });
 
 test("pinned skills with the same folder name in one tool are told apart by their folder", async () => {

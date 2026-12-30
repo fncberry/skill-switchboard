@@ -60,6 +60,14 @@ export function SkillList(props: Props) {
     if (line) rows.current!.scrollTop = line.offsetTop - rows.current!.clientHeight / 3;
   }, [searching]);
 
+  const fold = (category: Category, open: boolean, from: HTMLElement) => {
+    const section = from.closest("section")!;
+    // A heading that sticks to the top would leave with its lines. It has to stay where it
+    // was clicked, or the next click folds another one.
+    if (open) rows.current!.scrollTop = Math.min(rows.current!.scrollTop, section.offsetTop);
+    props.onFold(category.key);
+  };
+
   const byTitle = new Map<string, Entry[]>();
   for (const entry of categories.flatMap(({ entries }) => entries)) {
     byTitle.set(entry.title, [...(byTitle.get(entry.title) ?? []), entry]);
@@ -140,7 +148,7 @@ export function SkillList(props: Props) {
                       onSelect={() => props.onSelect(line)}
                       open={category.entries.length > 0 ? open : undefined}
                       locked={searching}
-                      onFold={() => props.onFold(category.key)}
+                      onFold={(from) => fold(category, open, from)}
                       pending={props.pending}
                       onChange={(on) => props.onChange(line.report, line.plugin, on)}
                     />
@@ -152,7 +160,9 @@ export function SkillList(props: Props) {
                       data-step
                       aria-expanded={open}
                       aria-disabled={searching}
-                      onClick={() => !searching && props.onFold(category.key)}
+                      onClick={({ currentTarget }) =>
+                        !searching && fold(category, open, currentTarget)
+                      }
                       className="flex w-full items-center gap-1.5 rounded-control py-1.5 pr-2 pl-1 text-left text-small font-semibold text-on hover:bg-hover"
                     >
                       <Icon name="chevron" className={`size-4 ${open ? "" : "-rotate-90"}`} />
@@ -259,7 +269,7 @@ function SkillRow({
           </span>
         }
       >
-        {places.map((place) => control(place, ownNameIds))}
+        {control(places[0], ownNameIds)}
       </Row>
     );
   }
@@ -275,12 +285,13 @@ function SkillRow({
             {mark && (
               <>
                 {" "}
-                {/* Has room of its own. After a long title it would be cut off first. */}
+                {/* More important than the title, which others have as well. If there is no room,
+                    its start is cut off, because folders like that mostly differ at the end. */}
                 <span
                   id={markId}
-                  className="ml-2 max-w-1/2 shrink-0 truncate text-note font-normal text-soft"
+                  className="ml-2 max-w-2/3 shrink-0 truncate text-note font-normal text-soft [direction:rtl]"
                 >
-                  {mark}
+                  <bdi dir="ltr">{mark}</bdi>
                 </span>
               </>
             )}

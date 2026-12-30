@@ -50,6 +50,21 @@ function contrast(one: string, other: string) {
 
 const themes = readThemes();
 
+/** The colors that are mixed from others, such as "85% of on with ink". */
+const MIXES = [
+  ...css.matchAll(
+    /--color-([\w-]+): color-mix\(in srgb, var\(--([\w-]+)\) (\d+)%, var\(--([\w-]+)\)\);/g,
+  ),
+].map(([, name, color, percent, other]) => ({ name, color, share: Number(percent) / 100, other }));
+
+function mix(one: string, other: string, share: number) {
+  const parts = [1, 3, 5].map((at) => {
+    const [a, b] = [one, other].map((color) => parseInt(color.slice(at, at + 2), 16));
+    return Math.round(a * share + b * (1 - share));
+  });
+  return `#${parts.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+}
+
 test("every theme has the same colors, for light and for dark", () => {
   const expected = THEMES.flatMap((theme) => [`${theme} dark`, `${theme} light`]);
   expect(Object.keys(themes).sort()).toEqual(expected.sort());
@@ -68,6 +83,15 @@ test("contrast themes of the system replace every color", () => {
 
 test("without a choice the colors are those of the default theme", () => {
   expect(css.match(/:root,\s*\[data-theme="modern"\] \{/g)).toHaveLength(2);
+});
+
+test.each(Object.entries(themes))("filled buttons can be read under the mouse in %s", (_, colors) => {
+  const textOn: Record<string, string> = { "on-hover": "on-ink", "bad-hover": "page" };
+  expect(MIXES.map(({ name }) => name)).toEqual(Object.keys(textOn));
+  for (const { name, color, share, other } of MIXES) {
+    const behind = mix(colors[color], colors[other], share);
+    expect(contrast(colors[textOn[name]], behind), name).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test.each(Object.entries(themes))("text and outlines stand out in %s", (_, colors) => {

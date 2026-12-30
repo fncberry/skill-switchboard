@@ -24,14 +24,15 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
   const text = useMessages();
   const counted = (entries: Entry[], reports: ToolReport[]) => {
     const { on, total } = countSkills(entries, reports);
-    return on === null ? text.total(total) : text.onOf(on, total);
+    if (on === null) return { note: text.total(total) };
+    return { note: text.onOf(on, total), widest: text.onOf(total, total) };
   };
-  const tabs: { view: View; label: string; note?: string }[] = [
-    { view: "all", label: text.all, note: counted(groups, tools) },
+  const tabs: { view: View; label: string; note?: string; widest?: string }[] = [
+    { view: "all", label: text.all, ...counted(groups, tools) },
     ...tools.map((report) => ({
       view: report.tool,
       label: TOOL_NAMES[report.tool],
-      note: report.installed ? counted(toolEntries(report), [report]) : text.notInstalled,
+      ...(report.installed ? counted(toolEntries(report), [report]) : { note: text.notInstalled }),
     })),
     {
       view: "presets",
@@ -42,6 +43,8 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
   ];
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    // What lies between the tabs can have the focus, too.
+    if (!(event.target as HTMLElement).matches('[role="tab"]')) return;
     const current = tabs.findIndex(({ view }) => view === selected);
     const last = tabs.length - 1;
     const next = current === last ? 0 : current + 1;
@@ -61,7 +64,7 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
     document.getElementById(tabId(tabs[to].view))?.focus();
   };
 
-  const buttons = tabs.map(({ view, label, note }) => {
+  const buttons = tabs.map(({ view, label, note, widest }) => {
     const active = view === selected;
     return (
       <button
@@ -87,7 +90,9 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
         {note && (
           <span
             id={`${tabId(view)}-note`}
-            className="col-start-2 text-note text-soft max-wide:col-span-2 max-wide:col-start-1"
+            // As wide as it can get, so that a switch does not move the tabs next to it.
+            data-widest={widest}
+            className="col-start-2 text-note text-soft tabular-nums after:invisible after:block after:h-0 after:overflow-hidden after:content-[attr(data-widest)] max-wide:col-span-2 max-wide:col-start-1"
           >
             {note}
           </span>

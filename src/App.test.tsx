@@ -169,11 +169,28 @@ test("the real home says that switches change the real settings", async () => {
   expect(screen.getByRole("tooltip")).toBeVisible();
   await userEvent.unhover(mode);
   expect(help).not.toBeVisible();
+  // Escape closes it wherever the focus is.
+  await userEvent.hover(mode);
+  await userEvent.keyboard("{Escape}");
+  expect(help).not.toBeVisible();
+  await userEvent.unhover(mode);
+
   act(() => mode.focus());
+  expect(help).toBeVisible();
+  // A mouse that only passes does not close it for the keyboard.
+  await userEvent.hover(mode);
+  await userEvent.unhover(mode);
   expect(help).toBeVisible();
   await userEvent.keyboard("{Escape}");
   expect(help).not.toBeVisible();
+  // It lies between the tabs, but is none of them.
+  await userEvent.keyboard("{ArrowDown}{End}");
   expect(mode).toHaveFocus();
+  act(() => mode.blur());
+  act(() => mode.focus());
+  expect(help).toBeVisible();
+  act(() => mode.blur());
+  expect(help).not.toBeVisible();
   await userEvent.click(await switchOf("a"));
   expect(await screen.findByText("1개 중 0개 켜짐")).toBeVisible();
   expect(sent).toEqual([{ id: "test/a", on: false }]);
@@ -645,7 +662,9 @@ test("text from a skill is never treated as markup", async () => {
   show({ skills: [skill("<b>bold</b>", { description })] });
   expect(await screen.findByRole("heading", { name: "<b>bold</b>" })).toBeVisible();
   expect(page().getByText(description)).toBeVisible();
-  expect(document.querySelector("img, b")).toBeNull();
+  // The only pictures are the logos in the tabs.
+  const markup = [...document.querySelectorAll("img, b")];
+  expect(markup.filter((element) => !element.closest('[role="tab"]'))).toEqual([]);
 });
 
 test("uses English for any other system language", async () => {

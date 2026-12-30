@@ -34,7 +34,7 @@ interface Props {
   open: boolean | undefined;
   /** During a search everything is open. */
   locked: boolean;
-  onFold: () => void;
+  onFold: (from: HTMLElement) => void;
   pending: Pending;
   onChange: (on: boolean) => void;
 }
@@ -69,7 +69,7 @@ export function PluginHeading(props: Props) {
           aria-expanded={open}
           aria-disabled={locked}
           aria-labelledby={`${name} ${id}-fold`}
-          onClick={() => !locked && onFold()}
+          onClick={({ currentTarget }) => !locked && onFold(currentTarget)}
           className="z-1 grid h-8 place-items-center rounded-control text-on"
         >
           <Icon name="chevron" className={`size-4 ${open ? "" : "-rotate-90"}`} />
@@ -95,8 +95,9 @@ export function PluginHeading(props: Props) {
           aria-describedby={plugin.pinned ? `${id}-pinned ${id}-parts` : `${id}-parts`}
           tabIndex={current ? 0 : -1}
           onClick={onSelect}
-          // Reaches over the whole heading, except for its other two buttons.
-          className="min-w-0 truncate rounded-control py-1.5 text-left font-semibold after:absolute after:inset-0"
+          // Reaches over the whole heading, except for its other two buttons. So does the
+          // outline when it has the focus. Around the name it would cut through the second line.
+          className="min-w-0 truncate py-1.5 text-left font-semibold outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-on"
         >
           <span id={`${id}-name`}>{text.category.plugin(line.title)}</span>
         </button>
