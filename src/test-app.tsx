@@ -86,8 +86,8 @@ export const overview = (tools: ToolReport[], changes: Partial<Overview> = {}): 
 });
 
 const otherTools = [
-  report({ tool: "antigravity", skills: [skill("paint")] }),
   report({ tool: "codex", installed: false }),
+  report({ tool: "antigravity", skills: [skill("paint")] }),
 ];
 
 /** Shows the app with fake answers from Rust. Returns the calls it made. */
@@ -186,5 +186,13 @@ export const page = () => within(screen.getByRole("region", { name: "상세" }))
 export const switchOf = (name: string) => screen.findByRole("switch", { name });
 
 export const row = async (name: string) => (await (await list()).findByText(name)).closest("li")!;
+/** The skills of a plugin are folded at the start. */
+export const unfold = async (name: string) =>
+  userEvent.click(await screen.findByRole("button", { name: `플러그인 · ${name} 스킬 목록` }));
+/** What the line in the tab for all tools says about each tool, from left to right. */
+export const states = async (name: string) =>
+  within(await row(name))
+    .getAllByRole("img")
+    .map((icon) => icon.getAttribute("aria-label"));
 export const select = async (name: string) =>
   userEvent.click(within(await row(name)).getByRole("button", { name: new RegExp(`^${name}`) }));

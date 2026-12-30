@@ -13,6 +13,7 @@ import {
   showSwitchable,
   skill,
   skillOf,
+  states,
 } from "./test-app";
 
 const inTool = (tool: string, folder: string, changes = {}) =>
@@ -93,11 +94,13 @@ test("a pinned skill can be switched right in the list of all tools", async () =
   expect(within(await row("apple")).queryByRole("switch")).toBeNull();
 });
 
-test("a pinned skill of one tool has a switch like in the tab of the tool", async () => {
+test("a pinned skill of one tool says which one it switches, too", async () => {
   show("all", [report({ skills: [skill("apple", pinned)] }), report({ tool: "codex" })]);
   const apple = within(await row("apple"));
-  await userEvent.click(apple.getByRole("switch", { name: "apple" }));
-  await waitFor(() => expect(apple.getByRole("switch", { name: "apple" })).not.toBeChecked());
+  const toggle = () => apple.getByRole("switch", { name: "apple Claude Code" });
+  await userEvent.click(toggle());
+  await waitFor(() => expect(toggle()).not.toBeChecked());
+  expect(await states("apple")).toEqual(["Claude Code: 꺼짐"]);
 });
 
 test("a pinned skill that cannot be switched keeps its lock", async () => {
@@ -171,7 +174,7 @@ test("pinned skills with the same title are told apart by their mark", async () 
   ]);
   expect(await screen.findByRole("switch", { name: "tidy a Claude Code" })).toBeVisible();
   expect(screen.getByRole("switch", { name: "tidy a Codex" })).toBeVisible();
-  expect(screen.getByRole("switch", { name: "tidy b" })).toBeVisible();
+  expect(screen.getByRole("switch", { name: "tidy b Claude Code" })).toBeVisible();
 });
 
 test("a skill that is gone cannot be pinned, and leaves the list", async () => {

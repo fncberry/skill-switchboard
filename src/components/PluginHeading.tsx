@@ -118,7 +118,7 @@ export function PluginHeading(props: Props) {
           </span>
         )}
       </div>
-      <p className="col-span-2 col-start-2 truncate text-note text-soft">
+      <p className="col-span-2 col-start-2 -mt-1 truncate text-note text-soft">
         {tool && (
           <>
             <span id={`${id}-tool`}>{tool}</span> ·{" "}

@@ -3,6 +3,7 @@ import type { Overview, ToolReport } from "../api";
 import { useMessages } from "../i18n";
 import { countSkills, type Entry, toolEntries, TOOL_NAMES, type View } from "../tools";
 import { MARK } from "./Rows";
+import { ViewIcon } from "./ViewIcon";
 
 interface Props {
   tools: ToolReport[];
@@ -74,15 +75,20 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
         aria-describedby={note ? `${tabId(view)}-note` : undefined}
         tabIndex={active ? 0 : -1}
         onClick={() => onSelect(view)}
-        className={`flex flex-col justify-center rounded-control border px-3 py-1.75 text-left max-wide:px-2.5 max-wide:py-1 ${
+        className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-control border px-3 py-1.75 text-left max-wide:gap-x-1.5 max-wide:px-2 max-wide:py-1 ${
           active ? `border-line bg-page text-on ${MARK}` : "border-transparent hover:bg-hover"
         }`}
       >
+        {/* In a narrow window the count goes below the icon, too. There is no room beside it. */}
+        <ViewIcon view={view} className="row-span-2 size-5 max-wide:row-span-1 max-wide:size-4" />
         <span id={`${tabId(view)}-name`} className="font-semibold">
           {label}
         </span>
         {note && (
-          <span id={`${tabId(view)}-note`} className="text-note text-soft">
+          <span
+            id={`${tabId(view)}-note`}
+            className="col-start-2 text-note text-soft max-wide:col-span-2 max-wide:col-start-1"
+          >
             {note}
           </span>
         )}

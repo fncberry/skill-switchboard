@@ -421,6 +421,7 @@ test("arrow keys move between the tabs", async () => {
 
 test("a read-only skill says why in words", async () => {
   show({ skills: [skill("pdf", { source: "plugin", plugin: "tools", readOnly: "plugin" })] });
+  await userEvent.click(await screen.findByRole("button", { name: /플러그인 · tools/ }));
   await select("pdf");
   expect(page().getByText(/목록에서 tools 플러그인을 통째로/)).toBeVisible();
   expect(page().getByText("플러그인 · tools")).toBeVisible();

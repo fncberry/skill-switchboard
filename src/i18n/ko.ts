@@ -19,8 +19,8 @@ export const ko = {
   toApply: {
     "claude-code":
       "이미 열린 Claude Code 세션에는 /reload-plugins를 입력하거나 세션을 새로 시작해야 적용돼요.",
-    antigravity: "Antigravity에서는 새 대화부터 적용돼요.",
     codex: "Codex를 재시작해야 적용돼요.",
+    antigravity: "Antigravity에서는 새 대화부터 적용돼요.",
   } satisfies Record<ToolId, string>,
   close: "닫기",
 
@@ -138,9 +138,9 @@ export const ko = {
   /** For a skill that is off although its plugin is on. */
   leftOut: {
     "claude-code": null,
-    antigravity: "플러그인이 자기 skills.json에서 이 스킬을 빼 두었어요.",
     codex:
       "플러그인은 켜져 있어요. Codex의 config.toml에 있는 [[skills.config]] 규칙이 이 스킬을 끄고 있어요. 바꾸려면 그 규칙을 고치세요.",
+    antigravity: "플러그인이 자기 skills.json에서 이 스킬을 빼 두었어요.",
   } as Record<ToolId, string | null>,
   problem: {
     unreadable: "SKILL.md를 읽을 수 없어요.",
@@ -178,25 +178,23 @@ export const ko = {
   accountPlugin: {
     "claude-code":
       "claude.ai 계정에서 동기화된 플러그인이에요. 앱에서 끄면 정말 꺼지는지 확인하지 못해서 읽기 전용으로 뒀어요. Claude Code의 /plugin에서 켜거나 끄세요.",
-    // It has none of these.
-    antigravity: "",
     codex:
       "ChatGPT 계정에 설치한 플러그인이에요. 켜져 있는지는 계정에 저장돼서 앱이 알 수 없는 경우가 있어요. Codex의 /plugins에서 켜거나 끄세요.",
+    // It has none of these.
+    antigravity: "",
   } satisfies Record<ToolId, string>,
   pluginNote: {
     "claude-code":
       "프로젝트 설정이나 조직이 관리하는 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
-    antigravity:
-      "Antigravity CLI와 앱에서 꺼지는 것을 확인했고, VS Code 확장은 아직 확인하지 않았어요. 폴더 이름으로 끄기 때문에 이름이 같은 프로젝트 플러그인도 함께 꺼져요.",
     codex:
       "신뢰한 프로젝트의 .codex/config.toml이나 --profile로 고른 설정에 이 플러그인의 값이 있으면 그 값이 우선해요. 여기서 꺼도 그 프로젝트에서는 켜져 있을 수 있어요.",
+    antigravity:
+      "Antigravity CLI와 앱에서 꺼지는 것을 확인했고, VS Code 확장은 아직 확인하지 않았어요. 폴더 이름으로 끄기 때문에 이름이 같은 프로젝트 플러그인도 함께 꺼져요.",
   } satisfies Record<ToolId, string>,
 
   sameName: (places: number) => `같은 이름이 ${places}곳에 있어요. 함께 켜지고 꺼져요.`,
   noDescription: "설명이 없어요.",
 
-  onIn: (tools: string[]) => `${tools.join(", ")}에서 켜짐`,
-  offEverywhere: "모두 꺼짐",
   notIn: (tools: string[]) => `${tools.join(", ")}에는 없어요.`,
   differs: "내용 다름",
   differsHelp: "폴더 이름은 같지만 SKILL.md 내용이 서로 달라요.",

@@ -1,8 +1,8 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { ChangeError, ToolReport } from "./api";
-import { list, page, report, row, select, showSwitchable, skill } from "./test-app";
+import { list, page, report, row, select, showSwitchable, skill, states } from "./test-app";
 
 const inTool = (tool: string, folder: string, changes = {}) =>
   skill(folder, { id: `${tool}/${folder}`, ...changes });
@@ -10,15 +10,15 @@ const inTool = (tool: string, folder: string, changes = {}) =>
 /** "tidy" is in all tools, "paint" only in Antigravity. */
 const tools = (): ToolReport[] => [
   report({ skills: [inTool("claude", "tidy")] }),
-  report({ tool: "antigravity", skills: [inTool("ag", "tidy"), inTool("ag", "paint")] }),
   report({ tool: "codex", settingsFiles: { skills: "~/config.toml", plugins: "" }, skills: [inTool("codex", "tidy")] }),
+  report({ tool: "antigravity", skills: [inTool("ag", "tidy"), inTool("ag", "paint")] }),
 ];
 
 const show = (reports = tools(), refuse: ChangeError | null = null) =>
   showSwitchable(reports, { view: "all", refuse });
 
 const names = async () =>
-  (await list()).getAllByRole("listitem").map((line) => line.querySelector("span")!.textContent);
+  (await list()).getAllByRole("listitem").map((line) => line.querySelector("span[id]")!.textContent);
 
 test("is the first tab, with a line for each skill and a switch for each tool", async () => {
   show();
@@ -26,12 +26,12 @@ test("is the first tab, with a line for each skill and a switch for each tool", 
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
     "전체2개 중 2개",
     "Claude Code1개 중 1개",
-    "Antigravity2개 중 2개",
     "Codex1개 중 1개",
+    "Antigravity2개 중 2개",
     "프리셋아직 없음",
     "설정",
   ]);
-  expect(within(await row("paint")).getByText("Antigravity에서 켜짐")).toBeVisible();
+  expect(await states("paint")).toEqual(["Antigravity: 켜짐"]);
   expect(page().getByRole("switch", { name: "paint Antigravity" })).toBeChecked();
   expect(page().getByText("Claude Code, Codex에는 없어요.")).toBeVisible();
 
@@ -50,27 +50,52 @@ test("a switch changes one tool and leaves the others", async () => {
   expect(await screen.findByRole("switch", { name: "tidy Codex" })).not.toBeChecked();
   expect(page().getByRole("switch", { name: "tidy Claude Code" })).toBeChecked();
   expect(page().getByRole("switch", { name: "tidy Antigravity" })).toBeChecked();
-  expect(within(await row("tidy")).getByText("Claude Code, Antigravity에서 켜짐")).toBeVisible();
+  expect(await states("tidy")).toEqual(["Claude Code: 켜짐", "Codex: 꺼짐", "Antigravity: 켜짐"]);
   // Still on somewhere.
   expect(screen.getByText("2개 중 2개가 한 도구 이상에서 켜짐")).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("Codex를 재시작해야 적용돼요.");
   expect(page().getByText("Codex를 재시작해야 적용돼요.")).toBeVisible();
 });
 
-test("a line says so when a skill is on nowhere, or when that is unknown", async () => {
-  const off = { state: "off" };
-  show([
-    report({ skills: [inTool("claude", "a", off), inTool("claude", "b", off)] }),
-    report({
-      tool: "codex",
-      skills: [
-        inTool("codex", "a", off),
-        inTool("codex", "b", { state: "unknown", readOnly: "account" }),
-      ],
-    }),
-  ]);
-  expect(within(await row("a")).getByText("모두 꺼짐")).toBeVisible();
-  expect(within(await row("b")).getByText("알 수 없음")).toBeVisible();
+const STATES = {
+  on: "켜짐",
+  partial: "부분 켜짐",
+  off: "꺼짐",
+  "not-loaded": "불러오지 않음",
+  unknown: "알 수 없음",
+};
+
+test("every state of a tool has a drawing of its own, and words for the mouse and a screen reader", async () => {
+  const skills = Object.keys(STATES).map((state) => inTool("claude", state, { state }));
+  show([report({ skills })]);
+  const drawings = [];
+  for (const [state, words] of Object.entries(STATES)) {
+    const icon = within(await row(state)).getByRole("img", { name: `Claude Code: ${words}` });
+    expect(icon).toHaveAttribute("title", `Claude Code: ${words}`);
+    // Color alone is not enough to tell them apart. The ID of a mask differs anyway.
+    drawings.push(icon.innerHTML.replace(/class="[^"]*"|_r_\w+_/g, ""));
+  }
+  expect(new Set(drawings).size).toBe(drawings.length);
+});
+
+test("every tool has a column of its own, which stays empty without the skill", async () => {
+  show();
+  const columns = async (name: string) => {
+    const [icon] = within(await row(name)).getAllByRole("img");
+    return [...icon.parentElement!.children].map((column) => column.getAttribute("aria-label"));
+  };
+  expect(await columns("paint")).toEqual([null, null, "Antigravity: 켜짐"]);
+  expect(await columns("tidy")).toEqual(["Claude Code: 켜짐", "Codex: 켜짐", "Antigravity: 켜짐"]);
+});
+
+test("a tool that has a skill twice says in how many places it is on", async () => {
+  const twice = (states: string[]) =>
+    states.map((state, index) => inTool(`claude/${index}`, "tidy", { state }));
+  show([report({ skills: twice(["on", "off"]) })]);
+  expect(await states("tidy")).toEqual(["Claude Code: 2개 중 1개 켜짐"]);
+  cleanup();
+  show([report({ skills: twice(["off", "off"]) })]);
+  expect(await states("tidy")).toEqual(["Claude Code: 꺼짐"]);
 });
 
 test("failures say which tool they are about", async () => {
@@ -86,10 +111,10 @@ test("failures say which tool they are about", async () => {
 });
 
 test("the same folder name with other content is marked, with the text of each tool", async () => {
-  const [claude, antigravity, codex] = tools();
+  const [claude, codex, antigravity] = tools();
   const other = { versions: ["two"], description: "Checks a database" };
   codex.skills = [inTool("codex", "tidy", other)];
-  show([claude, antigravity, codex]);
+  show([claude, codex, antigravity]);
   expect(within(await row("tidy")).getByText("내용 다름")).toBeVisible();
   expect(within(await row("paint")).queryByText("내용 다름")).toBeNull();
 
@@ -165,7 +190,7 @@ test("a missing tool keeps its tab, a broken one says so", async () => {
   const claude = await screen.findByRole("tab", { name: "Claude Code" });
   expect(claude).toHaveAccessibleDescription("설치되지 않음");
   expect(screen.getByRole("alert")).toHaveTextContent("~/config.toml 파일을 읽을 수 없어서");
-  expect(within(await row("tidy")).getByText("알 수 없음")).toBeVisible();
+  expect(await states("tidy")).toEqual(["Codex: 알 수 없음"]);
   expect(screen.queryByRole("switch")).toBeNull();
   // Neither the list nor the tabs guess how many are on.
   expect(screen.getAllByText("스킬 1개")).toHaveLength(3);

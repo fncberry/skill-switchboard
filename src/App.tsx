@@ -41,6 +41,7 @@ import {
   categorized,
   countSkills,
   type Entry,
+  type Filter,
   groupSkills,
   hasPlugin,
   isPlugin,
@@ -297,11 +298,20 @@ export function App({ initialView = "all" }: { initialView?: View }) {
     found.find(({ key }) => key === selected.key) ??
     // The same skill, picked in another tab.
     found.find(({ folder }) => folder === selected.folder) ??
-    // Not a skill of a pinned plugin, because those start folded. A search unfolds them.
+    // Not a skill of a plugin, because those start folded. A search unfolds them.
     categories.find(
-      ({ line, entries }) => entries.length > 0 && (filter.search.trim() || !line?.plugin.pinned),
+      ({ kind, entries }) => entries.length > 0 && (filter.search.trim() || kind !== "plugin"),
     )?.entries[0] ??
     found[0];
+  const changeFilter = (next: Filter) => {
+    setFilter(next);
+    if (!filter.search.trim() || next.search.trim() || current?.key !== selected.key) return;
+    // What was picked in a search does not vanish in a folded plugin when that ends.
+    const home = categorized(entries, pluginLines(report ? [report] : tools), next).find(
+      (category) => category.kind === "plugin" && category.entries.some(({ key }) => key === selected.key),
+    );
+    if (home) setFolded((now) => new Set([...now, home.key]));
+  };
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was
     // picked stays so, even if this tab or the search does not show it.
@@ -391,7 +401,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         : report &&
           // These are about the skills of the user.
           !current?.skills[0].plugin &&
-          { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
+          { "claude-code": text.claudeProjectNote, codex: null, antigravity: text.antigravityNote }[
             report.tool
           ];
     const changeOnPage = (report: ToolReport, item: Switchable, on: boolean) => {
@@ -413,7 +423,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
           folded={folded}
           onFold={toggleCategory}
           filter={filter}
-          onFilter={setFilter}
+          onFilter={changeFilter}
           loading={loading}
           onRefresh={refresh}
           pending={skills.pending}
