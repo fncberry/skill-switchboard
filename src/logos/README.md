@@ -15,7 +15,7 @@ also not of the empty space around them.
 If an owner does not want its logo here:
 
 1. Delete the file, and its import and its line in `LOGOS` in `src/components/ViewIcon.tsx`. The tab
-   then shows our own drawing.
+   then shows our own drawing, and no longer a small one before the count.
 2. Take it out of the list of files in `src/AllTab.test.tsx` and of the table above. For OpenAI,
    also delete the check for the white file below that list.
 3. Take its owner out of the text about the logos in `scripts/licenses.mjs`, `README.md` and

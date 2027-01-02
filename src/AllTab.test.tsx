@@ -110,6 +110,21 @@ test("every tool has an icon of its own, and so has every tab", async () => {
   expect(dark?.getAttribute("srcset")).toContain("openai-white");
 });
 
+test("the tab of a tool shows its drawing from the list before the count", async () => {
+  show();
+  const inList = within(await row("tidy")).getAllByRole("img");
+  ["Claude Code", "Codex", "Antigravity"].forEach((name, index) => {
+    const tab = screen.getByRole("tab", { name });
+    const drawing = tab.querySelector("svg")!;
+    expect(inList[index].innerHTML).toContain(drawing.innerHTML);
+    const count = within(tab).getByText(/^\d+개 중 \d+개$/);
+    expect(drawing.compareDocumentPosition(count)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // A screen reader only says the name and the count.
+    expect(drawing).toHaveAttribute("aria-hidden", "true");
+    expect(tab).toHaveAccessibleDescription(count.textContent!);
+  });
+});
+
 test("the icon of a tool changes at once, before Rust has answered", async () => {
   let answer = () => {};
   const until = new Promise<void>((resolve) => (answer = resolve));

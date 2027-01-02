@@ -70,8 +70,13 @@ const LOGOS: Partial<Record<View, { file: string; inTheDark?: string; size: stri
   antigravity: { file: antigravity, size: "scale-120" },
 };
 
+interface Props {
+  view: View;
+  className: string;
+}
+
 /** For the tabs on the left. */
-export function ViewIcon({ view, className }: { view: View; className: string }) {
+export function ViewIcon({ view, className }: Props) {
   const logo = LOGOS[view];
   if (logo) {
     return (
@@ -83,8 +88,17 @@ export function ViewIcon({ view, className }: { view: View; className: string })
       </picture>
     );
   }
+  return <Drawing view={view} className={className} strokeWidth="1.5" />;
+}
+
+/** Shows in a tab with a logo which drawing stands for that tool in the list. */
+export function ListIcon({ view, className }: Props) {
+  return LOGOS[view] && <Drawing view={view} className={className} strokeWidth="1.75" />;
+}
+
+function Drawing({ view, ...look }: Props & { strokeWidth: string }) {
   return (
-    <svg viewBox="0 0 20 20" strokeWidth="1.5" {...LINES} aria-hidden="true" className={className}>
+    <svg viewBox="0 0 20 20" {...LINES} aria-hidden="true" {...look}>
       {DRAWINGS[view]}
     </svg>
   );

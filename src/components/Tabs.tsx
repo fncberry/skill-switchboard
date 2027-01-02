@@ -3,7 +3,7 @@ import type { Overview, ToolReport } from "../api";
 import { useMessages } from "../i18n";
 import { countSkills, type Entry, toolEntries, TOOL_NAMES, type View } from "../tools";
 import { MARK } from "./Rows";
-import { ViewIcon } from "./ViewIcon";
+import { ListIcon, ViewIcon } from "./ViewIcon";
 
 interface Props {
   tools: ToolReport[];
@@ -88,13 +88,16 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
           {label}
         </span>
         {note && (
-          <span
-            id={`${tabId(view)}-note`}
-            // As wide as it can get, so that a switch does not move the tabs next to it.
-            data-widest={widest}
-            className="col-start-2 text-note text-soft tabular-nums after:invisible after:block after:h-0 after:overflow-hidden after:content-[attr(data-widest)] max-wide:col-span-2 max-wide:col-start-1"
-          >
-            {note}
+          <span className="col-start-2 flex items-center gap-1 text-note text-soft max-wide:col-span-2 max-wide:col-start-1 max-wide:gap-0.5">
+            <ListIcon view={view} className="size-3.5 shrink-0 max-wide:size-3" />
+            <span
+              id={`${tabId(view)}-note`}
+              // As wide as it can get, so that a switch does not move the tabs next to it.
+              data-widest={widest}
+              className="tabular-nums after:invisible after:block after:h-0 after:overflow-hidden after:content-[attr(data-widest)]"
+            >
+              {note}
+            </span>
           </span>
         )}
       </button>
