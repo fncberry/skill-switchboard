@@ -5,8 +5,8 @@ export type View = "all" | ToolId | "presets" | "settings";
 
 export const TOOL_NAMES: Record<ToolId, string> = {
   "claude-code": "Claude Code",
-  antigravity: "Antigravity",
   codex: "Codex",
+  antigravity: "Antigravity",
 };
 
 export const toolNames = (tools: ToolId[]) => tools.map((tool) => TOOL_NAMES[tool]).join(", ");
@@ -171,7 +171,7 @@ export function categorized(
 ): Category[] {
   const matches = matcher(filter);
   const categories: Category[] = plugins.map((line) => ({
-    // Another key when pinned, because it starts out folded there.
+    // Another key when pinned, so that one that was open does not push down the rest there.
     key: `${line.plugin.pinned ? "pinned " : ""}${line.key}`,
     kind: "plugin",
     plugin: line.title,

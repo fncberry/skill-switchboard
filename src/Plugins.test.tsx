@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { Plugin, Skill, ToolReport } from "./api";
@@ -12,6 +12,8 @@ import {
   showSwitchable,
   skill,
   skillOf,
+  states,
+  unfold,
 } from "./test-app";
 
 const PARTS = {
@@ -64,6 +66,7 @@ test("a plugin takes its skills along, which still cannot be switched one by one
   const until = new Promise<void>((resolve) => (answer = resolve));
   const sent = showSwitchable(withTools(), { until });
   expect(await screen.findByText("3개 중 3개 켜짐")).toBeVisible();
+  await unfold("tools");
   const review = within(await row("review"));
   expect(review.queryByRole("switch")).toBeNull();
   expect(review.getByText("켜짐")).toBeVisible();
@@ -108,6 +111,7 @@ test("a plugin that others need says so, and why it stays on", async () => {
   expect(alert).toHaveTextContent("tools 플러그인을 바꾸지 못해서 원래대로 되돌렸어요.");
   expect(alert).toHaveTextContent("(addon, entry)이 이 플러그인을 쓰고 있어요");
   await waitFor(async () => expect(await switchOfPlugin()).toBeChecked());
+  await unfold("tools");
   expect(within(await row("review")).getByText("켜짐")).toBeVisible();
   expect(page().queryByText(NOTICE)).toBeNull();
 });
@@ -126,6 +130,7 @@ test("a plugin that does not load without another one is not simply on", async (
   const reason = /필요한 플러그인\(base\)이 꺼져 있거나 없어요/;
   expect(page().getByText(reason)).toHaveClass("text-bad");
   // Its skills say so too, because a pinned one is not below the heading.
+  await unfold("tools");
   await select("review");
   expect(page().getByText(reason)).toBeVisible();
   await userEvent.click(await heading());
@@ -143,6 +148,7 @@ test("a plugin that cannot be switched says why", async () => {
   expect(page().getByText(/동기화된 플러그인이에요/)).toBeVisible();
 
   // The skills in it do not send anyone to a switch that is not there.
+  await unfold("tools");
   await select("review");
   expect(page().getByText(/동기화된 플러그인이에요/)).toBeVisible();
   expect(page().queryByText(/통째로 켜거나 끄세요/)).toBeNull();
@@ -166,14 +172,21 @@ test("a plugin without skills is listed too, and has nothing to fold", async () 
   expect(page().getByRole("switch", { name: "bare Claude Code" })).toBeChecked();
 });
 
-test("a plugin can be folded, and is found by its name", async () => {
+test("a plugin is folded at the start, in every tab, and is found by its name", async () => {
   showSwitchable(withTools({}, [plugin("bare")]));
-  expect(await fold()).toHaveAttribute("aria-expanded", "true");
-  await userEvent.click(await fold());
   expect(await fold()).toHaveAttribute("aria-expanded", "false");
   expect((await list()).queryByText("review")).toBeNull();
-  // Folding is not selecting.
+  await userEvent.click(await fold());
+  expect(await fold()).toHaveAttribute("aria-expanded", "true");
+  expect(await row("review")).toBeVisible();
+  // Unfolding is not selecting.
   expect(page().getByRole("heading", { level: 2, name: "mine" })).toBeVisible();
+  await userEvent.click(await fold());
+
+  await userEvent.click(screen.getByRole("tab", { name: "전체" }));
+  const inAll = screen.getByRole("button", { name: "플러그인 · tools Claude Code 스킬 목록" });
+  expect(inAll).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
 
   await userEvent.type(screen.getByRole("searchbox"), "tools");
   expect(await row("review")).toBeVisible();
@@ -184,6 +197,86 @@ test("a plugin can be folded, and is found by its name", async () => {
   await userEvent.type(screen.getByRole("searchbox"), "bare");
   expect(await switchOfPlugin("bare")).toBeVisible();
   expect(screen.getByText("검색 결과 1개")).toBeVisible();
+});
+
+test("a skill of a folded plugin that was picked in a search is still there after it", async () => {
+  showSwitchable(withTools());
+  const search = await screen.findByRole("searchbox");
+  await userEvent.type(search, "review");
+  // Only looked at, not picked.
+  await userEvent.clear(search);
+  expect(await fold()).toHaveAttribute("aria-expanded", "false");
+  expect(page().getByRole("heading", { level: 2, name: "mine" })).toBeVisible();
+
+  await userEvent.type(search, "review");
+  await select("review");
+  await userEvent.clear(search);
+  expect(await fold()).toHaveAttribute("aria-expanded", "true");
+  expect(await row("review")).toBeVisible();
+  expect(page().getByRole("heading", { level: 2, name: "review" })).toBeVisible();
+});
+
+/** The page shows this skill, and the list has its line. */
+const expectOpen = async (name: string) => {
+  expect(page().getByRole("heading", { level: 2, name })).toBeVisible();
+  const line = within(await row(name)).getByRole("button", { name: new RegExp(`^${name}`) });
+  expect(line).toHaveAttribute("aria-current", "true");
+};
+
+/** Picks a skill in a search that is not over yet, so that its plugin is still folded. */
+const pickInSearch = async (name: string) => {
+  const search = await screen.findByRole("searchbox");
+  await userEvent.type(search, name);
+  await select(name);
+  return search;
+};
+
+test("it is also still there if the search was changed before it ended", async () => {
+  showSwitchable(withTools());
+  const search = await pickInSearch("review");
+  // At once, because an empty field would be the end of the search.
+  fireEvent.change(search, { target: { value: "mine" } });
+  await userEvent.clear(search);
+  await expectOpen("review");
+});
+
+test("it is also still there if the search ends in another tab", async () => {
+  showSwitchable(withTools(), { view: "all" });
+  await pickInSearch("review");
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  await userEvent.clear(screen.getByRole("searchbox"));
+  await expectOpen("review");
+});
+
+test("it is also still there when all skills are shown again, and can be folded then", async () => {
+  showSwitchable(withTools());
+  const search = await pickInSearch("review");
+  const box = screen.getByRole("checkbox", { name: /^변경 가능한 것만/ });
+  await userEvent.click(box);
+  await userEvent.clear(search);
+  expect(page().getByRole("heading", { level: 2, name: "mine" })).toBeVisible();
+  await userEvent.click(box);
+  await expectOpen("review");
+
+  await userEvent.click(await fold());
+  await userEvent.click(await switchOfPlugin());
+  await waitFor(async () => expect(await switchOfPlugin()).not.toBeChecked());
+  // Nor does it open by itself after a look at a tab without a list.
+  await userEvent.click(screen.getByRole("tab", { name: "설정" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
+  expect(await fold()).toHaveAttribute("aria-expanded", "false");
+});
+
+test("a skill that comes with a plugin in the next tool does not vanish there", async () => {
+  const codex = report({
+    tool: "codex",
+    skills: [skill("first"), { ...skillOf("kit", "mine"), id: "codex/mine" }],
+    plugins: [plugin("kit")],
+  });
+  showSwitchable([...withTools(), codex]);
+  await select("mine");
+  await userEvent.click(screen.getByRole("tab", { name: "Codex" }));
+  await expectOpen("mine");
 });
 
 test("only what can be changed: the plugin, but not its skills", async () => {
@@ -216,7 +309,8 @@ test("the tab for all tools has the same headings", async () => {
   const name = "플러그인 · tools Claude Code";
   await userEvent.click(screen.getByRole("switch", { name }));
   expect(sent).toEqual([{ id: "test/plugins/tools", on: false }]);
-  expect(await within(await row("review")).findByText("모두 꺼짐")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: `${name} 스킬 목록` }));
+  await waitFor(async () => expect(await states("review")).toEqual(["Claude Code: 꺼짐"]));
   await userEvent.click(screen.getByRole("button", { name }));
   // Selected in the tab of its tool as well.
   await userEvent.click(screen.getByRole("tab", { name: "Claude Code" }));
@@ -233,7 +327,7 @@ test("restoring settings can switch plugins as well", async () => {
 
 /** The same name in every tool, with a skill of its own. */
 const everywhere = (): ToolReport[] =>
-  (["claude-code", "antigravity", "codex"] as const).map((tool) => {
+  (["claude-code", "codex", "antigravity"] as const).map((tool) => {
     const from = (item: { id: string }) => ({ id: `${tool}/${item.id}` });
     const own = skillOf("tools", `from-${tool}`);
     const tools = plugin("tools");
@@ -255,27 +349,27 @@ test("no hidden text is next to a name that can be cut off", async () => {
 
 test("plugins with the same name in several tools are told apart", async () => {
   const sent = showSwitchable(everywhere(), { view: "all" });
-  const tools = { "Claude Code": "claude-code", Antigravity: "antigravity", Codex: "codex" };
+  const tools = { "Claude Code": "claude-code", Codex: "codex", Antigravity: "antigravity" };
   for (const [tool, id] of Object.entries(tools)) {
     const name = `플러그인 · tools ${tool}`;
     // Each has its own skill below it.
     const heading = await screen.findByRole("button", { name });
+    await userEvent.click(screen.getByRole("button", { name: `${name} 스킬 목록` }));
     expect(heading.closest("section")).toHaveTextContent(`from-${id}`);
     expect(screen.getByRole("switch", { name })).toBeChecked();
-    expect(screen.getByRole("button", { name: `${name} 스킬 목록` })).toBeVisible();
   }
 
   await userEvent.click(screen.getByRole("switch", { name: "플러그인 · tools Codex" }));
   expect(sent).toEqual([{ id: "codex/test/plugins/tools", on: false }]);
-  expect(within(await row("from-codex")).getByText("모두 꺼짐")).toBeVisible();
-  expect(within(await row("from-antigravity")).getByText("Antigravity에서 켜짐")).toBeVisible();
+  expect(await states("from-codex")).toEqual(["Codex: 꺼짐"]);
+  expect(await states("from-antigravity")).toEqual(["Antigravity: 켜짐"]);
 });
 
 test("every tool says when it follows, and what else can switch the plugin", async () => {
   showSwitchable(everywhere());
   const says = {
-    Antigravity: ["새 대화부터 적용돼요", /프로젝트 플러그인도 함께 꺼져요/],
     Codex: ["Codex를 재시작해야 적용돼요", /신뢰한 프로젝트의 \.codex\/config\.toml/],
+    Antigravity: ["새 대화부터 적용돼요", /프로젝트 플러그인도 함께 꺼져요/],
   } as const;
   for (const [tool, [notice, note]] of Object.entries(says)) {
     await userEvent.click(await screen.findByRole("tab", { name: tool }));
@@ -289,12 +383,12 @@ test("every tool says when it follows, and what else can switch the plugin", asy
   await userEvent.click(screen.getByRole("tab", { name: "전체" }));
   const [first] = page().getAllByRole("button", { name: "닫기" });
   await userEvent.click(first);
-  expect(page().queryByText(/새 대화부터/)).toBeNull();
-  expect(page().getByText(/Codex를 재시작/)).toBeVisible();
+  expect(page().queryByText(/Codex를 재시작/)).toBeNull();
+  expect(page().getByText(/새 대화부터/)).toBeVisible();
 });
 
 test("a plugin that needs something from the user first says where to do that", async () => {
-  const [, antigravity] = everywhere();
+  const [, , antigravity] = everywhere();
   const waiting = plugin("tools", { state: "off", readOnly: "needs-setup" });
   showSwitchable([{ ...antigravity, plugins: [waiting] }], { view: "antigravity" });
   await userEvent.click(await heading());
@@ -304,7 +398,7 @@ test("a plugin that needs something from the user first says where to do that", 
 });
 
 test("a plugin of the ChatGPT account is not mistaken for one of claude.ai", async () => {
-  const [, , codex] = everywhere();
+  const [, codex] = everywhere();
   const theirs = plugin("tools", {
     state: "unknown",
     readOnly: "account",
@@ -321,11 +415,13 @@ test("a plugin of the ChatGPT account is not mistaken for one of claude.ai", asy
 });
 
 test("a skill that is off although its plugin is on says which rule does that", async () => {
-  const [, antigravity, codex] = everywhere().map(({ skills, ...rest }) => ({
+  const [, codex, antigravity] = everywhere().map(({ skills, ...rest }) => ({
     ...rest,
     skills: skills.map((skill): Skill => ({ ...skill, state: "off" })),
   }));
-  showSwitchable([antigravity, codex], { view: "all" });
+  showSwitchable([codex, antigravity], { view: "all" });
+  await unfold("tools Codex");
+  await unfold("tools Antigravity");
   await select("from-codex");
   expect(page().getByText(/\[\[skills\.config\]\] 규칙이 이 스킬을 끄고 있어요/)).toBeVisible();
   await select("from-antigravity");
@@ -338,7 +434,7 @@ test("a skill that is off although its plugin is on says which rule does that", 
 
 /** Antigravity keeps skills and plugins in two files. */
 const twoFiles = (changes: Partial<ToolReport>): ToolReport[] => {
-  const [, antigravity] = everywhere();
+  const [, , antigravity] = everywhere();
   const settingsFiles = { skills: "~/config/skills.json", plugins: "~/config/config.json" };
   const skills = [skill("mine"), ...antigravity.skills];
   return [{ ...antigravity, skills, settingsFiles, ...changes }];
@@ -350,6 +446,7 @@ test("what is said about the skills of the user is not said about those of a plu
   await select("mine");
   const note = /VS Code 확장은 아직 확인하지 않았어요/;
   expect(page().getByText(note)).toBeVisible();
+  await unfold("tools");
   await select("from-antigravity");
   expect(page().queryByText(note)).toBeNull();
 });

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { type MouseEvent, useId, useLayoutEffect, useRef } from "react";
 import type { ToolReport } from "../api";
 import { type Messages, sourceLabel, useMessages } from "../i18n";
 import {
@@ -7,7 +7,6 @@ import {
   type countSkills,
   type Entry,
   type Filter,
-  isOn,
   isPinned,
   type Line,
   type Pending,
@@ -20,6 +19,7 @@ import { PluginHeading } from "./PluginHeading";
 import { Row, Rows } from "./Rows";
 import { Lock, StateWord } from "./StateWord";
 import { Switch } from "./Switch";
+import { ToolStates } from "./ToolStates";
 
 interface Props {
   title: string;
@@ -59,6 +59,14 @@ export function SkillList(props: Props) {
     const line = rows.current?.querySelector("[aria-current]")?.closest<HTMLElement>("li, section");
     if (line) rows.current!.scrollTop = line.offsetTop - rows.current!.clientHeight / 3;
   }, [searching]);
+
+  const fold = (category: Category, open: boolean, from: HTMLElement) => {
+    const section = from.closest("section")!;
+    // A heading that sticks to the top would leave with its lines, and the next click would
+    // fold another one. So it stays where it was clicked, if there is enough below it.
+    if (open) rows.current!.scrollTop = Math.min(rows.current!.scrollTop, section.offsetTop);
+    props.onFold(category.key);
+  };
 
   const byTitle = new Map<string, Entry[]>();
   for (const entry of categories.flatMap(({ entries }) => entries)) {
@@ -118,15 +126,19 @@ export function SkillList(props: Props) {
       {categories.length === 0 ? (
         <p className="p-5 text-soft">{empty}</p>
       ) : (
-        <Rows ref={rows} className="scroll-pt-16 px-1.5 pb-3">
+        <Rows ref={rows} className="scroll-pt-16 scroll-pb-5 px-1.5 pb-3">
           {categories.map((category) => {
             const { line } = category;
-            // A pinned plugin starts folded. It is there for its switch, and would push
-            // down the rest. What a search found has to be visible.
-            const starts = !line?.plugin.pinned;
+            // Plugins start folded. Mostly they are there for their switch, and their skills
+            // would push down the rest. What a search found has to be visible.
+            const starts = category.kind !== "plugin";
             const open = searching || props.folded.has(category.key) !== starts;
             return (
-              <section key={category.key} className="not-first:mt-1.5">
+              // Folded plugins lie closer together, like the lines of a list.
+              <section
+                key={category.key}
+                className={category.kind === "plugin" ? "" : "not-first:mt-1.5"}
+              >
                 {line ? (
                   <div className="sticky top-0 z-2 bg-list pt-1.5 pb-0.5">
                     <PluginHeading
@@ -136,7 +148,7 @@ export function SkillList(props: Props) {
                       onSelect={() => props.onSelect(line)}
                       open={category.entries.length > 0 ? open : undefined}
                       locked={searching}
-                      onFold={() => props.onFold(category.key)}
+                      onFold={(from) => fold(category, open, from)}
                       pending={props.pending}
                       onChange={(on) => props.onChange(line.report, line.plugin, on)}
                     />
@@ -148,7 +160,9 @@ export function SkillList(props: Props) {
                       data-step
                       aria-expanded={open}
                       aria-disabled={searching}
-                      onClick={() => !searching && props.onFold(category.key)}
+                      onClick={({ currentTarget }) =>
+                        !searching && fold(category, open, currentTarget)
+                      }
                       className="flex w-full items-center gap-1.5 rounded-control py-1.5 pr-2 pl-1 text-left text-small font-semibold text-on hover:bg-hover"
                     >
                       <Icon name="chevron" className={`size-4 ${open ? "" : "-rotate-90"}`} />
@@ -213,19 +227,6 @@ function SkillRow({
   const places = tools.flatMap(
     (report) => entry.byTool[report.tool]?.map((skill) => ({ report, skill })) ?? [],
   );
-  const onIn = places
-    .filter(({ skill }) => isOn({ state: shownState(skill, pending) }))
-    .map(({ report }) => TOOL_NAMES[report.tool]);
-  const summary =
-    onIn.length > 0
-      ? text.onIn([...new Set(onIn)])
-      : states.every((state) => state === "off")
-        ? text.offEverywhere
-        : text.state[states.find((state) => state !== "off")!];
-
-  // Pinned skills can be switched right here in the tab for all tools, too.
-  const switchable = report || isPinned(entry) ? places : [];
-  const isSplit = switchable.length > 1;
   const ownNameIds = mark ? `${nameId} ${markId}` : nameId;
   const control = ({ report, skill }: (typeof places)[number], labelledBy: string) =>
     canChange(skill) ? (
@@ -246,30 +247,73 @@ function SkillRow({
       </span>
     );
 
-  return (
-    <Row
-      current={current}
-      dimmed={states.every((state) => state === "off" || state === "not-loaded")}
-      onSelect={() => onSelect(entry)}
-      title={<span id={nameId}>{entry.title}</span>}
-      note={
-        // One line, so that switching a skill cannot move the lines below.
-        <span className="flex gap-2">
-          <span className="truncate">
+  const line = {
+    current,
+    dimmed: states.every((state) => state === "off" || state === "not-loaded"),
+    onSelect: () => onSelect(entry),
+  };
+  if (report) {
+    return (
+      <Row
+        {...line}
+        title={<span id={nameId}>{entry.title}</span>}
+        note={
+          // One line, so that switching a skill cannot move the lines below.
+          <span className="block truncate">
             {mark && (
               <>
                 <span id={markId}>{mark}</span> ·{" "}
               </>
             )}
-            {!report ? summary : skill.problem ? text.problem[skill.problem] : skill.description}
+            {skill.problem ? text.problem[skill.problem] : skill.description}
           </span>
-          {!report && entry.differs && <span className="shrink-0 text-on">{text.differs}</span>}
+        }
+      >
+        {control(places[0], ownNameIds)}
+      </Row>
+    );
+  }
+  return (
+    <Row
+      {...line}
+      title={
+        <span className="flex items-center gap-2">
+          <span onMouseEnter={showWhole} className="flex min-w-0 flex-auto items-baseline">
+            <span id={nameId} className="truncate">
+              {entry.title}
+            </span>
+            {mark && (
+              <>
+                {" "}
+                {/* More important than the title, which others have as well. If there is no room,
+                    its start is cut off, because folders like that mostly differ at the end. */}
+                <span
+                  id={markId}
+                  className="ml-2 max-w-2/3 shrink-0 truncate text-note font-normal text-soft [direction:rtl]"
+                >
+                  <bdi dir="ltr">{mark}</bdi>
+                </span>
+              </>
+            )}
+          </span>
+          {entry.differs && (
+            <span
+              onMouseEnter={showWhole}
+              // The page has it in full, so it gives up its room for the name of a folder.
+              className={`text-note font-normal text-on ${mark ? "min-w-8 shrink-9999 truncate" : "shrink-0"}`}
+            >
+              {text.differs}
+            </span>
+          )}
+          <ToolStates entry={entry} tools={tools} pending={pending} />
         </span>
       }
       below={
-        isSplit && (
+        // Pinned skills can be switched right here, too. Below the line, so that the columns
+        // of the tools stay where they are.
+        isPinned(entry) && (
           <ul className="pb-1 pl-3.5 text-note text-soft">
-            {switchable.map((place, index) => {
+            {places.map((place, index) => {
               const { report, skill } = place;
               const label = sourceLabel(text, skill);
               const inTool = entry.byTool[report.tool]!;
@@ -287,8 +331,12 @@ function SkillRow({
           </ul>
         )
       }
-    >
-      {switchable.length === 1 && control(switchable[0], ownNameIds)}
-    </Row>
+    />
   );
+}
+
+/** The whole text for the mouse, if there was no room for it. */
+function showWhole({ currentTarget: it }: MouseEvent<HTMLElement>) {
+  const cutOff = [it, ...it.children].some((part) => part.scrollWidth > part.clientWidth);
+  it.title = cutOff ? it.textContent : "";
 }

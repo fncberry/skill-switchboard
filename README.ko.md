@@ -8,12 +8,12 @@ Claude Code, Codex, Antigravity에 설치된 스킬을 한 화면에서 보고 �
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-ko-dark.png">
-  <img src="docs/images/window-ko-light.png" width="1040" alt="세 칸으로 나뉜 화면. 왼쪽은 도구, 가운데는 고정한 스킬이 맨 위에 있는 목록, 오른쪽은 고른 스킬의 상세와 Claude Code, Antigravity, Codex 스위치.">
+  <img src="docs/images/window-ko-light.png" width="1040" alt="세 칸으로 나뉜 화면. 왼쪽은 도구, 가운데는 고정한 스킬이 맨 위에 있고 도구마다 아이콘이 있는 목록, 오른쪽은 고른 스킬의 상세와 Claude Code, Codex, Antigravity 스위치.">
 </picture>
 
 *그림 속 스킬은 전부 가짜입니다.*
 
-- **세 도구를 한 목록에서.** 여러 도구에 있는 스킬은 도구마다 스위치가 따로 있습니다. 한 도구에서 꺼도 다른 도구는 그대로입니다.
+- **세 도구를 한 목록에서.** 스킬이 어느 도구에서 켜져 있는지 아이콘으로 보여줍니다. 여러 도구에 있는 스킬은 도구마다 스위치가 따로 있습니다. 한 도구에서 꺼도 다른 도구는 그대로입니다.
 - **플러그인.** 세 도구의 플러그인을 통째로 켜고 끕니다. 함께 켜지고 꺼지는 스킬, 에이전트, 훅, MCP 서버 등을 먼저 볼 수 있습니다.
 - **프리셋.** 지금 켜짐과 꺼짐을 이름 붙여 저장해 두고 한 번에 되돌립니다. 불러오기 전에 무엇이 바뀌는지 먼저 보여줍니다.
 - **고정.** 자주 바꾸는 스킬과 플러그인을 목록 맨 위에 모아 둡니다.
@@ -34,7 +34,7 @@ Anthropic, OpenAI, Google과 관련 없는 독립 프로젝트입니다. 세 회
 | Ubuntu 24.04 이상, Debian 13 이상 | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
-0.1.0은 베타 사용자가 실제 Mac에서 확인했고, 0.2.0은 Mac에서 자동 테스트만 통과했습니다. 어느 운영체제에서든 문제를 발견하면 [Issues](https://github.com/fncberry/skill-switchboard/issues)에 알려 주세요. 설정 파일, 백업, 키는 올리지 마세요. 설정 파일과 백업에는 키가 들어 있을 수 있습니다.
+0.1.0은 베타 사용자가 실제 Mac에서 확인했고, 그 뒤 버전은 Mac에서 자동 테스트만 통과했습니다. 어느 운영체제에서든 문제를 발견하면 [Issues](https://github.com/fncberry/skill-switchboard/issues)에 알려 주세요. 설정 파일, 백업, 키는 올리지 마세요. 설정 파일과 백업에는 키가 들어 있을 수 있습니다.
 
 **설치 파일에 서명이 없습니다.** 인증서에 해마다 비용이 들기 때문입니다. 그래서 Windows와 macOS가 경고합니다. 경고는 처음 보는 앱이라는 뜻이고, 문제를 찾았다는 뜻은 아닙니다. 위 페이지에서 받은 파일일 때만 계속하세요.
 
@@ -105,7 +105,7 @@ sudo dnf install ./Skill.Switchboard-*.x86_64.rpm   # Fedora
 
 프리셋, 고정 목록, 언어, 테마, 직접 고른 폴더는 앱의 자체 폴더에만 저장합니다. 프리셋에는 스킬과 플러그인이 켜져 있는지만 들어가고 설정 내용이나 키는 들어가지 않습니다.
 
-**언제 적용되나요:** Codex는 재시작해야 합니다. Claude Code 플러그인은 이미 열린 세션에 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 합니다. Antigravity 플러그인은 새 대화부터 적용됩니다.
+**언제 적용되나요:** Claude Code 플러그인은 이미 열린 세션에 `/reload-plugins`를 입력하거나 세션을 새로 시작해야 합니다. Codex는 재시작해야 합니다. Antigravity 플러그인은 새 대화부터 적용됩니다.
 
 ## 프리셋
 
@@ -206,3 +206,5 @@ npx tauri build    # 설치 파일 만들기
 ## 라이선스
 
 [MIT](LICENSE)입니다. 앱에 들어 있는 다른 소프트웨어의 라이선스는 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt)에 있고, 앱과 함께 설치됩니다.
+
+[src/logos](src/logos)의 로고에는 MIT 라이선스가 적용되지 않습니다. Anthropic, OpenAI, Google의 상표이고, 어떤 도구인지 알려주는 데만 씁니다.

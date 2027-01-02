@@ -1,7 +1,7 @@
 // The only file that talks to Rust. The types mirror src-tauri/src/model.rs.
 import { invoke } from "@tauri-apps/api/core";
 
-export type ToolId = "claude-code" | "antigravity" | "codex";
+export type ToolId = "claude-code" | "codex" | "antigravity";
 export type Language = "ko" | "en";
 /** In the order of the settings screen. src/styles/tokens.css has the colors. */
 export const THEMES = [

@@ -48,7 +48,8 @@ interface RowProps {
   /** Only in color, because thinner letters could need fewer lines. */
   dimmed?: boolean;
   title: ReactNode;
-  note: ReactNode;
+  /** Below the title. */
+  note?: ReactNode;
   onSelect: () => void;
   /** At the end of the line, next to the button that selects it. */
   children?: ReactNode;
@@ -76,7 +77,7 @@ export function Row(props: RowProps) {
           >
             {title}
           </span>
-          <span className="block text-note text-soft">{note}</span>
+          {note !== undefined && <span className="block text-note text-soft">{note}</span>}
         </button>
         {children}
       </div>

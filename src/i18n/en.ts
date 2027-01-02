@@ -20,8 +20,8 @@ export const en: Messages = {
   toApply: {
     "claude-code":
       "In Claude Code sessions that are already open, enter /reload-plugins or start a new session to apply this.",
-    antigravity: "Antigravity applies this from the next conversation on.",
     codex: "Restart Codex to apply this.",
+    antigravity: "Antigravity applies this from the next conversation on.",
   },
   close: "Close",
 
@@ -136,9 +136,9 @@ export const en: Messages = {
   },
   leftOut: {
     "claude-code": null,
-    antigravity: "The plugin itself leaves this skill out in its skills.json.",
     codex:
       "The plugin is on. A [[skills.config]] rule in the config.toml of Codex keeps this skill off. Change it there.",
+    antigravity: "The plugin itself leaves this skill out in its skills.json.",
   },
   problem: {
     unreadable: "SKILL.md can't be read.",
@@ -175,24 +175,22 @@ export const en: Messages = {
   accountPlugin: {
     "claude-code":
       "Synced from your claude.ai account. It is read-only, because it could not be checked that switching it here really works. Switch it with /plugin in Claude Code.",
-    antigravity: "",
     codex:
       "Installed for your ChatGPT account. Whether it is on is saved there, so the app can't always tell. Switch it with /plugins in Codex.",
+    antigravity: "",
   },
   pluginNote: {
     "claude-code":
       "A value for this plugin in project settings or in settings managed by your organization comes first. It can still be on in such a project when it is off here.",
-    antigravity:
-      "Turning plugins off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project plugin with the same name goes off as well.",
     codex:
       "A value for this plugin in the .codex/config.toml of a trusted project, or in a config picked with --profile, comes first. It can still be on in such a project when it is off here.",
+    antigravity:
+      "Turning plugins off was checked in the Antigravity CLI and app, but not yet in the VS Code extension. It goes by folder name, so a project plugin with the same name goes off as well.",
   },
 
   sameName: (places) => `The same name is in ${places} places. They switch together.`,
   noDescription: "No description.",
 
-  onIn: (tools) => `On in ${tools.join(", ")}`,
-  offEverywhere: "Off everywhere",
   notIn: (tools) => `Not in ${tools.join(", ")}.`,
   differs: "Different content",
   differsHelp: "The folder name is the same, but SKILL.md is not.",

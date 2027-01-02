@@ -113,7 +113,7 @@ fn a_broken_file_with_plugins_is_not_repeated_either() {
         let broken = text.replace("KEY", KEY);
         home.write(".gemini/config/config.json", &broken);
         let lists = overview(&home.places);
-        assert_eq!(lists.tools[1].config_errors.len(), 1, "{broken}");
+        assert_eq!(lists.tools[2].config_errors.len(), 1, "{broken}");
         assert_no_key(&serde_json::to_string(&lists).unwrap(), &broken);
         let error = switch(&home.places, "antigravity/plugins/a", false).unwrap_err();
         assert!(matches!(error, ChangeError::BrokenSettings(_)));

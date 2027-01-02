@@ -4,12 +4,14 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// In the order of the window, everywhere. Presets are sorted by it, and `adapters::all` has
+/// the same one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ToolId {
     ClaudeCode,
-    Antigravity,
     Codex,
+    Antigravity,
 }
 
 /// The languages the window can be shown in.

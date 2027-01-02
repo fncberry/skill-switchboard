@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "./App";
@@ -149,20 +149,55 @@ test("the two modes and what is selected do not look like the rest", async () =>
   expect(await title("a")).not.toHaveClass("text-off");
   expect(await title("b")).toHaveClass("text-off");
 
-  const mode = (name: string) => screen.getByText(name).parentElement!.className;
-  const test = mode("테스트 모드");
+  // The box says all of it at once, the line only that the settings are real.
+  expect(screen.getByText("테스트 모드").parentElement).toHaveTextContent(TEST_HOME);
   cleanup();
   showSwitchable([report({ skills })], { testHome: null });
   await switchOf("a");
-  expect(mode("실제 설정")).not.toBe(test);
+  expect(screen.getByRole("button", { name: "실제 설정" })).not.toHaveClass("border");
 });
 
 test("the real home says that switches change the real settings", async () => {
   const sent = showSwitchable([report({ skills: [skill("a")] })], { testHome: null });
-  expect(await screen.findByText("실제 설정")).toBeVisible();
-  expect(screen.getByText(/실제 설정 파일이 바로 바뀌어요/)).toBeVisible();
+  const mode = await screen.findByRole("button", { name: "실제 설정" });
   expect(screen.queryByText("테스트 모드")).toBeNull();
+  // The details are for whoever points at it or gets there with the keyboard.
+  const help = screen.getByText(/실제 설정 파일이 바로 바뀌어요/);
+  expect(help).not.toBeVisible();
+  expect(mode).toHaveAccessibleDescription(help.textContent!);
+  await userEvent.hover(mode);
+  expect(screen.getByRole("tooltip")).toBeVisible();
+  await userEvent.unhover(mode);
+  expect(help).not.toBeVisible();
+  // Escape closes it wherever the focus is.
+  await userEvent.hover(mode);
+  await userEvent.keyboard("{Escape}");
+  expect(help).not.toBeVisible();
+  await userEvent.unhover(mode);
+
+  act(() => mode.focus());
+  expect(help).toBeVisible();
+  // A mouse that only passes does not close it for the keyboard.
+  await userEvent.hover(mode);
+  await userEvent.unhover(mode);
+  expect(help).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  expect(help).not.toBeVisible();
+  // It lies between the tabs, but is none of them.
+  await userEvent.keyboard("{ArrowDown}{End}");
+  expect(mode).toHaveFocus();
+  act(() => mode.blur());
+  act(() => mode.focus());
+  expect(help).toBeVisible();
+  act(() => mode.blur());
+  expect(help).not.toBeVisible();
+  // On a Mac a click does not move the focus by itself.
+  mode.addEventListener("mousedown", (event) => event.preventDefault());
+  await userEvent.click(mode);
+  await userEvent.unhover(mode);
+  expect(help).toBeVisible();
   await userEvent.click(await switchOf("a"));
+  expect(help).not.toBeVisible();
   expect(await screen.findByText("1개 중 0개 켜짐")).toBeVisible();
   expect(sent).toEqual([{ id: "test/a", on: false }]);
 });
@@ -392,6 +427,8 @@ test("arrow keys move between the tabs", async () => {
   show({});
   await userEvent.click(await screen.findByRole("tab", { name: "Claude Code" }));
   await userEvent.keyboard("{ArrowDown}");
+  expect(screen.getByRole("tab", { name: "Codex" })).toHaveFocus();
+  await userEvent.keyboard("{ArrowDown}");
   const antigravity = screen.getByRole("tab", { name: "Antigravity" });
   expect(antigravity).toHaveFocus();
   expect(antigravity).toHaveAttribute("aria-selected", "true");
@@ -407,6 +444,7 @@ test("arrow keys move between the tabs", async () => {
 
 test("a read-only skill says why in words", async () => {
   show({ skills: [skill("pdf", { source: "plugin", plugin: "tools", readOnly: "plugin" })] });
+  await userEvent.click(await screen.findByRole("button", { name: /플러그인 · tools/ }));
   await select("pdf");
   expect(page().getByText(/목록에서 tools 플러그인을 통째로/)).toBeVisible();
   expect(page().getByText("플러그인 · tools")).toBeVisible();
@@ -630,7 +668,9 @@ test("text from a skill is never treated as markup", async () => {
   show({ skills: [skill("<b>bold</b>", { description })] });
   expect(await screen.findByRole("heading", { name: "<b>bold</b>" })).toBeVisible();
   expect(page().getByText(description)).toBeVisible();
-  expect(document.querySelector("img, b")).toBeNull();
+  // The only pictures are the logos in the tabs.
+  const markup = [...document.querySelectorAll("img, b")];
+  expect(markup.filter((element) => !element.closest('[role="tab"]'))).toEqual([]);
 });
 
 test("uses English for any other system language", async () => {

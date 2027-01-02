@@ -67,6 +67,8 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const [filter, setFilter] = useState(NO_FILTER);
   const [selected, setSelected] = useState({ key: "", folder: "" });
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  /** The plugin in the list that the picked skill belongs to, if there is one. */
+  const [home, setHome] = useState("");
   const [settingsItem, setSettingsItem] = useState<SettingsItem>("language");
   const [presetId, setPresetId] = useState<string | null>(null);
   /** The last preset that changed something, until it is undone. */
@@ -293,26 +295,40 @@ export function App({ initialView = "all" }: { initialView?: View }) {
   const entries = report ? toolEntries(report) : groups;
   const categories = categorized(entries, pluginLines(report ? [report] : tools), filter);
   const found = categories.flatMap(({ line, entries }) => [...(line ? [line] : []), ...entries]);
+  const searching = filter.search.trim() !== "";
   const current =
     found.find(({ key }) => key === selected.key) ??
     // The same skill, picked in another tab.
     found.find(({ folder }) => folder === selected.folder) ??
-    // Not a skill of a pinned plugin, because those start folded. A search unfolds them.
-    categories.find(
-      ({ line, entries }) => entries.length > 0 && (filter.search.trim() || !line?.plugin.pinned),
-    )?.entries[0] ??
+    // Not a skill of a plugin, because those start folded. A search unfolds them.
+    categories.find(({ kind, entries }) => entries.length > 0 && (searching || kind !== "plugin"))
+      ?.entries[0] ??
     found[0];
+
+  // What is on the page also has to be in the list. So if the picked skill gets into a folded
+  // plugin, that is unfolded once, whatever the reason: a search that ends, another tab, a pin
+  // that is gone, a refresh. After that the user can fold it. A search unfolds all of them.
+  const hasList = view === "all" || report !== undefined;
+  const plugin = categories.find(
+    ({ kind, entries }) => kind === "plugin" && entries.some((entry) => entry === current),
+  );
+  const newHome = plugin && selected.key && !searching ? `${view} ${plugin.key}` : "";
+  if (hasList && newHome !== home) {
+    setHome(newHome);
+    if (plugin && newHome) setFolded(new Set([...folded, plugin.key]));
+  }
+
   const openView = (next: View) => {
     // Nobody picked the skill on the page, but it was the one to look at. One that was
     // picked stays so, even if this tab or the search does not show it.
-    if (!selected.key && (view === "all" || report) && current) select(current);
+    if (!selected.key && hasList && current) select(current);
     setView(next);
   };
   const inView = ({ tool }: ToolReport) => view === "all" || view === tool;
   const nothingFound =
-    entries.length === 0 && !filter.search.trim()
+    entries.length === 0 && !searching
       ? text.empty
-      : filter.search.trim()
+      : searching
         ? text.noMatch
         : text.noneChangeable;
 
@@ -391,7 +407,7 @@ export function App({ initialView = "all" }: { initialView?: View }) {
         : report &&
           // These are about the skills of the user.
           !current?.skills[0].plugin &&
-          { "claude-code": text.claudeProjectNote, antigravity: text.antigravityNote, codex: null }[
+          { "claude-code": text.claudeProjectNote, codex: null, antigravity: text.antigravityNote }[
             report.tool
           ];
     const changeOnPage = (report: ToolReport, item: Switchable, on: boolean) => {

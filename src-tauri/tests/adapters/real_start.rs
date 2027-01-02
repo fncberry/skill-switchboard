@@ -39,7 +39,7 @@ fn settings_are_switched_in_the_normal_folders() {
     home.folder(".gemini/config");
     home.start_with(&[]);
     assert_eq!(adapters::overview(&home.places).test_home, None);
-    for tool in [ToolId::ClaudeCode, ToolId::Antigravity, ToolId::Codex] {
+    for tool in [ToolId::ClaudeCode, ToolId::Codex, ToolId::Antigravity] {
         home.switch(tool, "a", false).unwrap();
         assert_eq!(home.find(tool, "a").state, SkillState::Off, "{tool:?}");
         home.switch(tool, "a", true).unwrap();

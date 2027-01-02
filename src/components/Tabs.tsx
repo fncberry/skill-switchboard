@@ -3,6 +3,7 @@ import type { Overview, ToolReport } from "../api";
 import { useMessages } from "../i18n";
 import { countSkills, type Entry, toolEntries, TOOL_NAMES, type View } from "../tools";
 import { MARK } from "./Rows";
+import { ListIcon, ViewIcon } from "./ViewIcon";
 
 interface Props {
   tools: ToolReport[];
@@ -23,14 +24,15 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
   const text = useMessages();
   const counted = (entries: Entry[], reports: ToolReport[]) => {
     const { on, total } = countSkills(entries, reports);
-    return on === null ? text.total(total) : text.onOf(on, total);
+    if (on === null) return { note: text.total(total) };
+    return { note: text.onOf(on, total), widest: text.onOf(total, total) };
   };
-  const tabs: { view: View; label: string; note?: string }[] = [
-    { view: "all", label: text.all, note: counted(groups, tools) },
+  const tabs: { view: View; label: string; note?: string; widest?: string }[] = [
+    { view: "all", label: text.all, ...counted(groups, tools) },
     ...tools.map((report) => ({
       view: report.tool,
       label: TOOL_NAMES[report.tool],
-      note: report.installed ? counted(toolEntries(report), [report]) : text.notInstalled,
+      ...(report.installed ? counted(toolEntries(report), [report]) : { note: text.notInstalled }),
     })),
     {
       view: "presets",
@@ -41,6 +43,8 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
   ];
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    // What lies between the tabs can have the focus, too.
+    if (!(event.target as HTMLElement).matches('[role="tab"]')) return;
     const current = tabs.findIndex(({ view }) => view === selected);
     const last = tabs.length - 1;
     const next = current === last ? 0 : current + 1;
@@ -60,7 +64,7 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
     document.getElementById(tabId(tabs[to].view))?.focus();
   };
 
-  const buttons = tabs.map(({ view, label, note }) => {
+  const buttons = tabs.map(({ view, label, note, widest }) => {
     const active = view === selected;
     return (
       <button
@@ -74,16 +78,26 @@ export function Tabs({ tools, groups, presets, selected, onSelect, children }: P
         aria-describedby={note ? `${tabId(view)}-note` : undefined}
         tabIndex={active ? 0 : -1}
         onClick={() => onSelect(view)}
-        className={`flex flex-col justify-center rounded-control border px-3 py-1.75 text-left max-wide:px-2.5 max-wide:py-1 ${
+        className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-control border px-3 py-1.75 text-left max-wide:gap-x-1.5 max-wide:px-2 max-wide:py-1 ${
           active ? `border-line bg-page text-on ${MARK}` : "border-transparent hover:bg-hover"
         }`}
       >
+        {/* In a narrow window the count goes below the icon, too. There is no room beside it. */}
+        <ViewIcon view={view} className="row-span-2 size-5 max-wide:row-span-1 max-wide:size-4" />
         <span id={`${tabId(view)}-name`} className="font-semibold">
           {label}
         </span>
         {note && (
-          <span id={`${tabId(view)}-note`} className="text-note text-soft">
-            {note}
+          <span className="col-start-2 flex items-center gap-1 text-note text-soft max-wide:col-span-2 max-wide:col-start-1 max-wide:gap-0.5">
+            <ListIcon view={view} className="size-3.5 shrink-0 max-wide:size-3" />
+            <span
+              id={`${tabId(view)}-note`}
+              // As wide as it can get, so that a switch does not move the tabs next to it.
+              data-widest={widest}
+              className="tabular-nums after:invisible after:block after:h-0 after:overflow-hidden after:content-[attr(data-widest)]"
+            >
+              {note}
+            </span>
           </span>
         )}
       </button>

@@ -8,12 +8,12 @@ A desktop app that shows the skills installed for Claude Code, Codex and Antigra
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-en-dark.png">
-  <img src="docs/images/window-en-light.png" width="1040" alt="The window in three columns: the tools on the left, the list of skills with the pinned ones on top, and the page of the selected skill with one switch each for Claude Code, Antigravity and Codex.">
+  <img src="docs/images/window-en-light.png" width="1040" alt="The window in three columns: the tools on the left, the list of skills with the pinned ones on top and an icon for each tool, and the page of the selected skill with one switch each for Claude Code, Codex and Antigravity.">
 </picture>
 
 *The skills in this picture are made up.*
 
-- **One list for three tools.** A skill that several tools have gets a switch for each. Switching it in one tool leaves the others alone.
+- **One list for three tools.** Icons show in which tools a skill is on. A skill that several tools have gets a switch for each. Switching it in one tool leaves the others alone.
 - **Plugins.** Switch whole plugins of all three tools, and see first what goes on and off with them: skills, agents, hooks, MCP servers and more.
 - **Presets.** Save what is on and off under a name, and go back to it in one step. The app shows first what would change.
 - **Pins.** Keep the skills and plugins you switch often at the top of the list.
@@ -34,7 +34,7 @@ Download the file for your system from [Releases](https://github.com/fncberry/sk
 | Ubuntu 24.04 or later, Debian 13 or later | `_amd64.deb` |
 | Fedora | `.x86_64.rpm` |
 
-A beta user checked 0.1.0 on a real Mac. 0.2.0 has only passed the automatic tests on macOS. If you find a problem on any system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues). Do not attach settings files, backups or keys: settings files and their backups can contain keys.
+A beta user checked 0.1.0 on a real Mac. Later versions have only passed the automatic tests on macOS. If you find a problem on any system, please report it in [Issues](https://github.com/fncberry/skill-switchboard/issues). Do not attach settings files, backups or keys: settings files and their backups can contain keys.
 
 **The installers are not signed**, because the certificates cost money every year. That is why Windows and macOS warn you. The warning means that they don't know the app, not that they found something in it. Only continue if you downloaded the file from the page above.
 
@@ -105,7 +105,7 @@ A switch changes one settings file of that tool, and only the entry for that ski
 
 The app itself remembers your presets, pins, language, theme and picked folders in its own folder. A preset only holds which skills and plugins are on, and nothing else from your settings.
 
-**When a change takes effect:** Restart Codex. For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one. Antigravity plugins change with the next new conversation.
+**When a change takes effect:** For Claude Code plugins, enter `/reload-plugins` in sessions that are already open, or start a new one. Restart Codex. Antigravity plugins change with the next new conversation.
 
 ## Presets
 
@@ -206,3 +206,5 @@ The requirements and how each tool behaves are described in [docs/SPEC.md](docs/
 ## License
 
 [MIT](LICENSE). The app also contains software by others. Their licenses are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), which is installed with the app.
+
+The logos in [src/logos](src/logos) are not under the MIT license. They are trademarks of Anthropic, OpenAI and Google, and only say which tool is meant.
