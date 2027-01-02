@@ -63,8 +63,8 @@ function render() {
   viewer.setAttribute("aria-label", ko ? "앱 화면" : "App screenshot");
   screenImage.src = "images/window-" + root.lang + "-" + root.dataset.theme + ".png";
   screenImage.alt = ko
-    ? "왼쪽은 도구, 가운데는 고정한 스킬과 목록, 오른쪽은 선택한 스킬의 설명과 도구별 스위치입니다."
-    : "Tools on the left, pins and skills in the middle, and the selected skill with a switch per tool on the right.";
+    ? "왼쪽은 도구, 가운데는 고정한 스킬이 맨 위에 있고 도구마다 아이콘이 있는 목록, 오른쪽은 고른 스킬의 설명과 Claude Code, Codex, Antigravity 스위치입니다."
+    : "Tools on the left, the list with pinned skills on top and an icon for each tool in the middle, and the selected skill with switches for Claude Code, Codex and Antigravity on the right.";
 
   const names = { windows: "Windows", mac: "macOS", deb: "Linux .deb", rpm: "Linux .rpm" };
   for (const link of installers) {
